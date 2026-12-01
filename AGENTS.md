@@ -20,6 +20,7 @@
 
 - `pnpm test`: all tests. A throwaway Postgres starts automatically unless `TEST_DATABASE_URL` is set.
 - `pnpm lint`, `pnpm typecheck`, `pnpm format`, `pnpm db:migrate`, `pnpm start`.
+- `scripts/check-names.sh` runs in CI as the `guard` job, reading the `GUARD_PATTERN` and `GUARD_ALLOW` repository secrets. It is the same file as ink-indexer's: change it there first, then copy it here unchanged.
 - Local data: run ink-indexer's `pnpm db:dev` and point `DATABASE_URL` at that database. MAKO adds its `bot` schema next to `indexer`.
 - `pnpm tsx --env-file=.env scripts/export-fixture.ts <name> --token <address>` exports real events as a test fixture.
 

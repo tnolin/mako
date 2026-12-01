@@ -21,3 +21,6 @@ export RCLONE_S3_ENDPOINT="$S3_ENDPOINT" RCLONE_S3_ACCESS_KEY_ID="$S3_ACCESS_KEY
 rclone copyto "$dir/$name" ":s3:$S3_BUCKET/$name"
 # 14 days off-site as well. A 13-day lifecycle rule on the bucket is the backstop if this server stops running.
 rclone delete --min-age 13d ":s3:$S3_BUCKET"
+# The bot's health check reads this time. set -e stops the script before this line when any step above fails, so
+# only a fully successful run is recorded.
+psql -X -d ink -v ON_ERROR_STOP=1 -c "insert into bot.state (key, value) values ('backup:last_success', extract(epoch from now())::bigint::text) on conflict (key) do update set value = excluded.value"

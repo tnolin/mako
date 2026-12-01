@@ -27,6 +27,9 @@ type Result = { bad: boolean; message: string; extra?: Record<string, unknown> }
 type Check = { name: string; label: string; forS: number; run: () => Promise<Result> }
 
 const DAY_S = 86_400
+export const BACKUP_KEY = "backup:last_success"
+/** The backup runs nightly at 02:30 UTC, so 26 hours leaves about 2 hours of slack. */
+export const BACKUP_MAX_AGE_S = 26 * 3600
 const QUIET_KEY = "health:quiet"
 const age = (s: number) =>
   s >= 3600 ? `${Math.floor(s / 3600)}h ${Math.floor((s % 3600) / 60)}m` : `${Math.floor(s / 60)}m`
@@ -95,6 +98,20 @@ export function createHealth(deps: HealthDeps) {
           select count(*)::int as n from bot.deliveries
           where status = 'failed' and created_at > to_timestamp(${now() - 3600})`
         return { bad: r!.n >= 10, message: `Health: ${r!.n} failed deliveries in the last hour` }
+      },
+    },
+    {
+      name: "backup",
+      label: "nightly backup older than 26 hours",
+      forS: 0,
+      async run() {
+        const [r] = await sql<{ value: string }[]>`
+          select value from bot.state where key = ${BACKUP_KEY}`
+        // A value that is not a number would give an age of NaN, which is never greater than the limit.
+        if (r === undefined || !/^\d+$/.test(r.value))
+          return { bad: true, message: "Health: no good backup on record" }
+        const ageS = now() - Number(r.value)
+        return { bad: ageS > BACKUP_MAX_AGE_S, message: `Health: no good backup for ${age(ageS)}` }
       },
     },
   ]

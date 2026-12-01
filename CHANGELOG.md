@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.8.0] - 2026-12-01
+
+> **Operator note:** migration `0010` seeds the backup time on start, and `mako-update` installs the new `backup.sh`.
+
+### Added
+
+- A health check that reports when the last good nightly backup is more than 26 hours old, or none is on record, with a recovered note when a newer one lands (see [ADR 0028](docs/adr/0028-backup-success-check.md)). `backup.sh` records the time of each fully successful backup in `bot.state`.
+- CI runs a dependency audit, CodeQL and a check for names that stay out of the repository, with every action pinned to a commit.
+- The deploy guide explains replaying a skipped or paused indexer source.
+
+### Changed
+
+- The deploy guide's backfill commands use the indexer's default block reads, and say a first backfill of a platform's history takes hours.
+
+### Fixed
+
+- `@sentry/node` 11.21.0, which clears the advisories on `glob` and `minimatch`.
+
 ## [0.7.3] - 2026-11-26
 
 ### Changed

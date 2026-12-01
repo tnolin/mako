@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs"
 import { afterAll, beforeEach, expect, inject, it } from "vitest"
 import type { Sql } from "../src/db"
 import { createHealth, type HealthEvent } from "../src/health"
@@ -16,6 +17,7 @@ let head: bigint | Error
 beforeEach(async () => {
   await sql?.end()
   sql = await resetDb(inject("databaseUrl"))
+  await setBackup(String(NOW))
   events = []
   lines = []
   now = NOW
@@ -23,6 +25,11 @@ beforeEach(async () => {
   await setCursorBlock(sql, 1000)
 })
 afterAll(() => sql.end())
+
+/** The migration seeds the real time; the tests run at NOW, so each starts from a fresh backup. */
+const setBackup = (value: string) =>
+  sql`insert into bot.state (key, value) values ('backup:last_success', ${value})
+    on conflict (key) do update set value = excluded.value`
 
 const REAL = addr(0xa1)
 const JUNK = addr(0xa2)
@@ -196,7 +203,7 @@ it("logs every report with the health prefix, and one line per run with each che
   expect(lines.find((l) => l.msg === "health checks")).toEqual({
     level: "info",
     msg: "health checks",
-    fields: { events: "failing", cursor: "skipped", lag: "ok", failed: "ok" },
+    fields: { events: "failing", cursor: "skipped", lag: "ok", failed: "ok", backup: "ok" },
   })
   head = 1000n
   await freshEvent(0)
@@ -210,6 +217,7 @@ it("logs every report with the health prefix, and one line per run with each che
     cursor: "ok",
     lag: "ok",
     failed: "ok",
+    backup: "ok",
   })
 })
 
@@ -219,4 +227,68 @@ it("logs the quiet-day note with its summary", async () => {
   const quiet = lines.find((l) => l.msg === "health")!
   expect(quiet).toMatchObject({ level: "info", fields: { kind: "quiet", check: "quiet" } })
   expect(quiet.fields!.message).toContain("Health: no alert sent in 24 hours\nEvents: nft.sale 1")
+})
+
+/** A tick with the quiet-day and events checks held quiet, so only the backup check can report. */
+async function backupTick(h = health()) {
+  await sentAlert(MIN)
+  await freshEvent(0)
+  await h.tick()
+  return h
+}
+
+it("backup check is ok on a fresh database after migrations", async () => {
+  const fresh = await resetDb(inject("databaseUrl"))
+  await sql.end()
+  sql = fresh
+  await setCursorBlock(sql, 1000)
+  now = Math.floor(Date.now() / 1000)
+  await backupTick()
+  expect(lines.find((l) => l.msg === "health checks")!.fields).toMatchObject({ backup: "ok" })
+  expect(await sql`select key from bot.state where key like 'health:%'`).toEqual([])
+  const [r] = await sql<{ value: string }[]>`
+    select value from bot.state where key = 'backup:last_success'`
+  expect(Math.abs(Number(r!.value) - now)).toBeLessThan(60)
+})
+
+it("migration 0010 keeps a backup time already on record", async () => {
+  await setBackup("1700000000")
+  const file = new URL("../src/migrations/0010_backup_last_success.sql", import.meta.url)
+  await sql.unsafe(readFileSync(file, "utf8"))
+  const [r] = await sql<{ value: string }[]>`
+    select value from bot.state where key = 'backup:last_success'`
+  expect(r!.value).toBe("1700000000")
+})
+
+it("reports a backup older than 26 hours once, then a recovered note", async () => {
+  await setBackup(String(NOW - 93_601))
+  const h = await backupTick()
+  await backupTick(h)
+  expect(titles()).toEqual(["error: Health: no good backup for 26h 0m"])
+  expect(events[0]!.fingerprint).toEqual(["health", "backup", String(NOW)])
+  await setBackup(String(NOW + 5 * MIN))
+  now += 5 * MIN
+  await backupTick(h)
+  expect(titles()[1]).toBe("info: Health recovered: nightly backup older than 26 hours (lasted 5m)")
+  expect(titles()).toHaveLength(2)
+  expect(await sql`select key from bot.state where key like 'health:%'`).toEqual([])
+  expect(await sql`select key from bot.state where key = 'backup:last_success'`).toHaveLength(1)
+})
+
+it("a backup exactly 26 hours old is ok", async () => {
+  await setBackup(String(NOW - 93_600))
+  await backupTick()
+  expect(events).toEqual([])
+})
+
+it("reports a missing backup time as no good backup on record", async () => {
+  await sql`delete from bot.state where key = 'backup:last_success'`
+  await backupTick()
+  expect(titles()).toEqual(["error: Health: no good backup on record"])
+})
+
+it("reports a backup time that is not a number as no good backup on record", async () => {
+  await setBackup("yesterday")
+  await backupTick()
+  expect(titles()).toEqual(["error: Health: no good backup on record"])
 })

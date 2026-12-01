@@ -19,7 +19,7 @@
   },
   "dependencies": {
     "@ink-indexer/events": "github:tnolin/ink-indexer#events-v5&path:/packages/events",
-    "@sentry/node": "11.6.0",
+    "@sentry/node": "11.21.0",
     "grammy": "1.46.0",
     "postgres": "^3.4.9",
     "sharp": "0.35.5",

@@ -183,11 +183,11 @@ An indexer release can add a platform to the ones `INDEXER_SOURCES` names. With 
      -p EnvironmentFile=/etc/ink/indexer.env -p WorkingDirectory=/opt/ink-indexer \
      -p NoNewPrivileges=yes -p ProtectSystem=strict -p ProtectHome=yes -p PrivateTmp=yes \
      /usr/bin/node --import tsx apps/indexer/src/main.ts backfill \
-     --from <start block> --to <end block> --sources <backfill sources> --block-reads 8
+     --from <start block> --to <end block> --sources <backfill sources>
    journalctl -u ink-backfill --since "$since" -f
    ```
 
-   The backfill can take tens of minutes, and at the default log level it prints the block ranges that held events and an `rpc calls` summary every 10 minutes, so long quiet stretches are normal. It has finished when the journal shows `"msg":"backfill done"` and systemd then logs `ink-backfill.service: Deactivated successfully` (exit status 0); press Ctrl-C to leave `journalctl`. A failure ends with `Failed with result 'exit-code'`, and the lines before it, `"level":"error","msg":"backfill failed"` among them, give the error. Do not go on to the next step after a failure. If the endpoints refuse a block for 10 minutes, the error gives the `--from`, `--to` and `--sources` to resume with. `--collect` unloads the unit after a failed run too, so the same command can be run again.
+   A first backfill from a platform's start takes hours on free endpoints (the NFTX one took 6 h 10 min for 9.25M blocks), with the indexer running meanwhile, and at the default log level it prints the block ranges that held events and an `rpc calls` summary every 10 minutes, so long quiet stretches are normal. It has finished when the journal shows `"msg":"backfill done"` and systemd then logs `ink-backfill.service: Deactivated successfully` (exit status 0); press Ctrl-C to leave `journalctl`. A failure ends with `Failed with result 'exit-code'`, and the lines before it, `"level":"error","msg":"backfill failed"` among them, give the error. Do not go on to the next step after a failure. If the endpoints refuse a block for 10 minutes, the error gives the `--from`, `--to` and `--sources` to resume with. `--collect` unloads the unit after a failed run too, so the same command can be run again.
 
 3. Backfill the tail. Stop the service so the cursor stops moving, read the cursor again, and run the same command with `--from` set to the first run's `--to` plus 1 and `--to` set to the cursor block. When it has finished, add the platform to `INDEXER_SOURCES` and start the service:
 
@@ -197,6 +197,61 @@ An indexer release can add a platform to the ones `INDEXER_SOURCES` names. With 
    # backfill the tail as in step 2, then add the platform to INDEXER_SOURCES in /etc/ink/indexer.env
    systemctl start ink-indexer
    ```
+
+### A skipped or paused source
+
+When the database refuses one source's rows as bad data, the indexer runs that span again without the source, so the other sources keep their rows, and records a skip. If the same source fails again within its next two spans that carried its data, or an event refers to a launch that was never stored, the source is paused: the live service leaves it out, also after a restart, until the pause is cleared. A skip needs no clearing.
+
+Each skip and pause is a row in `indexer.quarantine`, a warning (skip) or an error (pause) in Sentry, and a log line that carries the replay steps. Skip rows are never cleared, so the list below grows over time. Open pauses are the rows with `cleared_at` empty:
+
+```bash
+journalctl -u ink-indexer -o cat | grep -E 'paused from block|skipped blocks'
+sudo -u postgres psql ink -c "select id, source, kind, mode, from_block, to_block, replay_sources, created_at from indexer.quarantine where kind = 'skip' or cleared_at is null order by id"
+```
+
+What a paused source stops:
+
+- a launchpad source (`inkypump`, `inkfun`, `tsunami`, `hookit`): that launchpad's launches and curve trades. Pool swaps of its bonded tokens continue through `v4` for pools already registered.
+- `v4`: pool swaps and burns for every launchpad. Launches and curve trades continue.
+- `nft`: chain mints, burns, sales and Chimera launches. The OpenSea services keep running.
+- `nftx`: NFTX collections, prices, sales, listings and auctions, and the floor stops combining NFTX prices.
+
+The steps are the ones in the log line and the Sentry report. Each backfill runs beside the service as a transient unit, like the backfill above; set `<from_block>` from the row and `<replay_sources>` to its `replay_sources` value:
+
+```bash
+since=$(date '+%F %T')
+sudo systemd-run --unit=ink-backfill --collect --uid=ink-indexer --gid=ink \
+  -p EnvironmentFile=/etc/ink/indexer.env -p WorkingDirectory=/opt/ink-indexer \
+  -p NoNewPrivileges=yes -p ProtectSystem=strict -p ProtectHome=yes -p PrivateTmp=yes \
+  /usr/bin/node --import tsx apps/indexer/src/main.ts backfill \
+  --from <from_block> --to <to block> --sources <replay_sources>
+journalctl -u ink-backfill --since "$since" -f
+```
+
+`<to block>` is a block at or below the cursor, read as in the section above. Wait for `"msg":"backfill done"` before the next step.
+
+**A paused source**, once the cause is fixed and released:
+
+1. Deploy the fixed release with `mako-update`. The source stays paused through the restart.
+2. Run the backfill above with `--from <from_block>` and `--to` a block at or below the cursor, beside the running service. For a launchpad source, `replay_sources` includes `v4-swaps`, so the swaps of pools it registered during the pause are read.
+3. Stop the service, read the cursor, run the backfill again with `--from` set to the previous `--to` plus 1 and `--to` set to the cursor block, then clear the pause and start the service. `quarantine clear` is short, so it runs in the foreground and prints its result in the terminal; it logs `quarantine cleared`, or `no open pause`, and refuses a name that is not a source:
+
+   ```bash
+   sudo systemctl stop ink-indexer
+   sudo -u postgres psql ink -tc "select block from indexer.cursors where source = 'inkypump'"
+   # backfill the tail as above, then:
+   sudo systemd-run --pipe --collect --uid=ink-indexer --gid=ink \
+     -p EnvironmentFile=/etc/ink/indexer.env -p WorkingDirectory=/opt/ink-indexer \
+     -p NoNewPrivileges=yes -p ProtectSystem=strict -p ProtectHome=yes -p PrivateTmp=yes \
+     /usr/bin/node --import tsx apps/indexer/src/main.ts quarantine clear <source>
+   sudo systemctl start ink-indexer
+   ```
+
+**A skip** of `inkypump`, `v4` or `nft` is replayed beside the service, with no stop and no clear: run the backfill with `--from <from_block> --to <to_block> --sources <replay_sources>`. For `inkypump` also run it with `--from <from_block> --to` a block at or below the cursor and `--sources v4-swaps`.
+
+**A skip** of `inkfun`, `tsunami`, `hookit` or `nftx` replays to the cursor, because these sources follow only the curves or collections they loaded, so a launch from the skipped span would lose its later events. Run the backfill with `--from <from_block> --to` a block at or below the cursor and `--sources <replay_sources>` beside the service. Then stop the service, read the cursor, run it again with `--from` set to that `--to` plus 1, `--to` set to the cursor block and the same sources, and start the service. There is no `quarantine clear`.
+
+**A backfill row** (`mode` is `backfill`) is a resume note for a backfill run, and never paused the service. Run the `resume with` command from its log line or report; it needs no clear.
 
 ### Moving an existing server to the root-owned layout
 
@@ -259,6 +314,7 @@ The bot also runs health checks every 5 minutes (ADR 0017) and reports them to S
 | Indexer cursor | error | the cursor is more than 100 blocks behind the chain head |
 | Bot lag | error | the bot is more than 500 events behind the indexer for 10 minutes |
 | Failed deliveries | error | 10 or more failed in the last hour |
+| Backup | error | the last good nightly backup is more than 26 hours old, or none is on record |
 | Quiet day | info | no alert was sent in 24 hours, at most once a day, with a summary of the day |
 
 Each error opens one Sentry issue per incident, and a `Health recovered` info note follows when it clears. Open incidents are kept in `bot.state` under `health:<check>`, so a restart doesn't repeat them. To get the info notes by email too, add an alert rule for the project that covers info-level issues.
@@ -272,6 +328,12 @@ journalctl -u mako-bot --since "-1h" -o cat | grep '"msg":"health'
 ## Backups and restore
 
 `mako-backup.timer` runs `scripts/deploy/backup.sh` every night. Each `bot-<date>.dump` holds the `bot` schema and the `indexer` schema, is kept 14 days on the server and 14 days in the bucket, and is about 20 MB.
+
+`backup.sh` writes the time to `bot.state` under the key `backup:last_success` as its last step, only after the dump, the local copy, the off-site copy and the bucket prune have all succeeded. The Backup health check watches it: it fires when the time is more than 26 hours old, or missing. The 26 hours are the 24 between nightly runs plus about 2 hours of slack after the 02:30 UTC start. A new install seeds the key with the install time, so a server alerts if no backup succeeds within 26 hours of install. A restored dump brings back its own, older value, so the check fires until the next nightly backup, which is expected.
+
+```bash
+sudo -u postgres psql ink -tc "select to_timestamp(value::bigint) from bot.state where key = 'backup:last_success'"
+```
 
 The indexer schema is dumped with its rows except for the raw chain tables `indexer.nft_mints`, `indexer.nft_burns`, `indexer.nft_seadrop_mints` and `indexer.nft_sales`. Their definitions are in the dump and their rows are about 700 MB on a synced instance. Everything else in `indexer` is dumped with its rows: the cursor, collection verdicts, manual marks (`nft_overrides`), OpenSea data and the request budget, and the events table the bot reads.
 

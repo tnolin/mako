@@ -4,12 +4,13 @@ What MAKO does so problems get noticed and stale or unsafe data doesn't reach a 
 
 ## Health checks
 
-Every 5 minutes the bot checks four things:
+Every 5 minutes the bot checks five things:
 
 - that the indexer is still writing events;
 - that the indexer cursor is within 100 blocks of the chain head;
 - that the bot is keeping up with the events table;
-- that deliveries aren't failing.
+- that deliveries aren't failing;
+- that a nightly backup succeeded in the last 26 hours.
 
 Each problem is reported once when it starts and again when it clears. A day with no alert sent gets one note with a summary of the day. Reports go to the bot's log and, when `SENTRY_DSN` is set, to Sentry. See [ADR 0017](adr/0017-health-checks.md) and the Monitoring section of [the deployment guide](deploy.md#monitoring).
 

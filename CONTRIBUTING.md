@@ -13,7 +13,7 @@ Outside pull requests open once our contributor license agreement (CLA) is in pl
 - Write the failing test first.
 - Conventional commit messages: `feat:`, `fix:`, `docs:`, `test:`, `chore:`, `ci:`, `refactor:`.
 - Write commit messages, PR descriptions, comments and docs for outside readers: say what changed and why. Comments explain why non-obvious code works as it does, not how it came to be written.
-- CI (lint, typecheck, tests, secret scan) must pass before merge.
+- CI (lint, typecheck, tests, secret scan, dependency audit, CodeQL and the name check) must pass before merge. The name check reads repository secrets, so pull requests from forks skip it with a warning.
 - Never commit secrets or `.env` files. `.env.example` lists every variable with an empty value.
 - Record significant technical decisions as a dated ADR in `docs/adr/`.
 - Minor versions (0.x.0) get a GitHub Release with highlights; patch versions are tagged and listed in the CHANGELOG.

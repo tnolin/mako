@@ -244,3 +244,19 @@ describe("migration tag guard", () => {
     expect(run.stderr).toContain("set mako_tag and indexer_tag first")
   })
 })
+
+describe("deploy guide, indexer operations", () => {
+  it("deploy guide backfills with the indexer's default block reads", () => {
+    expect(guide()).not.toContain("--block-reads 8")
+  })
+
+  it("deploy guide explains replaying a skipped or paused source", () => {
+    expect(guide()).toContain("### A skipped or paused source")
+    expect(guide()).toContain("quarantine clear")
+  })
+
+  it("deploy guide lists the backup health check", () => {
+    expect(guide()).toMatch(/^\| Backup \| error \|/m)
+    expect(guide()).toContain("backup:last_success")
+  })
+})

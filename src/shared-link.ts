@@ -32,9 +32,21 @@ const X_RESERVED = new Set([
   "privacy",
   "tos",
 ])
-/** Hosts that name a platform, not a project: social sites, the launchpads and the NFT marketplaces. */
+/** Hosts that name a platform, not a project: social and link-page sites (many projects, one host), the launchpads and the NFT marketplaces. */
 const PLATFORM_HOSTS = new Set([
   "t.me",
+  "linktr.ee",
+  "github.com",
+  "medium.com",
+  "youtube.com",
+  "youtu.be",
+  "instagram.com",
+  "facebook.com",
+  "tiktok.com",
+  "reddit.com",
+  "notion.site",
+  "docs.google.com",
+  "chimeras.ink",
   "discord.gg",
   "discord.com",
   "opensea.io",
@@ -51,9 +63,9 @@ function parse(v: string): URL | null {
   }
 }
 
-/** The lowercase host without `www.`, and without the `m.` or `mobile.` prefix of X's mobile site. */
+/** The lowercase host without `www.`. */
 function hostOf(v: string): string {
-  return (parse(v)?.hostname ?? "").toLowerCase().replace(/^(www|m|mobile)\./, "")
+  return (parse(v)?.hostname ?? "").toLowerCase().replace(/^www\./, "")
 }
 
 /**
@@ -61,22 +73,27 @@ function hostOf(v: string): string {
  * in the `twitter` field only, a bare or @-prefixed handle. Creators put the X link in either field, so both are read.
  */
 export function xHandle(v: string | null | undefined, field: "twitter" | "website"): string | null {
-  const s = v?.trim()
+  const s = typeof v === "string" ? v.trim() : ""
   if (!s) return null
   const bare = /^@?([A-Za-z0-9_]{1,15})$/.exec(s)
   if (bare) return field === "twitter" ? bare[1]!.toLowerCase() : null
   const url = parse(s)
-  if (!url || !X_HOSTS.has(hostOf(s))) return null
+  if (!url || !X_HOSTS.has(hostOf(s).replace(/^(m|mobile)\./, ""))) return null
   const first = /^\/@?([A-Za-z0-9_]{1,15})(?:\/|$)/.exec(url.pathname)?.[1]
   return first && !X_RESERVED.has(first.toLowerCase()) ? first.toLowerCase() : null
 }
 
 /** The lowercase website host without `www.`; null for an X, platform or launchpad host, or for text that is no host. */
 export function siteHost(v: string | null | undefined): string | null {
-  const s = v?.trim()
+  const s = typeof v === "string" ? v.trim() : ""
   if (!s) return null
   const host = hostOf(s)
-  if (!host.includes(".") || X_HOSTS.has(host) || PLATFORM_HOSTS.has(host)) return null
+  if (
+    !host.includes(".") ||
+    X_HOSTS.has(host.replace(/^(m|mobile)\./, "")) ||
+    PLATFORM_HOSTS.has(host)
+  )
+    return null
   return host
 }
 

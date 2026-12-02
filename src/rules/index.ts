@@ -74,7 +74,11 @@ async function withSharedLink(
   ctx: RuleCtx,
 ): Promise<Candidate[]> {
   if (!cs.some((c) => FIRST_APPEARANCE.has(c.alert))) return cs
-  const row = await sharedLinkRow(ctx.sql, entity, ev.id)
+  // The row is a courtesy: a failed lookup must not cost the alert.
+  const row = await sharedLinkRow(ctx.sql, entity, ev.id).catch((e: unknown) => {
+    ctx.log("warn", "shared link lookup failed", { id: ev.id, error: String(e) })
+    return null
+  })
   if (!row) return cs
   return cs.map((c) =>
     FIRST_APPEARANCE.has(c.alert) && !c.card.rows.some(([l]) => l === SHARED_ROW_LABEL)
@@ -105,7 +109,7 @@ export async function rulesFor(
     case "nft.launch":
       return withSharedLink(await mintRules(ev as never, prev, ctx), ev, p.contract, ctx)
     case "nft.auction":
-      return auctionRules(ev as never, ctx)
+      return withSharedLink(await auctionRules(ev as never, ctx), ev, p.contract, ctx)
     case "nft.listing":
     case "nft.sale":
     case "nft.stats":

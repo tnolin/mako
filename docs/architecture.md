@@ -105,7 +105,7 @@ Alert settings are edited in the user's DM, for the user and for each group or c
 
 **Creator sell:** a sell by the launch's creator wallet, on the curve or in the pool, fires DEV SELL, with realized PnL from the creator's curve trades and pool swaps and the creator's current share of supply.
 
-**Shared links:** a NEW TOKEN, UPCOMING MINT, MINT STARTING, NEW COLLECTION or NOW ON NFTX card gets one `⚠ shared` row when an earlier token or collection uses the same X account, else the same website, else (for an NFT collection) the same name, and the row names it. A handle, host or name used by 3 or more other projects, a launchpad or marketplace site, and a collection the quality checks filtered are never matched. The card still sends, and the creator's links stay on it.
+**Shared links:** a NEW TOKEN, UPCOMING MINT, MINT STARTING, NEW COLLECTION or NOW ON NFTX card gets one `⚠ shared` row when an earlier token or collection uses the same X account, else the same website, else the same name as an NFT collection, and the row names it. A handle, host or name used by 3 or more other projects, a launchpad or marketplace site, and a collection the quality checks filtered are never matched. The card still sends, and the creator's links stay on it.
 
 **USD gates:** the PUMPING feed minimum, the $1,000 pool BIG minimum and MCAP TARGET need a current USD price for the quote asset (ADR 0022). Without one, bonded PUMPING reaches watchers only, and pool BIG BUY/SELL and MCAP TARGET send nothing to anyone, watchers included.
 

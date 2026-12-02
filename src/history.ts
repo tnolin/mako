@@ -369,7 +369,8 @@ export async function linkProjectOf(
 ): Promise<LinkProject | null> {
   const [r] = await sql<LinkProject[]>`
     ${projectCols(sql)} from indexer.events
-    where entity = ${entity} and type in ('launchpad.launch', 'nft.collection') and id <= ${uptoId}
+    where entity = ${entity} and type in ('launchpad.launch', 'nft.collection') and confirmed
+      and id <= ${uptoId}
     order by entity, id desc`
   return r ?? null
 }
@@ -391,7 +392,8 @@ export function linkProjectsLike(
   return sql<LinkProject[]>`
     select * from (
       ${projectCols(sql)} from indexer.events
-      where type in ('launchpad.launch', 'nft.collection') and id <= ${uptoId} and entity <> ${entity}
+      where type in ('launchpad.launch', 'nft.collection') and confirmed
+        and id <= ${uptoId} and entity <> ${entity}
       order by entity, id desc
     ) p
     where verdict is distinct from 'filtered'

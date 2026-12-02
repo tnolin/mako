@@ -1,8 +1,8 @@
 # Changelog
 
-## [0.9.0] - 2026-12-02
+## [0.8.1] - 2026-12-02
 
-### Added
+### Changed
 
 - A `⚠ shared` row on NEW TOKEN, UPCOMING MINT, MINT STARTING, NEW COLLECTION and NOW ON NFTX cards when an earlier token or collection uses the same X account, the same website, or the same name as an NFT collection. The row names the earliest match, for example `X also used by Example Club (NFT, 0x1234…abcd)`; an X link counts whether it is in the creator's X or website field, and the X wins over the website, which wins over the name. A handle, website or name used by 3 or more other projects, a launchpad or marketplace site, and a collection the quality checks filtered are never matched. The card sends as before.
 

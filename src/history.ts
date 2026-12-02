@@ -345,3 +345,56 @@ export async function launchesAround(
         or extract(epoch from created_at)::int - (payload->>'blockTimestamp')::float8 <= ${maxWriteLagS ?? null}::float8)
     order by events.id`
 }
+
+/** A launched token or an NFT collection, as the shared-link lookup reads it. */
+export type LinkProject = {
+  entity: string
+  type: "launchpad.launch" | "nft.collection"
+  name: string | null
+  links: { twitter?: string | null; website?: string | null } | null
+  verdict: string | null
+  /** The id of the project's first event, a decimal string. */
+  firstId: string
+}
+
+const projectCols = (sql: Sql) => sql`
+  select distinct on (entity) entity, type, payload->>'name' as name, payload->'links' as links,
+    payload->>'verdict' as verdict, (min(id) over (partition by entity))::text as "firstId"`
+
+/** A token's or collection's newest snapshot up to `uptoId`, or null. Uses events_entity_id. */
+export async function linkProjectOf(
+  sql: Sql,
+  entity: string,
+  uptoId: string,
+): Promise<LinkProject | null> {
+  const [r] = await sql<LinkProject[]>`
+    ${projectCols(sql)} from indexer.events
+    where entity = ${entity} and type in ('launchpad.launch', 'nft.collection') and id <= ${uptoId}
+    order by entity, id desc`
+  return r ?? null
+}
+
+/**
+ * Other tokens and collections, as of `uptoId`, whose links hold one of the `patterns` (SQL `like` patterns on the
+ * links text, a superset the caller checks) or whose name equals `name` ignoring case (the caller keeps collections only).
+ * Collections the gate marked filtered are left out.
+ * shortcut: reads every launch and collection snapshot (about 26K rows on the production table) to take each
+ * project's newest; add an index on the links past ~500K, or keep a projects table.
+ */
+export function linkProjectsLike(
+  sql: Sql,
+  entity: string,
+  uptoId: string,
+  patterns: string[],
+  name: string,
+): Promise<LinkProject[]> {
+  return sql<LinkProject[]>`
+    select * from (
+      ${projectCols(sql)} from indexer.events
+      where type in ('launchpad.launch', 'nft.collection') and id <= ${uptoId} and entity <> ${entity}
+      order by entity, id desc
+    ) p
+    where verdict is distinct from 'filtered'
+      and (links::text ilike any(${patterns}::text[])
+        or (${name} <> '' and lower(btrim(name)) = ${name}))`
+}

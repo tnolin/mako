@@ -22,6 +22,7 @@ import { auctionRules } from "../nft/rules/auction"
 import { marketRules } from "../nft/rules/market"
 import { mintRules } from "../nft/rules/mint"
 import { deepestPool } from "../pool"
+import { SHARED_ROW_LABEL, sharedLinkRow } from "../shared-link"
 import { big, bigSwap } from "./big"
 import { bonded } from "./bonded"
 import { bonding } from "./bonding"
@@ -59,6 +60,29 @@ export async function swapCtx(ev: Row<SwapEvent>, ctx: RuleCtx): Promise<SwapCtx
   return { ev, launch, bond, swaps, market, dev, prices: ctx.prices }
 }
 
+/** Alerts that announce a token or collection the first time: the shared-link row goes on these. */
+const FIRST_APPEARANCE: ReadonlySet<string> = new Set(["new", "upcoming", "mintstart", "launch"])
+
+/**
+ * Adds the shared-link row to the first-appearance cards among `cs`. One lookup serves the event's cards, whatever
+ * the number of chats that later get them.
+ */
+async function withSharedLink(
+  cs: Candidate[],
+  ev: Row<IndexerEvent>,
+  entity: string,
+  ctx: RuleCtx,
+): Promise<Candidate[]> {
+  if (!cs.some((c) => FIRST_APPEARANCE.has(c.alert))) return cs
+  const row = await sharedLinkRow(ctx.sql, entity, ev.id)
+  if (!row) return cs
+  return cs.map((c) =>
+    FIRST_APPEARANCE.has(c.alert) && !c.card.rows.some(([l]) => l === SHARED_ROW_LABEL)
+      ? { ...c, card: { ...c.card, rows: [...c.card.rows, row] } as Candidate["card"] }
+      : c,
+  )
+}
+
 /** Marks each candidate with whether its token's launch uses a custom hook, which keeps it out of feeds. */
 const forLaunch = (l: LaunchEvent, cs: Candidate[]): Candidate[] =>
   cs.map((c) => ({ ...c, customHook: l.customHook === true }))
@@ -79,7 +103,7 @@ export async function rulesFor(
     case "nft.drop":
     case "nft.mint":
     case "nft.launch":
-      return mintRules(ev as never, prev, ctx)
+      return withSharedLink(await mintRules(ev as never, prev, ctx), ev, p.contract, ctx)
     case "nft.auction":
       return auctionRules(ev as never, ctx)
     case "nft.listing":
@@ -95,7 +119,12 @@ export async function rulesFor(
       p.startsInPool ? swapsInTx(ctx.sql, p.token, p.txHash, p.blockNumber) : [],
     ])
     if (isSerialLauncher(p, stats)) return []
-    return forLaunch(p, [newToken(ev as Row<LaunchEvent>, trades, swaps, stats, ctx.prices)])
+    return withSharedLink(
+      forLaunch(p, [newToken(ev as Row<LaunchEvent>, trades, swaps, stats, ctx.prices)]),
+      ev,
+      p.token,
+      ctx,
+    )
   }
   if (p.type === "launchpad.swap") {
     const s = await swapCtx(ev as Row<SwapEvent>, ctx)

@@ -8,6 +8,9 @@ export type Launchpad = {
   referralUrl: (code?: string) => string
 }
 
+// Chimera has no public token page, so every token opens the home page.
+const CHIMERA_HOME = "https://www.chimeras.ink/"
+
 /** Every launchpad name in user-facing text comes from here. */
 export const LAUNCHPADS = {
   inkypump: {
@@ -40,6 +43,13 @@ export const LAUNCHPADS = {
     refParam: null,
     refEnv: null,
     referralUrl: () => "https://www.hookit.fun",
+  },
+  chimera: {
+    name: "Chimera",
+    tradeUrl: () => CHIMERA_HOME,
+    refParam: null,
+    refEnv: null,
+    referralUrl: () => CHIMERA_HOME,
   },
 } satisfies Record<string, Launchpad>
 

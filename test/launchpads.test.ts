@@ -49,7 +49,7 @@ it("tradeTarget routes an ink.fun token to ink.fun", () => {
 })
 
 it("names every launchpad from config", () => {
-  expect(launchpadNames()).toBe("InkyPump, ink.fun, Tsunami or Hookit")
+  expect(launchpadNames()).toBe("InkyPump, ink.fun, Tsunami, Hookit or Chimera")
 })
 
 it("Tsunami trade link is the plain token page", () => {
@@ -84,6 +84,25 @@ it("tradeTarget routes a Hookit token to Hookit", () => {
   expect(tradeTarget(lps, { INKYPUMP_REF_CODE: "MAKO" })(CA)).toBe(
     `https://www.hookit.fun/token/${CA}`,
   )
+})
+
+const WIRED_TOKEN = "0xc7d264d906b488ef6660005af5450c979f58006c"
+
+it("Chimera trade link is the home page for every token", () => {
+  const home = "https://www.chimeras.ink/"
+  expect(tradeLink("chimera", WIRED_TOKEN, {})).toBe(home)
+  expect(tradeLink("chimera", WIRED_TOKEN, { INKYPUMP_REF_CODE: "MAKO" })).toBe(home)
+  expect(tradeLink("chimera", CA, {})).toBe(home)
+})
+
+it("tradeTarget routes a Chimera token to Chimera", () => {
+  const lps = new TokenLaunchpads([[WIRED_TOKEN, "chimera"]])
+  expect(tradeTarget(lps, {})(WIRED_TOKEN)).toBe("https://www.chimeras.ink/")
+})
+
+it("Chimera has no referral program", () => {
+  expect(LAUNCHPADS.chimera.refParam).toBeNull()
+  expect(LAUNCHPADS.chimera.refEnv).toBeNull()
 })
 
 it("the README lists Hookit", () => {
@@ -141,5 +160,5 @@ it("unknown token falls back to InkyPump", () => {
 })
 
 it("names launchpads from config only", () => {
-  expect(launchpadNames(two)).toBe("InkyPump, ink.fun, Tsunami, Hookit or Otherpad")
+  expect(launchpadNames(two)).toBe("InkyPump, ink.fun, Tsunami, Hookit, Chimera or Otherpad")
 })

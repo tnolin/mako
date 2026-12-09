@@ -7,6 +7,7 @@ import { createBot } from "../src/platforms/telegram/bot"
 import { nftAlertKeyboard } from "../src/platforms/telegram/render"
 import type { Prices } from "../src/prices"
 import { addChat, addUser } from "./helpers/bot"
+import { WIRED, WIRED_BUY, WIRED_TOKEN } from "./helpers/chimera"
 import { insertEvents, resetDb } from "./helpers/db"
 import { addr, launch, nftCollection } from "./helpers/events"
 import { loadNftx } from "./helpers/fixtures"
@@ -411,6 +412,19 @@ describe("from a group", () => {
     await h.tap(`gl:-1001:n`, { chat: groupFrom, from: 200 })
     expect(h.calls.filter((c) => c.method === "editMessageText")).toHaveLength(0)
     expect(await rows("nft_watches")).toHaveLength(1)
+  })
+})
+
+describe("/watch on a Chimera token", () => {
+  it("/watch with an amount sets a target on a Chimera token", async () => {
+    await insertEvents(sql, [WIRED, WIRED_BUY])
+    await h.text(`/watch ${WIRED_TOKEN} 3m`)
+    expect(h.last("sendMessage")!.text).toBe(
+      "Watching WIRED. I'll alert you when its market cap reaches $3.0M (now $2.2M).",
+    )
+    const [sub] = await sql<{ usd: number; up: boolean }[]>`
+      select target_usd::float8 as usd, target_up as up from bot.subscriptions where target = ${WIRED_TOKEN}`
+    expect(sub).toEqual({ usd: 3_000_000, up: true })
   })
 })
 

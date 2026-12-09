@@ -8,6 +8,7 @@ import { REFRESH_COOLDOWN_MS, refreshCooldown } from "../src/menus/token"
 import { createBot } from "../src/platforms/telegram/bot"
 import { UNISWAP_V4_POOL_MANAGER } from "../src/pool"
 import type { Prices } from "../src/prices"
+import { WIRED, WIRED_BUY, WIRED_POOL, WIRED_SQRT_PRICE, WIRED_TOKEN } from "./helpers/chimera"
 import { insertEvents, resetDb, setCursorBlock } from "./helpers/db"
 import { addr, bond, ETH, launch, swap, trade } from "./helpers/events"
 import { loadTsunami } from "./helpers/fixtures"
@@ -942,5 +943,27 @@ describe("Hookit token card", () => {
     expect(l[i - 1]).toMatch(/^<code>dev /)
     expect(l[i + 1]).toBe("")
     expect(l.some((x) => x.startsWith("<code>curve"))).toBe(true)
+  })
+})
+
+describe("Chimera token card", () => {
+  it("/t shows a Chimera token from its pool with Chimera on the name line and no hooks row", async () => {
+    await insertEvents(sql, [WIRED, WIRED_BUY])
+    await setCursorBlock(sql, 63334570)
+    readSqrtPrice.mockResolvedValue(WIRED_SQRT_PRICE)
+    await h.text(`/t ${WIRED_TOKEN}`)
+    expect(readSqrtPrice).toHaveBeenCalledWith(UNISWAP_V4_POOL_MANAGER, WIRED_POOL)
+    const m = h.last("sendPhoto") ?? h.last("sendMessage")!
+    const text = (m.caption ?? m.text) as string
+    const lines = text.split("\n")
+    expect(lines[0]).toBe("<b>$WIRED</b>")
+    expect(lines[1]).toBe("WIRED · Chimera")
+    expect(lines).toContain("<code>mcap      $2.2M</code>")
+    expect(lines).toContain("<code>liquidity $205K</code>")
+    expect(
+      lines.filter((l) => l.startsWith("<code>")).map((l) => l.slice(6).split(" ")[0]),
+    ).toEqual(["mcap", "liquidity", "volume", "trades", "age", "dev"])
+    expect(text).not.toContain("<code>hooks")
+    expect(kbOf(m)[0]![0]!.url).toMatch(new RegExp(`^https://go\\.makobot\\.xyz/t/${WIRED_TOKEN}`))
   })
 })

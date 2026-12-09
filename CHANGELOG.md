@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased
+
+> **Operator note:** Chimera token alerts start once ink-indexer `indexer-v0.10.0`, which indexes Chimera tokens and swaps, is deployed. Deploy this release first. No migration and no new setting.
+
+### Added
+
+- Tokens launched on Chimera get BIG BUY, BIG SELL, DEV SELL, PUMPING and MCAP TARGET alerts, `/watch` and `/t` from launch, in the feeds like other launchpads. Their market cap counts the token's full supply, including tokens held as NFTs. Trade opens Chimera's home page, since Chimera has no public token pages.
+- Chimera launches send no NEW TOKEN: NEW COLLECTION announces them.
+
+### Changed
+
+- NEW COLLECTION is sent again when a collection launches on Chimera, once its page has a name and an image.
+- The NFTs screen lists Chimera, and `/nft` reads `· Chimera` for a collection launched there.
+
 ## [0.8.1] - 2026-12-02
 
 ### Changed

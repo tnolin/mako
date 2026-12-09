@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## [0.9.0] - 2026-12-10
 
 > **Operator note:** Chimera token alerts start once ink-indexer `indexer-v0.10.0`, which indexes Chimera tokens and swaps, is deployed. Deploy this release first. No migration and no new setting.
 

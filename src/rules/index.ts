@@ -116,6 +116,8 @@ export async function rulesFor(
       return marketRules(ev as never, ctx)
   }
   if (p.type === "launchpad.launch") {
+    // NEW COLLECTION announces a Chimera launch from the same campaign.
+    if (p.launchpad === "chimera") return []
     const [trades, stats, swaps] = await Promise.all([
       tradesOf(ctx.sql, p.token),
       creatorStats(ctx.sql, p.creator, ev.id),

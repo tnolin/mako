@@ -7,6 +7,7 @@ import { createNftState } from "../src/nft/state"
 import { createPrices, type Prices } from "../src/prices"
 import { hooksRow } from "../src/rules/hooks-row"
 import { type Candidate, rulesFor, swapCtx, withDevHolds } from "../src/rules/index"
+import { chimeraSwap, WETH, WIRED, WIRED_BUY, WIRED_CREATOR, WIRED_TOKEN } from "./helpers/chimera"
 import { insertEvents, resetDb } from "./helpers/db"
 import { addr, bond, ETH, hash, launch, NATIVE, swap, T0, trade } from "./helpers/events"
 import { loadFixture, loadTsunami } from "./helpers/fixtures"
@@ -1523,5 +1524,115 @@ describe("multi-pair tokens", () => {
     await insertEvents(sql, [l, closingBuy, b, big])
     const c = pick(await rulesAt(3, big.blockTimestamp + 30), "big")!
     expect(c.card.rows.at(-1)).toEqual(["liquidity", "$123K"])
+  })
+})
+
+describe("Chimera tokens", () => {
+  const wp: Prices = {
+    usd: (q) => (q === NATIVE || q === WETH ? 1525 : null),
+    symbol: (q) => (q === WETH ? "WETH" : "ETH"),
+  }
+  const stale: Prices = { usd: () => null, symbol: wp.symbol }
+  const at = (n: number, p: Prices = wp) => ({ ...ctx(sql), prices: p, now: () => n })
+  const BUY_TS = WIRED_BUY.blockTimestamp
+  async function runAt(
+    now: number,
+    events: Parameters<typeof insertEvents>[1],
+    p: Prices = wp,
+  ): Promise<Candidate[]> {
+    await insertEvents(sql, events)
+    const all = await eventsAfter(sql, "0")
+    return rulesFor(all.at(-1)!, at(now, p))
+  }
+  const weth = (n: number) => String(BigInt(Math.round(n * 1000)) * 10n ** 15n)
+
+  it("a Chimera launch sends no NEW TOKEN", async () => {
+    expect(await runAt(WIRED.blockTimestamp + 60, [WIRED])).toEqual([])
+  })
+
+  it("a fresh Chimera launch with a dev buy sends no NEW TOKEN (synthetic)", async () => {
+    const devBuy = chimeraSwap({
+      trader: WIRED_CREATOR,
+      txHash: WIRED.txHash,
+      blockNumber: WIRED.blockNumber,
+      blockTimestamp: WIRED.blockTimestamp,
+    })
+    await insertEvents(sql, [devBuy, WIRED])
+    const all = await eventsAfter(sql, "0")
+    const launchRow = all.find((e) => e.p.type === "launchpad.launch")!
+    expect(await rulesFor(launchRow, at(WIRED.blockTimestamp + 60))).toEqual([])
+  })
+
+  it("the WIRED buy is a BIG BUY at 5% and 2.5%, not 10%", async () => {
+    const cs = await runAt(BUY_TS + 60, [WIRED, WIRED_BUY])
+    const big = pick(cs, "big")!
+    expect(big.sizeBps).toBe(783)
+    const card = big.card as Card
+    expect(card.launchpad).toBe("Chimera")
+    expect(card.name).toBe("WIRED")
+    expect(card.ticker).toBe("WIRED")
+    expect(card.rows).toEqual([
+      ["bought", "2.90 WETH ($4.4K)"],
+      ["mcap", "$1.3M"],
+      ["liquidity", "$125K"],
+    ])
+  })
+
+  it("every candidate of a Chimera swap is feed-eligible", async () => {
+    const cs = await runAt(BUY_TS + 60, [WIRED, WIRED_BUY])
+    expect(cs.length).toBeGreaterThan(0)
+    for (const c of cs) expect(c.customHook).toBe(false)
+  })
+
+  it("a stale WETH price blocks pool BIG BUY and MCAP TARGET on a Chimera token", async () => {
+    const [u] = await sql<{ id: string }[]>`
+      insert into bot.users (platform_user_id, settings) values (501, '{}') returning id::text`
+    await sql`
+      insert into bot.subscriptions (user_id, kind, target, target_usd, target_up, target_set_usd, target_set_at)
+      values (${u!.id}, 'watch', ${WIRED_TOKEN}, 1300000, true, 210000, to_timestamp(${BUY_TS - 100}))`
+    const cs = await runAt(BUY_TS + 60, [WIRED, WIRED_BUY], stale)
+    expect(pick(cs, "big")).toBeUndefined()
+    expect(pick(cs, "mcap")).toBeUndefined()
+  })
+
+  it("the creator selling in the pool is a DEV SELL, not a BIG SELL (synthetic)", async () => {
+    const sell = chimeraSwap({
+      side: "sell",
+      trader: WIRED_CREATOR,
+      quoteAmount: weth(2.9),
+      tokenAmount: weth(3.5),
+    })
+    const cs = await runAt(BUY_TS + 60, [WIRED, WIRED_BUY, sell])
+    const d = pick(cs, "devsell")!
+    expect(d.card.rows.map(([k]) => k)).toEqual(["sold", "dev pnl", "dev", "mcap"])
+    expect(pick(cs, "big")).toBeUndefined()
+  })
+
+  it("bonded PUMPING fires for a Chimera token and shows age (synthetic)", async () => {
+    const low = chimeraSwap({ marketCap: weth(700), blockTimestamp: BUY_TS - 300 })
+    const cs = await runAt(BUY_TS + 60, [WIRED, low, WIRED_BUY])
+    const p = pick(cs, "pumping")!
+    expect(p.card.rows.map(([k]) => k)).toEqual([
+      "pumped",
+      "mcap",
+      "ath",
+      "liquidity",
+      "volume",
+      "trades",
+      "buyers",
+      "age",
+    ])
+  })
+
+  it("MCAP TARGET fires on the WIRED buy", async () => {
+    const [u] = await sql<{ id: string }[]>`
+      insert into bot.users (platform_user_id, settings) values (501, '{}') returning id::text`
+    await sql`
+      insert into bot.subscriptions (user_id, kind, target, target_usd, target_up, target_set_usd, target_set_at)
+      values (${u!.id}, 'watch', ${WIRED_TOKEN}, 1300000, true, 210000, to_timestamp(${BUY_TS - 100}))`
+    const cs = await runAt(BUY_TS + 60, [WIRED, WIRED_BUY])
+    const m = pick(cs, "mcap")!
+    expect(m.card.title).toBe("MCAP TARGET")
+    expect(m.card.rows.map(([k]) => k)).not.toContain("hooks")
   })
 })

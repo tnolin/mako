@@ -191,7 +191,7 @@ describe("collection card", () => {
     expect(kbOf(e)[0]!.map((b) => b.style)).toEqual(["success", undefined, undefined, undefined])
   })
 
-  it("reads WIRED ✓ · OpenSea on a Chimera-launched collection and has the same buttons", async () => {
+  it("reads WIRED ✓ · Chimera on a Chimera collection and has the same buttons", async () => {
     await boot([
       nftCollection({ name: "WIRED", slug: "wired", safelist: "verified", launchpad: "chimera" }),
       nftStats({ owners: 212 }),
@@ -199,9 +199,21 @@ describe("collection card", () => {
     mkBot()
     await h.text("/nft wired")
     const m = h.last("sendPhoto")!
-    expect((m.caption as string).split("\n")[0]).toBe("<b>WIRED ✓ · OpenSea</b>")
+    expect((m.caption as string).split("\n")[0]).toBe("<b>WIRED ✓ · Chimera</b>")
     expect(texts(m)[1]).toEqual(["Watch", "Recent sales", "View"])
-    expect(JSON.stringify(m.reply_markup)).not.toMatch(/Chimera|chimeras/i)
+    expect(JSON.stringify(m.reply_markup)).not.toMatch(/chimeras/i)
+  })
+
+  it("a Chimera-launched collection with no OpenSea page and an NFTX slug reads · NFTX (synthetic)", async () => {
+    await boot([
+      nftCollection({ name: "WIRED", slug: null, launchpad: "chimera" }),
+      nftStats({ nftxSlug: "wired" }),
+    ])
+    mkBot()
+    await h.text(`/nft ${C}`)
+    const m = h.last("sendPhoto") ?? h.last("sendMessage")!
+    expect(((m.caption ?? m.text) as string).split("\n")[0]).toBe("<b>WIRED · NFTX</b>")
+    expect(JSON.stringify(m.reply_markup)).toContain("https://go.makobot.xyz/n/x/wired")
   })
 
   it("the Lil Dudes card shows nftx 0.000309 ETH · 60 in pool after floor and reads · OpenSea", async () => {

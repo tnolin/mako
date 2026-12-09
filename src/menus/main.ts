@@ -1,5 +1,6 @@
 import type { Bot, Context } from "grammy"
 import { clean, escapeHtml } from "../format"
+import { LAUNCHPADS } from "../launchpads"
 import { btn, COMMUNITY_URL, type Kb, link, show } from "../platforms/telegram/ui"
 import {
   ALERT_DESC,
@@ -95,7 +96,7 @@ const nftsText = (linksBase: string): string =>
   [
     "<b>NFTs</b>",
     "Alerts and lists for NFT collections on Ink.",
-    `Supported: <a href="${linksBase}/p/opensea">OpenSea</a>, <a href="${linksBase}/p/nftx">NFTX</a>`,
+    `Supported: <a href="${linksBase}/p/opensea">OpenSea</a>, <a href="${linksBase}/p/nftx">NFTX</a>, <a href="${linksBase}/p/chimera">${LAUNCHPADS.chimera.name}</a>`,
     "",
     "/nft &lt;collection&gt; [1h|24h|7d|30d]",
     "/nft &lt;collection&gt; &lt;id&gt; look up one NFT",

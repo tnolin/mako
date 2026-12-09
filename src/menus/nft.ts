@@ -1,6 +1,7 @@
 import type { Bot, Context } from "grammy"
 import type { InlineKeyboardButton } from "grammy/types"
 import { age, clean, count, escapeHtml, inText, rankText, utcDate, utcTime } from "../format"
+import { LAUNCHPADS } from "../launchpads"
 import {
   collectionLinks,
   creatorRow,
@@ -111,6 +112,9 @@ export async function collectionCard(
     [],
     nftxSlug ? { contract, market: "nftx", nftxSlug } : { contract },
   )
+  // A collection that only trades on NFTX reads NFTX even when it launched on Chimera.
+  const market =
+    !nftxSlug && st.col?.launchpad === "chimera" ? LAUNCHPADS.chimera.name : base.marketplace
   const stats = st.stats
   const rows: [string, string][] = []
   if (stats?.floorWei) {
@@ -159,7 +163,7 @@ export async function collectionCard(
   const mint = mintRow(st, now)
   if (mint) rows.push(["mint", mint])
   const lines = [
-    `<b>${escapeHtml(stateName(st, contract))}${base.verified ? " ✓" : ""} · ${base.marketplace}</b>`,
+    `<b>${escapeHtml(stateName(st, contract))}${base.verified ? " ✓" : ""} · ${market}</b>`,
     "",
     ...renderRows(rows),
     "",

@@ -211,7 +211,7 @@ describe("Tokens and NFTs screens", () => {
     ).toEqual(["l:hot", "l:near", "l:bonded", "m"])
   })
 
-  it("NFTs screen reads Supported: OpenSea, NFTX with the /p/nftx link", async () => {
+  it("NFTs screen reads Supported: OpenSea, NFTX, Chimera with the /p/nftx and /p/chimera links", async () => {
     await h.tap("nfts")
     const p = h.last("editMessageText")!
     expect(p.text).toBe(
@@ -219,7 +219,7 @@ describe("Tokens and NFTs screens", () => {
         "<b>NFTs</b>",
         "",
         "Alerts and lists for NFT collections on Ink.",
-        'Supported: <a href="https://go.makobot.xyz/p/opensea">OpenSea</a>, <a href="https://go.makobot.xyz/p/nftx">NFTX</a>',
+        'Supported: <a href="https://go.makobot.xyz/p/opensea">OpenSea</a>, <a href="https://go.makobot.xyz/p/nftx">NFTX</a>, <a href="https://go.makobot.xyz/p/chimera">Chimera</a>',
         "",
         "/nft &lt;collection&gt; [1h|24h|7d|30d]",
         "/nft &lt;collection&gt; &lt;id&gt; look up one NFT",
@@ -286,7 +286,7 @@ const DEFAULTS = {
     "MINT STARTING - When a mint's public stage opens, or an NFTX auction starts.",
     "MINTED - When a watched collection's total mints has passed your designated threshold (eg. 50% = 50/100 mints), or a watched auction's minimum bid rises 25%+.",
     "SOLD OUT - When a collection completely mints out, or an NFTX auction ends.",
-    "NEW COLLECTION - A collection opening on NFTX.",
+    "NEW COLLECTION - A collection launching on Chimera or opening on NFTX.",
   ],
   watched: [
     "UNDER FLOOR - an item lists 20%+ under floor.",

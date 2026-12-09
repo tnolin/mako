@@ -15,9 +15,12 @@ import {
   liveAuctionCard,
   upcomingAuctionCard,
 } from "../src/nft/rules/auction"
-import { createNftState } from "../src/nft/state"
+import { newCollectionCard } from "../src/nft/rules/mint"
+import { type CollectionState, createNftState } from "../src/nft/state"
 import { nftAlertKeyboard, nftViewPath, renderNftAlert } from "../src/platforms/telegram/render"
 import { NFT_ALL_ALERTS, NFT_WATCHED_ALERTS } from "../src/settings"
+import { WIRED_COLLECTION, WIRED_NFT_LAUNCH, WIRED_TOKEN } from "./helpers/chimera"
+import { nftCollection } from "./helpers/events"
 import { loadNftx } from "./helpers/fixtures"
 
 const HORNET = "0x4d243f15743f6df7c832fcd5ee9a3e8453d47a4b"
@@ -269,6 +272,31 @@ describe("renderNftAlert matches the expected text", () => {
         `token  <code>${token}</code>`,
       ].join("\n"),
     )
+  })
+
+  it("the Chimera NEW COLLECTION card has no Chimera button and lists the token address to copy", () => {
+    const st = {
+      col: nftCollection({
+        contract: WIRED_COLLECTION,
+        launchpad: "chimera",
+        name: "WIRED",
+        links: { twitter: null, website: null, discord: null },
+      }),
+      launch: WIRED_NFT_LAUNCH,
+    } as unknown as CollectionState
+    const card = newCollectionCard(st, WIRED_NFT_LAUNCH)
+    const text = renderNftAlert(card)
+    expect(
+      text.endsWith(`CA     <code>${WIRED_COLLECTION}</code>\ntoken  <code>${WIRED_TOKEN}</code>`),
+    ).toBe(true)
+    const dm = { ...ctx, chatType: "private" as const, deliveryId: "d1" }
+    const grp = { ...ctx, chatType: "supergroup" as const, deliveryId: "d1" }
+    const labels = (kb: ReturnType<typeof nftAlertKeyboard>) =>
+      kb.inline_keyboard.flat().map((b) => b.text)
+    expect(labels(nftAlertKeyboard(card, dm))).toEqual(["View", "Watch", "Mute"])
+    expect(labels(nftAlertKeyboard(card, grp))).toEqual(["View", "Watch"])
+    expect(JSON.stringify(nftAlertKeyboard(card, dm))).not.toMatch(/chimeras/i)
+    expect(JSON.stringify(nftAlertKeyboard(card, grp))).not.toMatch(/chimeras/i)
   })
 
   it("UNDER FLOOR, RARE LISTING", () => {

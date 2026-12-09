@@ -211,7 +211,7 @@ export function ALERT_DESC(kind: AlertKind, s: Settings): string {
     case "soldout":
       return "SOLD OUT - When a collection completely mints out, or an NFTX auction ends."
     case "launch":
-      return "NEW COLLECTION - A collection opening on NFTX."
+      return "NEW COLLECTION - A collection launching on Chimera or opening on NFTX."
     case "bigsale":
       return `BIG SALE - an item sells for ${ethTrim(a.bigsale.minWei)} ETH or more, and at least 2x its floor when the floor is known.`
     case "under":

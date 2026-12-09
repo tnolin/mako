@@ -834,22 +834,124 @@ describe("Chimera launches", () => {
     })
   const page = { name: "Bloop", imageUrl: "https://i.example/b.png" }
 
-  it("a Chimera launch sends no NEW COLLECTION, held or not", () => {
+  it("comes from nft.launch once the page has a name and an image, with no social link", () => {
     now = SEP6 + 30
-    // With a page, the launch is not held.
-    process(nftCollection({ launchpad: "chimera", launchToken: TOKEN, ...page }))
-    expect(process(launch())).toEqual([])
-    // Without one it is held, and the page appearing later still sends nothing.
-    state = createNftState()
-    process(nftCollection({ launchpad: "chimera", name: null, imageUrl: null, verdict: "pending" }))
-    expect(process(launch())).toEqual([])
-    now = SEP6 + 3 * 24 * H
-    expect(process(nftCollection({ launchpad: "chimera", ...page, blockTimestamp: now }))).toEqual(
-      [],
+    process(
+      nftCollection({
+        launchpad: "chimera",
+        launchToken: TOKEN,
+        name: "BLOOP",
+        links: { twitter: null, website: null, discord: null },
+        verdict: "pending",
+        gates: {
+          page: "pending",
+          structure: "n/a",
+          traits: "pending",
+          farm: "n/a",
+          farmShareBps: null,
+        },
+      }),
     )
+    const c = only(process(launch()))
+    expect(c).toMatchObject({
+      alert: "launch",
+      dedupeKey: `launch:${C}`,
+      priority: 3,
+      eventTs: SEP6,
+      feedEligible: true,
+    })
+    expect(card(c)).toMatchObject({
+      title: "NEW COLLECTION",
+      name: "Bloop",
+      marketplace: "Chimera",
+      links: [],
+    })
+    expect(card(c).extra).toEqual([["token", TOKEN]])
+    expect(rows(c)).toEqual(["type|Chimera-404", "token|$BLOOP", "creator|0x0000…00c1"])
+  })
+
+  it("is held until the page has a name and an image, then sent at receipt time", () => {
+    now = SEP6 + 30
+    expect(process(launch())).toEqual([])
+    process(nftCollection({ launchpad: "chimera", name: null, imageUrl: null, verdict: "pending" }))
+    now = SEP6 + 3 * 24 * H
     expect(
-      process(nftCollection({ launchpad: "chimera", ...page, blockTimestamp: now + 5 })),
+      process(
+        nftCollection({ launchpad: "chimera", name: "Bloop", imageUrl: null, blockTimestamp: now }),
+      ),
     ).toEqual([])
+    const c = only(
+      process(
+        nftCollection({
+          launchpad: "chimera",
+          name: "Bloop",
+          imageUrl: "https://i.example/b.png",
+          blockTimestamp: now,
+        }),
+      ),
+    )
+    expect(c).toMatchObject({ alert: "launch", dedupeKey: `launch:${C}`, eventTs: now })
+    // A later snapshot does not send it again.
+    expect(
+      process(
+        nftCollection({
+          launchpad: "chimera",
+          name: "Bloop",
+          imageUrl: "https://i.example/b.png",
+          blockTimestamp: now + 5,
+        }),
+      ),
+    ).toEqual([])
+  })
+
+  it("is not sent from a held launch more than 7 days old", () => {
+    now = SEP6 + 30
+    expect(process(launch())).toEqual([])
+    now = SEP6 + 7 * 24 * H + 60
+    expect(
+      process(
+        nftCollection({
+          launchpad: "chimera",
+          name: "Bloop",
+          imageUrl: "https://i.example/b.png",
+          blockTimestamp: now,
+        }),
+      ),
+    ).toEqual([])
+  })
+
+  it("is not sent from a held launch older than the NFT alerts cutoff", () => {
+    since = SEP6 + 60
+    now = SEP6 + H
+    process(launch())
+    expect(
+      process(
+        nftCollection({
+          launchpad: "chimera",
+          name: "Bloop",
+          imageUrl: "https://i.example/b.png",
+          blockTimestamp: now,
+        }),
+      ),
+    ).toEqual([])
+  })
+
+  it("is never sent when no page with a name and an image appears", () => {
+    now = SEP6 + 30
+    expect(process(launch())).toEqual([])
+    now = SEP6 + 7 * 24 * H
+    expect(process(nftCollection({ launchpad: "chimera", name: null, imageUrl: null }))).toEqual([])
+    expect(
+      process(
+        nftCollection({ launchpad: "chimera", name: "", imageUrl: "https://i.example/b.png" }),
+      ),
+    ).toEqual([])
+  })
+
+  it("is dropped when the launch event is older than 30 minutes", () => {
+    process(nftCollection({ launchpad: "chimera" }))
+    now = SEP6 + 31 * 60
+    expect(process(launch())).toEqual([])
   })
 
   describe("newCollectionCard", () => {

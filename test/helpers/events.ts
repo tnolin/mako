@@ -29,6 +29,19 @@ export const hash = (n: number): Hash => `0x${n.toString(16).padStart(64, "0")}`
 let seq = 0
 const next = () => ++seq
 
+/**
+ * Builds a fixture without advancing the id sequence. Tests that derive ids from the sequence (a trade's hash
+ * against a launch's) must not shift when a module builds fixtures at import time.
+ */
+export function fixed<T>(build: () => T): T {
+  const saved = seq
+  try {
+    return build()
+  } finally {
+    seq = saved
+  }
+}
+
 /** Defaults: token 0xd1, creator 0xc1, 3 ETH target, 1e27 supply, ETH-quoted. */
 export function launch(o: Partial<LaunchEvent> = {}): LaunchEvent {
   const n = next()

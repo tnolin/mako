@@ -847,8 +847,11 @@ describe("Chimera tokens", () => {
       writtenAt: WIRED.blockTimestamp + 3600,
     })
     await insertEvents(sql, [WIRED_BUY], { writtenAt: WIRED_BUY.blockTimestamp + 3600 })
-    await poll(new TokenLaunchpads(), WIRED_BUY.blockTimestamp + 3700)
+    const launchpads = new TokenLaunchpads()
+    await poll(launchpads, WIRED_BUY.blockTimestamp + 3700)
     expect(await listDeliveries(sql)).toEqual([])
+    // Trade still routes to Chimera for a token whose launch arrived late.
+    expect(launchpads.get(WIRED_TOKEN)).toBe("chimera")
   })
 })
 

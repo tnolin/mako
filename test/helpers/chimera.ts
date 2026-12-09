@@ -64,7 +64,7 @@ export const WIRED_NFT_LAUNCH: NftLaunchEvent = fixed(() =>
   }),
 )
 
-/** The buy of 3.533588 WIRED for 2.8998 WETH (tx `0x34ec…f527`, Swap log 6) that sent no alert. */
+/** The buy of 3.533588 WIRED for 2.8998 WETH (tx `0x34ec…f527`, Swap log 6). */
 export const WIRED_BUY: SwapEvent = fixed(() =>
   swap({
     launchpad: "chimera",

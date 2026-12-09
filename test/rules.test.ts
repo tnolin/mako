@@ -1544,7 +1544,7 @@ describe("Chimera tokens", () => {
     const all = await eventsAfter(sql, "0")
     return rulesFor(all.at(-1)!, at(now, p))
   }
-  const weth = (n: number) => String(BigInt(Math.round(n * 1000)) * 10n ** 15n)
+  const units = (n: number) => String(BigInt(Math.round(n * 1000)) * 10n ** 15n)
 
   it("a Chimera launch sends no NEW TOKEN", async () => {
     expect(await runAt(WIRED.blockTimestamp + 60, [WIRED])).toEqual([])
@@ -1599,8 +1599,8 @@ describe("Chimera tokens", () => {
     const sell = chimeraSwap({
       side: "sell",
       trader: WIRED_CREATOR,
-      quoteAmount: weth(2.9),
-      tokenAmount: weth(3.5),
+      quoteAmount: units(2.9),
+      tokenAmount: units(3.5),
     })
     const cs = await runAt(BUY_TS + 60, [WIRED, WIRED_BUY, sell])
     const d = pick(cs, "devsell")!
@@ -1609,7 +1609,7 @@ describe("Chimera tokens", () => {
   })
 
   it("bonded PUMPING fires for a Chimera token and shows age (synthetic)", async () => {
-    const low = chimeraSwap({ marketCap: weth(700), blockTimestamp: BUY_TS - 300 })
+    const low = chimeraSwap({ marketCap: units(700), blockTimestamp: BUY_TS - 300 })
     const cs = await runAt(BUY_TS + 60, [WIRED, low, WIRED_BUY])
     const p = pick(cs, "pumping")!
     expect(p.card.rows.map(([k]) => k)).toEqual([

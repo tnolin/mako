@@ -57,10 +57,10 @@ Alert settings are edited in the user's DM, for the user and for each group or c
 | --- | --- |
 | NEW TOKEN | A token is created, unless its creator has 10 or more launches and none bonded |
 | BONDING | A token's curve passes 80% or 90% (50% is optional) |
-| PUMPING | A token's curve rises 15 points within 10 minutes; in a pool (after bonding, or from launch for a Hookit token), its market cap rises a chat's threshold (+15%, +20%, +30% or +50%) over the 10-minute low (ADR 0021, ADR 0024) |
+| PUMPING | A token's curve rises 15 points within 10 minutes; in a pool (after bonding, or from launch for a Hookit or Chimera token), its market cap rises a chat's threshold (+15%, +20%, +30% or +50%) over the 10-minute low (ADR 0021, ADR 0024) |
 | BONDED | A token bonds and its liquidity moves to a pool |
 | DEV SELL | The launch's creator wallet sells its token |
-| BIG BUY / BIG SELL | One trade of 5% (2.5% or 10%) or more of the bond target, or in a pool (after bonding, or from launch for a Hookit token) of the pool's quote side before the trade, worth at least $1,000 |
+| BIG BUY / BIG SELL | One trade of 5% (2.5% or 10%) or more of the bond target, or in a pool (after bonding, or from launch for a Hookit or Chimera token) of the pool's quote side before the trade, worth at least $1,000 |
 | MCAP TARGET | A watched token's market cap reaches the user's or chat's target (ADR 0020) |
 
 **NFT alerts, All collections**
@@ -71,7 +71,7 @@ Alert settings are edited in the user's DM, for the user and for each group or c
 | MINT STARTING | The public stage of a mint opens; a mint without stages sends it with no stage label. A watched collection also sends it for each stage other than a Team stage. An NFTX auction starts (AUCTION LIVE) |
 | MINTED | A watched collection's mint passes a mark (25%, 50% or 75%). A watched auction's minimum bid rises 25% or more over the last one alerted (MINIMUM BID RAISED), at least 30 minutes apart, without regard to the marks |
 | SOLD OUT | A collection mints out, or an NFTX auction ends (AUCTION ENDED). A collection without mint stages shows no mint price |
-| NEW COLLECTION | A collection opens on NFTX (NOW ON NFTX) and passes the quality checks. Chimera launches send nothing |
+| NEW COLLECTION | A collection launches on Chimera, once its page has a name and an image, or opens on NFTX (NOW ON NFTX), and passes the quality checks |
 
 **NFT alerts, Watched only**
 
@@ -187,7 +187,7 @@ The bot owns the `bot` schema in the same Postgres as the indexer. It reads `ind
 
 ## Links and referrals
 
-Outbound trade and marketplace links carry referral codes where the platform offers one (InkyPump). ink.fun, Tsunami and Hookit links are plain.
+Outbound trade and marketplace links carry referral codes where the platform offers one (InkyPump). ink.fun, Tsunami and Hookit links are plain. Chimera links are plain too and open its home page, since it has no public token pages.
 
 - Trade buttons open `go.makobot.xyz/t/<address>`, which redirects to the token on its launchpad with `?ref=<code>`. InkyPump tags a visitor who arrives with `?ref=`.
 - The Tokens screen links the launchpad through `go.makobot.xyz/inkypump`, which redirects to the launchpad's referral join page.

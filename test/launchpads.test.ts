@@ -49,7 +49,7 @@ it("tradeTarget routes an ink.fun token to ink.fun", () => {
 })
 
 it("names every launchpad from config", () => {
-  expect(launchpadNames()).toBe("InkyPump, ink.fun, Tsunami or Hookit")
+  expect(launchpadNames()).toBe("InkyPump, ink.fun, Tsunami, Hookit or Chimera")
 })
 
 it("Tsunami trade link is the plain token page", () => {
@@ -86,6 +86,25 @@ it("tradeTarget routes a Hookit token to Hookit", () => {
   )
 })
 
+const WIRED_TOKEN = "0xc7d264d906b488ef6660005af5450c979f58006c"
+
+it("Chimera trade link is the home page for every token", () => {
+  const home = "https://www.chimeras.ink/"
+  expect(tradeLink("chimera", WIRED_TOKEN, {})).toBe(home)
+  expect(tradeLink("chimera", WIRED_TOKEN, { INKYPUMP_REF_CODE: "MAKO" })).toBe(home)
+  expect(tradeLink("chimera", CA, {})).toBe(home)
+})
+
+it("tradeTarget routes a Chimera token to Chimera", () => {
+  const lps = new TokenLaunchpads([[WIRED_TOKEN, "chimera"]])
+  expect(tradeTarget(lps, {})(WIRED_TOKEN)).toBe("https://www.chimeras.ink/")
+})
+
+it("Chimera has no referral program", () => {
+  expect(LAUNCHPADS.chimera.refParam).toBeNull()
+  expect(LAUNCHPADS.chimera.refEnv).toBeNull()
+})
+
 it("the README lists Hookit", () => {
   const readme = readFileSync(new URL("../README.md", import.meta.url), "utf8")
   expect(readme.split("\n")).toContain(
@@ -98,13 +117,19 @@ it("the README lists NFTX and the new alert lines", () => {
   expect(lines).toContain(
     "- **NFTX:** collections with an NFTX market on Ink: pool price, sales, listings and auctions. View and Buy buttons open NFTX for these.",
   )
-  expect(lines).not.toContain("- **Chimera:** new Chimera-404 collections.")
+  expect(lines).toContain(
+    "- **Chimera:** new Chimera-404 collections, and trades of each collection's token from launch. Trade buttons open Chimera's home page.",
+  )
+  const row = (name: string) => lines.find((l) => l.startsWith(`| ${name} |`)) ?? ""
+  expect(row("NEW TOKEN")).toContain(" Chimera launches are announced by NEW COLLECTION instead. |")
+  expect(row("PUMPING")).toContain("from launch for Hookit and Chimera tokens")
+  expect(row("BIG BUY / BIG SELL")).toContain("from launch for Hookit and Chimera tokens")
   for (const l of [
     "| UPCOMING MINT | When a new mint or NFTX auction is scheduled. |",
     "| MINT STARTING | When a mint's public stage opens, or an NFTX auction starts. |",
     "| MINTED | When a watched collection's total mints has passed your designated threshold (eg. 50% = 50/100 mints), or a watched auction's minimum bid rises 25%+. |",
     "| SOLD OUT | When a collection completely mints out, or an NFTX auction ends. |",
-    "| NEW COLLECTION | A collection opening on NFTX. |",
+    "| NEW COLLECTION | A collection launching on Chimera or opening on NFTX. |",
     "| REMINDERS | a message 15 min before each mint stage, and 1 hour before an auction you follow ends. |",
     "Remind me: These alerts are only for an NFT's upcoming mint stages and NFTX auctions. Select 'Remind me' if you want to get notifications 15 min before each mint stage, or 1 hour before an auction ends, without adding the collection to your Watchlist.",
   ])
@@ -141,5 +166,5 @@ it("unknown token falls back to InkyPump", () => {
 })
 
 it("names launchpads from config only", () => {
-  expect(launchpadNames(two)).toBe("InkyPump, ink.fun, Tsunami, Hookit or Otherpad")
+  expect(launchpadNames(two)).toBe("InkyPump, ink.fun, Tsunami, Hookit, Chimera or Otherpad")
 })

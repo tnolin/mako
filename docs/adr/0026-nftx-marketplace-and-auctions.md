@@ -3,6 +3,8 @@
 Date: 2026-11-19
 Status: Accepted
 
+Amended 2026-12-10: Chimera launches send NEW COLLECTION again, and a collection launched on Chimera reads `· Chimera` on `/nft` unless it is labelled NFTX.
+
 ## Context
 
 NFTX trades NFT collections on Ink through pools, and runs auctions for new ones. Some collections have an OpenSea page and some have only an NFTX market. The indexer's `events-v5` schema carries the NFTX fields: a `market` and `via` on sales, a `floorMarket` and `floorMultiple` on listings and floor moves, `nftxFloorWei`, `poolCount` and `nftxSlug` on stats and launches, and the `nft.auction` event.

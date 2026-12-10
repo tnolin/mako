@@ -76,7 +76,7 @@ const ALL_BODY = [
   "MINT STARTING - When a mint's public stage opens, or an NFTX auction starts.",
   "MINTED - When a watched collection's total mints has passed your designated threshold (eg. 50% = 50/100 mints), or a watched auction's minimum bid rises 25%+.",
   "SOLD OUT - When a collection completely mints out, or an NFTX auction ends.",
-  "NEW COLLECTION - A collection opening on NFTX.",
+  "NEW COLLECTION - A collection launching on Chimera or opening on NFTX.",
 ]
 const WATCHED_BODY = [
   "UNDER FLOOR - an item lists 20%+ under floor.",

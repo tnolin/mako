@@ -8,6 +8,7 @@ import type { DevHolds } from "../src/rpc"
 import { PumpArm } from "../src/rules/pump-arm"
 import { allOff, basicPreset } from "../src/settings"
 import { addChat, addUser, listDeliveries, subscribe, watchToken } from "./helpers/bot"
+import { WIRED, WIRED_BUY, WIRED_NFT_LAUNCH, WIRED_TOKEN } from "./helpers/chimera"
 import { insertEvents, resetDb } from "./helpers/db"
 import {
   addr,
@@ -803,6 +804,55 @@ it("sends no NEW COLLECTION for a backfilled launch whose page appears later", a
   await insertEvents(sql, [nftCollection({ launchpad: "chimera", blockTimestamp: T0 + 600 })])
   await pollOnce(deps({ now: () => T0 + 610, nftAlertsSince: T0 }))
   expect(await nftRows()).toEqual([])
+})
+
+describe("Chimera tokens", () => {
+  const wethPrices: Prices = { usd: () => 1525, symbol: (q) => (q === NATIVE ? "ETH" : "WETH") }
+  const poll = (launchpads: TokenLaunchpads, now: number) =>
+    pollOnce(deps({ launchpads, prices: wethPrices, now: () => now }))
+  const alerts = async () => (await listDeliveries(sql)).map((r) => r.alert)
+
+  it("a campaign's nft.launch and launchpad.launch on one log both arrive; the token is recorded as Chimera and gets no NEW TOKEN", async () => {
+    await addUser(sql, 1501)
+    const ids = await insertEvents(sql, [WIRED_NFT_LAUNCH, WIRED], { subs: ["", "token"] })
+    expect(ids).toHaveLength(2)
+    const launchpads = new TokenLaunchpads()
+    await poll(launchpads, WIRED.blockTimestamp + 60)
+    expect(launchpads.get(WIRED_TOKEN)).toBe("chimera")
+    expect(await alerts()).not.toContain("new")
+  })
+
+  it("the WIRED buy reaches a feed chat as BIG BUY", async () => {
+    await addUser(sql, 1501)
+    await insertEvents(sql, [WIRED_NFT_LAUNCH, WIRED], { subs: ["", "token"] })
+    const launchpads = new TokenLaunchpads()
+    await poll(launchpads, WIRED.blockTimestamp + 60)
+    await insertEvents(sql, [WIRED_BUY])
+    await poll(launchpads, WIRED_BUY.blockTimestamp + 60)
+    const rows = await listDeliveries(sql)
+    const big = rows.filter((r) => r.alert === "big")
+    expect(big).toHaveLength(1)
+    expect(big[0]).toMatchObject({
+      chat_id: "1501",
+      dedupe_key: `big:${WIRED_BUY.txHash}:6`,
+    })
+    expect(rows.map((r) => r.alert)).not.toContain("new")
+  })
+
+  it("a Chimera launch and swap written an hour after their blocks send nothing", async () => {
+    await addUser(sql, 1501)
+    await insertEvents(sql, [WIRED_NFT_LAUNCH], { subs: [""] })
+    await insertEvents(sql, [WIRED], {
+      subs: ["token"],
+      writtenAt: WIRED.blockTimestamp + 3600,
+    })
+    await insertEvents(sql, [WIRED_BUY], { writtenAt: WIRED_BUY.blockTimestamp + 3600 })
+    const launchpads = new TokenLaunchpads()
+    await poll(launchpads, WIRED_BUY.blockTimestamp + 3700)
+    expect(await listDeliveries(sql)).toEqual([])
+    // Trade still routes to Chimera for a token whose launch arrived late.
+    expect(launchpads.get(WIRED_TOKEN)).toBe("chimera")
+  })
 })
 
 describe("a group that watches a token", () => {

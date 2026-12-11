@@ -87,6 +87,10 @@ export function initSentry(env: Record<string, string | undefined>, sdk: Sdk = S
     dsn: env.SENTRY_DSN,
     release: env.SENTRY_RELEASE || undefined,
     environment: "production",
+    // The SDK's default adds a synthetic exception to every message, which titles the issue after
+    // the calling frame (Object.event) rather than the message. Only messages read this option:
+    // captured errors keep their own exception and stack trace.
+    attachStacktrace: false,
     // Collects no user info, cookies, headers, query params or request bodies.
     dataCollection: {
       userInfo: false,
@@ -110,6 +114,7 @@ export function initSentry(env: Record<string, string | undefined>, sdk: Sdk = S
       void sdk.captureMessage(e.message, {
         level: e.level,
         fingerprint: e.fingerprint,
+        tags: e.tags,
         extra: e.extra ? (scrub(e.extra) as Record<string, unknown>) : undefined,
       }),
     checkIn: (status) =>

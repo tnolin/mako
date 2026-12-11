@@ -7,6 +7,8 @@ export type HealthEvent = {
   message: string
   /** Sentry groups by this: one issue per incident, so each incident is a new issue and emails. */
   fingerprint: string[]
+  /** Searchable in Sentry: which check, and whether it failed, recovered or is the daily quiet note. */
+  tags?: { check: string; kind: "error" | "recovered" | "quiet" }
   extra?: Record<string, unknown>
 }
 
@@ -124,7 +126,7 @@ export function createHealth(deps: HealthDeps) {
 
   function emit(kind: "error" | "recovered" | "quiet", check: string, e: HealthEvent): void {
     deps.log(e.level, "health", { kind, check, message: e.message })
-    deps.report(e)
+    deps.report({ ...e, tags: { check, kind } })
   }
 
   async function runCheck(

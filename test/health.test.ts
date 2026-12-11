@@ -72,11 +72,13 @@ it("reports stale indexer events once per incident, then a recovered note", asyn
   await h.tick()
   expect(titles()).toEqual(["error: Health: no new indexer events for 60 minutes"])
   expect(events[0]!.fingerprint).toEqual(["health", "events", String(NOW)])
+  expect(events[0]!.tags).toEqual({ check: "events", kind: "error" })
   now += 5 * MIN
   await freshEvent(0)
   await h.tick()
   expect(titles()[1]).toBe("info: Health recovered: no new indexer events (lasted 5m)")
   expect(events[1]!.fingerprint).toEqual(["health", "events", String(NOW), "recovered"])
+  expect(events[1]!.tags).toEqual({ check: "events", kind: "recovered" })
   expect(await sql`select key from bot.state where key like 'health:%'`).toEqual([])
 })
 
@@ -160,6 +162,7 @@ it("sends a quiet-day note with a summary at most once a day", async () => {
   const h = health()
   await h.tick()
   expect(titles()).toEqual(["info: Health: no alert sent in 24 hours"])
+  expect(events[0]!.tags).toEqual({ check: "quiet", kind: "quiet" })
   const body = events[0]!.message
   expect(body).toContain("Events: nft.mint 3, nft.sale 3")
   expect(body).not.toContain("Biggest sale")

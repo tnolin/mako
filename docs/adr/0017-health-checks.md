@@ -5,6 +5,8 @@ Status: Accepted
 
 Amended 2026-11-02: the quiet-day note no longer lists the biggest sale. BIG SALE reaches only watched collections, so a big sale in a real collection says nothing about whether an alert was due.
 
+Amended 2026-12-11: reports are sent without the SDK's synthetic stack trace, so the issue title is the first line of the message rather than the calling frame. Each report carries the tags `check` (the check name, or `quiet`) and `kind` (`error`, `recovered` or `quiet`).
+
 ## Context
 
 The `ink-pipeline` cron monitor catches a dead bot or host and an indexer cursor that stops. It doesn't catch an indexer that writes no events, a cursor that falls behind the chain, a bot that falls behind the events table, deliveries that keep failing, or a day with no alerts that might be an outage. Sentry's free plan includes one cron monitor, which `ink-pipeline` already uses, so these checks can't be more monitors.

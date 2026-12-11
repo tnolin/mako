@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- Sentry issues for health and price reports are titled with what happened, and health issues are tagged with the check and whether it failed or recovered.
+
 ## [0.9.0] - 2026-12-10
 
 > **Operator note:** Chimera token alerts start once ink-indexer `indexer-v0.10.0`, which indexes Chimera tokens and swaps, is deployed. Deploy this release first. No migration and no new setting.

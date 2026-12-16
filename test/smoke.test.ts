@@ -22,7 +22,7 @@ import {
   WIRED_TOKEN,
 } from "./helpers/chimera"
 import { insertEvents, resetDb, setCursorBlock } from "./helpers/db"
-import { nftCollection } from "./helpers/events"
+import { addr, ETH, hash, launch, nftCollection, T0, trade } from "./helpers/events"
 import { imageResponse, publicLookup, testImages } from "./helpers/images"
 import { BOT_INFO, harness } from "./helpers/tg"
 
@@ -181,6 +181,28 @@ describe("smoke run", () => {
     [["--tap"]],
   ])("rejects the arguments %j", async (args) => {
     await expect(run(args, opts())).rejects.toThrow(UsageError)
+  })
+
+  it("adds the creator's holdings to a replayed DEV SELL card", async () => {
+    const creator = addr(0xc1)
+    const token = addr(0xd1)
+    const [, sell] = await insertEvents(sql, [
+      launch({ token, creator, txHash: hash(0x1a), blockTimestamp: T0 }),
+      trade({
+        token,
+        trader: creator,
+        side: "sell",
+        tokenAmount: String(5n * 10n ** 25n),
+        quoteAmount: String(2n * ETH),
+        soldBps: 6100,
+        blockTimestamp: T0 + 900,
+      }),
+    ])
+    const readHolds = vi.fn(async () => ({ pct: 6.8, now: true }))
+    const { out } = await run(["--event", sell!], { ...opts(), readHolds })
+    expect(readHolds).toHaveBeenCalledWith(expect.objectContaining({ token, holder: creator }))
+    const card = out.find((o) => String(o.text ?? o.caption).includes("DEV SELL"))!
+    expect(String(card.text ?? card.caption)).toContain("dev holds 6.8% (now)")
   })
 
   it("leaves the image cache table untouched", async () => {

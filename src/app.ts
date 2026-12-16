@@ -6,7 +6,7 @@ import type { NftState } from "./nft/state"
 import { createImages, type Images, sqlImageCache } from "./platforms/telegram/images"
 import { rpcSqrtPrice } from "./pool"
 import { createPrices } from "./prices"
-import { DEFAULT_RPC } from "./rpc"
+import { DEFAULT_RPC, type HoldsReq, readDevHolds, rpcBalanceOf } from "./rpc"
 
 /** The part of the error reporter the bot's wiring uses. */
 type Reporter = {
@@ -45,5 +45,8 @@ export function buildDeps(
     nft: o.nft,
     ...(items ? { items } : {}),
   }
-  return { deps, prices }
+  // DEV SELL and bonded PUMPING cards show the creator's balance, read over RPC.
+  const balanceOf = rpcBalanceOf(env.INK_RPC_URL || DEFAULT_RPC)
+  const readHolds = (r: HoldsReq) => readDevHolds(balanceOf, r)
+  return { deps, prices, readHolds }
 }

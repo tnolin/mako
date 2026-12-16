@@ -17,7 +17,7 @@ import type { NftState } from "./nft/state"
 import { createBot } from "./platforms/telegram/bot"
 import { createSend } from "./platforms/telegram/send"
 import { setButtonColours } from "./platforms/telegram/ui"
-import { DEFAULT_RPC, readDevHolds, rpcBalanceOf, rpcBlockNumber } from "./rpc"
+import { DEFAULT_RPC, rpcBlockNumber } from "./rpc"
 import { initSentry } from "./sentry"
 
 const env = process.env
@@ -61,7 +61,7 @@ await nftCutoff(sql, nftAlertsSince)
 
 // One NFT collection state, kept by the poller and read by the bot and the reminder scheduler.
 const nftState: { current?: NftState } = {}
-const { deps, prices } = buildDeps(env, sql, {
+const { deps, prices, readHolds } = buildDeps(env, sql, {
   linksBase,
   reporter,
   nft: () => nftState.current,
@@ -80,13 +80,12 @@ await Promise.all([
 ]).catch((err) => log("warn", "could not set commands or description", { error: String(err) }))
 
 const launchpads = new TokenLaunchpads(await tokenLaunchpads(sql))
-const balanceOf = rpcBalanceOf(env.INK_RPC_URL || DEFAULT_RPC)
 const stopPoller = startPoller({
   sql,
   prices,
   log,
   report,
-  readHolds: (r) => readDevHolds(balanceOf, r),
+  readHolds,
   nftAlertsSince,
   nftState,
   launchpads,

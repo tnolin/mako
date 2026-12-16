@@ -16,7 +16,7 @@ import { loadNftState } from "../src/nft/state"
 import { createBot } from "../src/platforms/telegram/bot"
 import { createImages, type ImageCache, type Lookup } from "../src/platforms/telegram/images"
 import { createSend, type PendingRow } from "../src/platforms/telegram/send"
-import { DEFAULT_RPC, readDevHolds, rpcBalanceOf } from "../src/rpc"
+import type { DevHolds, HoldsReq } from "../src/rpc"
 import { rulesFor, withDevHolds } from "../src/rules/index"
 import { basicPreset, wantsImage } from "../src/settings"
 import { BOT_INFO, type Call, harness } from "../test/helpers/tg"
@@ -59,6 +59,8 @@ export async function run(
     over?: Partial<BotDeps>
     fetch?: typeof fetch
     lookup?: Lookup
+    /** Replaces the creator balance read (tests use it to avoid the network). */
+    readHolds?: (r: HoldsReq) => Promise<DevHolds>
   },
 ): Promise<{ calls: Call[]; out: Printed[]; errors: number }> {
   const url = o.env.DATABASE_URL
@@ -84,7 +86,7 @@ async function execute(
     log(level, msg, fields)
   }
   const nft = await loadNftState(sql, await maxEventId(sql))
-  const { deps, prices } = buildDeps(o.env, sql, {
+  const { deps, prices, readHolds } = buildDeps(o.env, sql, {
     linksBase,
     reporter: { capture() {}, message() {} },
     nft: () => nft,
@@ -114,7 +116,7 @@ async function execute(
     } else if (a === "--event") {
       const id = args[++i]
       if (!id || !/^\d+$/.test(id)) throw new UsageError(USAGE)
-      await replay(id, all, bot, o.env.INK_RPC_URL || DEFAULT_RPC)
+      await replay(id, all, bot, o.readHolds ?? readHolds)
     } else if (a.startsWith("--")) {
       throw new UsageError(USAGE)
     } else {
@@ -128,7 +130,12 @@ async function execute(
 }
 
 /** Sends the cards the rules make for one stored event, as a private chat would receive them. */
-async function replay(id: string, d: BotDeps, bot: ReturnType<typeof createBot>, rpcUrl: string) {
+async function replay(
+  id: string,
+  d: BotDeps,
+  bot: ReturnType<typeof createBot>,
+  readHolds: (r: HoldsReq) => Promise<DevHolds>,
+) {
   const [ev] = await eventsAfter(d.sql, String(BigInt(id) - 1n), 1, id)
   if (!ev || ev.id !== id) throw new UsageError(`no confirmed event ${id}`)
   // The state holds the history before the event, as the poller's does when it reaches it.
@@ -153,7 +160,7 @@ async function replay(id: string, d: BotDeps, bot: ReturnType<typeof createBot>,
     let card = c.card
     if (c.holds && !("contract" in card)) {
       // The poller reads the creator's balance and adds the row before writing the delivery.
-      const holds = await readDevHolds(rpcBalanceOf(rpcUrl), c.holds).catch(() => null)
+      const holds = await readHolds(c.holds).catch(() => null)
       card = withDevHolds(
         card,
         holds,

@@ -1,3 +1,4 @@
+import { buildDeps } from "./app"
 import { connect, migrate } from "./db"
 import { createNotify } from "./delivery/notices"
 import { initCursor, nftCutoff, startPoller } from "./delivery/poller"
@@ -11,16 +12,12 @@ import { referralLink, TokenLaunchpads, tradeTarget } from "./launchpads"
 import { createLinkServer, logNftClick, logTradeClick } from "./links"
 import { log } from "./log"
 import { ABOUT, GROUP_COMMANDS, PRIVATE_COMMANDS, SHORT_ABOUT } from "./menus/main"
-import { createItemReader } from "./nft/opensea"
 import { startReminders } from "./nft/reminders"
 import type { NftState } from "./nft/state"
 import { createBot } from "./platforms/telegram/bot"
-import { createImages, sqlImageCache } from "./platforms/telegram/images"
 import { createSend } from "./platforms/telegram/send"
 import { setButtonColours } from "./platforms/telegram/ui"
-import { rpcSqrtPrice } from "./pool"
-import { createPrices } from "./prices"
-import { DEFAULT_RPC, readDevHolds, rpcBalanceOf, rpcBlockNumber } from "./rpc"
+import { DEFAULT_RPC, rpcBlockNumber } from "./rpc"
 import { initSentry } from "./sentry"
 
 const env = process.env
@@ -64,26 +61,14 @@ await nftCutoff(sql, nftAlertsSince)
 
 // One NFT collection state, kept by the poller and read by the bot and the reminder scheduler.
 const nftState: { current?: NftState } = {}
-const prices = createPrices({ log, report: (m) => reporter.message(m) })
-const stopPrices = prices.start()
-const images = createImages({ fetch, cache: sqlImageCache(sql), log })
-const readSqrtPrice = rpcSqrtPrice(env.INK_RPC_URL || DEFAULT_RPC)
-// Without a key the NFT card and Trending say details are unavailable.
-const items = env.OPENSEA_API_KEY
-  ? createItemReader({ key: env.OPENSEA_API_KEY, sql, log })
-  : undefined
-const bot = createBot({
-  token,
-  sql,
-  prices,
-  log,
-  report,
+const { deps, prices, readHolds } = buildDeps(env, sql, {
   linksBase,
-  images,
-  readSqrtPrice,
+  reporter,
   nft: () => nftState.current,
-  ...(items ? { items } : {}),
 })
+const stopPrices = prices.start()
+const { images } = deps
+const bot = createBot({ ...deps, token })
 await bot.init()
 const botUsername = bot.botInfo.username
 
@@ -95,13 +80,12 @@ await Promise.all([
 ]).catch((err) => log("warn", "could not set commands or description", { error: String(err) }))
 
 const launchpads = new TokenLaunchpads(await tokenLaunchpads(sql))
-const balanceOf = rpcBalanceOf(env.INK_RPC_URL || DEFAULT_RPC)
 const stopPoller = startPoller({
   sql,
   prices,
   log,
   report,
-  readHolds: (r) => readDevHolds(balanceOf, r),
+  readHolds,
   nftAlertsSince,
   nftState,
   launchpads,

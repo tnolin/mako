@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.9.3] - 2026-12-17
+
+### Added
+
+- `pnpm smoke` runs bot commands and stored events locally and prints the Bot API calls, with no Telegram account.
+
 ## [0.9.2] - 2026-12-16
 
 ### Fixed

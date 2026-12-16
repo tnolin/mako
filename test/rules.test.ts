@@ -1617,6 +1617,13 @@ describe("Chimera tokens", () => {
         expect(img).toBeNull()
     })
 
+    it("matches the token address whatever its case, and not after the collection moves to another token", async () => {
+      const upper = collection({ launchToken: WIRED_TOKEN.toUpperCase().replace("0X", "0x") })
+      for (const img of await imageOf(WIRED, upper)) expect(img).toBe(IMG)
+      const moved = collection({ launchToken: addr(0x99) })
+      for (const img of await imageOf(WIRED, collection(), moved)) expect(img).toBeNull()
+    })
+
     it("ignores a collection image that is not https", async () => {
       for (const img of await imageOf(WIRED, collection({ imageUrl: "http://i.example/a.png" })))
         expect(img).toBeNull()

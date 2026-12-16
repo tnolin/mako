@@ -137,8 +137,12 @@ export function createNftState(initial: Map<string, CollectionState> = new Map()
   return {
     get: (c) => byContract.get(c),
     byLaunchToken: (t) => {
-      const contract = byToken.get(t.toLowerCase())
-      return contract === undefined ? undefined : byContract.get(contract)
+      const key = t.toLowerCase()
+      const state = byContract.get(byToken.get(key) ?? "")
+      // The collection's latest event may have moved on to another token.
+      return state?.col?.launchpad === "chimera" && state.col.launchToken?.toLowerCase() === key
+        ? state
+        : undefined
     },
     apply({ p }) {
       if (p.type === "nft.listing" || p.type === "nft.sale") return null

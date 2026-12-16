@@ -6,7 +6,7 @@
 //   update bot.deliveries set event_ts = now() where status = 'pending';
 //   update bot.state set value = (select max(id)::text from indexer.events) where key = 'events_cursor';
 //   pnpm start
-import { connect } from "../src/db"
+import { connect, isLocal } from "../src/db"
 import { initCursor, pollOnce } from "../src/delivery/poller"
 import { log } from "../src/log"
 import { createPrices } from "../src/prices"
@@ -18,22 +18,6 @@ const USAGE = "usage: queue-from.ts <fromId> [toId] [--now block|<unix seconds>]
 const fail = (msg: string): never => {
   console.error(msg)
   process.exit(2)
-}
-
-/** Replays rewrite the cursor and insert deliveries, so only a local database is acceptable. */
-function isLocal(url: string): boolean {
-  try {
-    const host = new URL(url).hostname
-    return (
-      host === "localhost" ||
-      host === "127.0.0.1" ||
-      host === "[::1]" ||
-      host.endsWith(".localhost") ||
-      host.endsWith(".test")
-    )
-  } catch {
-    return false
-  }
 }
 
 const args = process.argv.slice(2)

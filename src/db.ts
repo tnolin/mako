@@ -9,6 +9,22 @@ export function connect(url: string) {
 
 export type Sql = ReturnType<typeof connect>
 
+/** Whether a database URL points at this machine. Tools that write replay data refuse any other database. */
+export function isLocal(url: string): boolean {
+  try {
+    const host = new URL(url).hostname
+    return (
+      host === "localhost" ||
+      host === "127.0.0.1" ||
+      host === "[::1]" ||
+      host.endsWith(".localhost") ||
+      host.endsWith(".test")
+    )
+  } catch {
+    return false
+  }
+}
+
 const MIGRATIONS = join(import.meta.dirname, "migrations")
 
 /** Applies pending `bot` migrations in file-name order, each in its own transaction. */

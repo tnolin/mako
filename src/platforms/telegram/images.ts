@@ -297,7 +297,7 @@ export function createImages(deps: ImagesDeps): Images {
     })
   }
 
-  // The sender delivers to several chats at once, so a token's first alert goes to several chats at once. One fetch+upload per
+  // The sender delivers to several chats at once, so one alert can request the same token image several times at once. One fetch+upload per
   // token is in flight; the other sends wait for it, then use the stored file_id (or the bytes).
   const inFlight = new Map<string, Promise<Uint8Array | null>>()
 

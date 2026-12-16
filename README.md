@@ -103,7 +103,7 @@ Each alert can be turned off, and its image hidden, in My alerts. MCAP TARGET ha
 
 | Command | What it does |
 | --- | --- |
-| `/start` | Opens the menu in a private chat, or a deep link to a token, a watch or a chat's settings. In a group, shows the setup guide. |
+| `/start` | Opens the menu in a private chat, or a deep link to a token, a watch, an NFT watch, a mint reminder or a chat's settings. In a group, shows the setup guide. |
 | `/menu` | Opens the main menu (private chat). |
 | `/alerts` | Opens My alerts (private chat). |
 | `/help` | Shows the help pages. |
@@ -112,7 +112,7 @@ Each alert can be turned off, and its image hidden, in My alerts. MCAP TARGET ha
 | `/watch <token> [mcap]` | Watches a token, with an optional market cap alert. Group admins can use it for the group. |
 | `/nft <collection> [1h\|24h\|7d\|30d]` | Shows a collection's card with its sales over the chosen window (default 24h). |
 | `/nft <collection> <id>` | Looks up one NFT. |
-| `/setup` | Sends every alert to the topic or chat where it runs (group admins). |
+| `/setup` | Makes the topic or chat where it runs the default for alerts; topics set with `/route` keep their alerts (group admins). |
 | `/route` | Picks which alerts go to the topic where it runs (group admins). |
 
 ## Group setup

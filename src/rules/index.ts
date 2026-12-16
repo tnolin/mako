@@ -26,6 +26,7 @@ import { SHARED_ROW_LABEL, sharedLinkRow } from "../shared-link"
 import { big, bigSwap } from "./big"
 import { bonded } from "./bonded"
 import { bonding } from "./bonding"
+import { collectionImage } from "./card"
 import { devSell, devSellSwap } from "./devsell"
 import { mcapTargets } from "./mcap"
 import { isSerialLauncher, newToken } from "./new-token"
@@ -87,9 +88,19 @@ async function withSharedLink(
   )
 }
 
-/** Marks each candidate with whether its token's launch uses a custom hook, which keeps it out of feeds. */
-const forLaunch = (l: LaunchEvent, cs: Candidate[]): Candidate[] =>
-  cs.map((c) => ({ ...c, customHook: l.customHook === true }))
+/**
+ * Marks each candidate with whether its token's launch uses a custom hook, which keeps it out of feeds. A card
+ * without an image takes the image of the NFT collection paired with the token (a Chimera launch has none of its own).
+ */
+const forLaunch = (l: LaunchEvent, cs: Candidate[], ctx: RuleCtx): Candidate[] =>
+  cs.map((c) => {
+    const image = !c.card.imageUrl ? collectionImage(ctx.nft, l.token) : null
+    return {
+      ...c,
+      customHook: l.customHook === true,
+      ...(image ? { card: { ...c.card, imageUrl: image } as Candidate["card"] } : {}),
+    }
+  })
 
 /**
  * Candidate alerts for one confirmed event. Reads indexer.events, and for MCAP TARGET the market cap targets on
@@ -126,7 +137,7 @@ export async function rulesFor(
     ])
     if (isSerialLauncher(p, stats)) return []
     return withSharedLink(
-      forLaunch(p, [newToken(ev as Row<LaunchEvent>, trades, swaps, stats, ctx.prices)]),
+      forLaunch(p, [newToken(ev as Row<LaunchEvent>, trades, swaps, stats, ctx.prices)], ctx),
       ev,
       p.token,
       ctx,
@@ -135,13 +146,17 @@ export async function rulesFor(
   if (p.type === "launchpad.swap") {
     const s = await swapCtx(ev as Row<SwapEvent>, ctx)
     if (!s) return []
-    return forLaunch(s.launch.p, [
-      ...devSellSwap(s),
-      ...pumpingBonded(s),
-      ...bigSwap(s),
-      // A multi-pair token's market cap is its deepest pool's, so a swap in another pool never reaches a target.
-      ...(s.market.id === s.ev.id ? await mcapTargets(ctx, s.ev, s.launch, []) : []),
-    ])
+    return forLaunch(
+      s.launch.p,
+      [
+        ...devSellSwap(s),
+        ...pumpingBonded(s),
+        ...bigSwap(s),
+        // A multi-pair token's market cap is its deepest pool's, so a swap in another pool never reaches a target.
+        ...(s.market.id === s.ev.id ? await mcapTargets(ctx, s.ev, s.launch, []) : []),
+      ],
+      ctx,
+    )
   }
   // A newer indexer can write event types this version doesn't know; they carry no alerts here.
   if (p.type !== "launchpad.trade" && p.type !== "launchpad.bond") return []
@@ -152,13 +167,17 @@ export async function rulesFor(
   }
   const trades = await tradesOf(ctx.sql, p.token, ev.id)
   if (p.type === "launchpad.bond")
-    return forLaunch(launch.p, [bonded(ev as Row<BondEvent>, launch, trades, ctx.prices)])
+    return forLaunch(launch.p, [bonded(ev as Row<BondEvent>, launch, trades, ctx.prices)], ctx)
   const t = { ev: ev as Row<TradeEvent>, launch, trades, prices: ctx.prices }
-  return forLaunch(launch.p, [
-    ...devSell(t),
-    ...bonding(t),
-    ...pumping(t),
-    ...big(t),
-    ...(await mcapTargets(ctx, t.ev, launch, trades)),
-  ])
+  return forLaunch(
+    launch.p,
+    [
+      ...devSell(t),
+      ...bonding(t),
+      ...pumping(t),
+      ...big(t),
+      ...(await mcapTargets(ctx, t.ev, launch, trades)),
+    ],
+    ctx,
+  )
 }

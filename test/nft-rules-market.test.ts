@@ -347,7 +347,7 @@ describe("SOLD and BIG SALE", () => {
     expect(rows(c).map((r) => r.split("|")[0])).toEqual(["item", "price", "buyer", "seller"])
   })
 
-  it("yields BIG SALE from 0.05 ETH, with the floor multiple and no seller", async () => {
+  it("yields BIG SALE from 0.05 ETH, with the floor multiple and the seller", async () => {
     const cs = await run(
       sold({
         itemName: "PRTSCN #1755",
@@ -371,6 +371,7 @@ describe("SOLD and BIG SALE", () => {
       "floor|0.3 ETH (2.4x)",
       "rank|796 / 877",
       "buyer|0x0000…34cd",
+      "seller|0x0000…07aa",
     ])
     expect(by(cs, "sale")).toBeDefined()
     expect(by(await run(sold({ priceWei: milli(0.05) })), "bigsale")).toBeDefined()
@@ -393,9 +394,12 @@ describe("SOLD and BIG SALE", () => {
       expect(by(await run(thinkers({ priceWei: milli(0.197) })), "bigsale")).toBeUndefined()
     })
 
-    it("is sent for a sale with no floor", async () => {
-      expect(by(await run(thinkers({ floorWei: null })), "bigsale")).toBeDefined()
-      expect(by(await run(thinkers({ floorWei: "0" })), "bigsale")).toBeDefined()
+    it("is not sent for a sale with no known floor, and SOLD still is", async () => {
+      for (const floorWei of [null, "0"]) {
+        const cs = await run(thinkers({ floorWei }))
+        expect(by(cs, "bigsale")).toBeUndefined()
+        expect(by(cs, "sale")).toBeDefined()
+      }
     })
   })
 
@@ -457,6 +461,7 @@ describe("NFTX", () => {
         "rank|41 / 3,333 (top 10%)",
         "via|NFTX listing",
         "buyer|0x0000…34cd",
+        expect.stringMatching(/^seller\|/),
       ])
       const sold = by(cs, "sale")!
       expect(card(sold)).toMatchObject({ marketplace: "NFTX", link: "nftx" })
@@ -501,7 +506,12 @@ describe("NFTX", () => {
 
     it("an OpenSea sale whose buyer is not the Locker has no via row and reads · OpenSea", async () => {
       const cs = await run(
-        nftSale({ contract: LD, itemName: "Lil Dudes #7", priceWei: milli(0.06) }),
+        nftSale({
+          contract: LD,
+          itemName: "Lil Dudes #7",
+          priceWei: milli(0.06),
+          floorWei: milli(0.02),
+        }),
       )
       for (const alert of ["sale", "bigsale"]) {
         expect(card(by(cs, alert))).toMatchObject({ marketplace: "OpenSea", link: "opensea" })

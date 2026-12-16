@@ -2,7 +2,18 @@ import type { LaunchEvent } from "@ink-indexer/events"
 import type { Card } from "../cards/card"
 import { clean, safeUrl } from "../format"
 import { type LaunchpadKey, launchpadOf } from "../launchpads"
+import type { NftState } from "../nft/state"
 import type { AlertKind } from "../settings"
+
+/** An image URL the bot may send: a sanitised `https:` URL, else null. */
+export function httpsImage(url: string | null): string | null {
+  const img = safeUrl(url)
+  return img?.startsWith("https:") ? img : null
+}
+
+/** The image of the NFT collection paired with a Chimera token, or null. */
+export const collectionImage = (nft: NftState | undefined, token: string): string | null =>
+  httpsImage(nft?.byLaunchToken(token)?.col?.imageUrl ?? null)
 
 export function makeCard(
   alert: AlertKind,
@@ -12,7 +23,6 @@ export function makeCard(
   links: Card["links"] = [],
 ): Card {
   const ticker = clean(l.ticker, 32) || "?"
-  const img = safeUrl(l.imageUrl)
   return {
     alert,
     title,
@@ -23,7 +33,7 @@ export function makeCard(
     rows,
     links,
     token: l.token,
-    imageUrl: img?.startsWith("https:") ? img : null,
+    imageUrl: httpsImage(l.imageUrl),
   }
 }
 

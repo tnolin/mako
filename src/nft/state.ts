@@ -36,6 +36,8 @@ export type Tier = 1 | 2 | 3 | 4
 
 export type NftState = {
   get(contract: string): CollectionState | undefined
+  /** The collection a Chimera launch paired with `token`, from its `nft.collection` event. */
+  byLaunchToken(token: string): CollectionState | undefined
   /** Applies one event in id order; returns the previous snapshot for an nft.collection or nft.drop event, else null. */
   apply(ev: Row<NftEvent>): NftCollectionEvent | NftDropEvent | null
   /** Matches best first: tier, then `real`, then owners, then 24 h sales. An address or link gives one exact match. */
@@ -84,6 +86,11 @@ export const remindsAuction = (s: CollectionState): boolean => {
 
 export function createNftState(initial: Map<string, CollectionState> = new Map()): NftState {
   const byContract = initial
+  const byToken = new Map<string, string>()
+  for (const [contract, s] of byContract) {
+    if (s.col?.launchpad === "chimera" && s.col.launchToken)
+      byToken.set(s.col.launchToken.toLowerCase(), contract)
+  }
   const entry = (c: string) => {
     const have = byContract.get(c)
     if (have) return have
@@ -129,6 +136,14 @@ export function createNftState(initial: Map<string, CollectionState> = new Map()
 
   return {
     get: (c) => byContract.get(c),
+    byLaunchToken: (t) => {
+      const key = t.toLowerCase()
+      const state = byContract.get(byToken.get(key) ?? "")
+      // The collection's latest event may have moved on to another token.
+      return state?.col?.launchpad === "chimera" && state.col.launchToken?.toLowerCase() === key
+        ? state
+        : undefined
+    },
     apply({ p }) {
       if (p.type === "nft.listing" || p.type === "nft.sale") return null
       // Amounts of another currency cannot be rendered, and nothing downstream may see such an auction.
@@ -138,6 +153,8 @@ export function createNftState(initial: Map<string, CollectionState> = new Map()
         case "nft.collection": {
           const prev = s.col
           s.col = p
+          if (p.launchpad === "chimera" && p.launchToken)
+            byToken.set(p.launchToken.toLowerCase(), p.contract)
           return prev
         }
         case "nft.drop": {

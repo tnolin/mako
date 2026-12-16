@@ -9,7 +9,18 @@ import { hooksRow } from "../src/rules/hooks-row"
 import { type Candidate, rulesFor, swapCtx, withDevHolds } from "../src/rules/index"
 import { chimeraSwap, WETH, WIRED, WIRED_BUY, WIRED_CREATOR, WIRED_TOKEN } from "./helpers/chimera"
 import { insertEvents, resetDb } from "./helpers/db"
-import { addr, bond, ETH, hash, launch, NATIVE, swap, T0, trade } from "./helpers/events"
+import {
+  addr,
+  bond,
+  ETH,
+  hash,
+  launch,
+  NATIVE,
+  nftCollection,
+  swap,
+  T0,
+  trade,
+} from "./helpers/events"
 import { loadFixture, loadTsunami } from "./helpers/fixtures"
 import {
   BLOOP,
@@ -1576,6 +1587,53 @@ describe("Chimera tokens", () => {
       ["mcap", "$1.3M"],
       ["liquidity", "$125K"],
     ])
+  })
+
+  describe("collection image", () => {
+    const IMG = "https://i.example/wired.png"
+    const collection = (o = {}) =>
+      nftCollection({ launchpad: "chimera", launchToken: WIRED_TOKEN, imageUrl: IMG, ...o })
+    async function imageOf(l: LaunchEvent, ...cols: ReturnType<typeof nftCollection>[]) {
+      const nft = createNftState()
+      for (const [i, p] of cols.entries()) nft.apply({ id: String(i + 1), p })
+      await sql`delete from indexer.events`
+      await insertEvents(sql, [l, WIRED_BUY])
+      const all = await eventsAfter(sql, "0")
+      const cs = await rulesFor(all.at(-1)!, { ...at(BUY_TS + 60), nft })
+      expect(cs.length).toBeGreaterThan(0)
+      return cs.map((c) => (c.card as Card).imageUrl)
+    }
+
+    it("a token alert takes the image of the collection paired with the token", async () => {
+      for (const img of await imageOf(WIRED, collection())) expect(img).toBe(IMG)
+    })
+
+    it("has no image without a paired collection, or when the collection has none", async () => {
+      for (const img of await imageOf(WIRED)) expect(img).toBeNull()
+      for (const img of await imageOf(WIRED, collection({ launchToken: addr(0x99) })))
+        expect(img).toBeNull()
+      for (const img of await imageOf(WIRED, collection({ imageUrl: null }))) expect(img).toBeNull()
+      for (const img of await imageOf(WIRED, collection({ launchpad: null, launchToken: null })))
+        expect(img).toBeNull()
+    })
+
+    it("matches the token address whatever its case, and not after the collection moves to another token", async () => {
+      const upper = collection({ launchToken: WIRED_TOKEN.toUpperCase().replace("0X", "0x") })
+      for (const img of await imageOf(WIRED, upper)) expect(img).toBe(IMG)
+      const moved = collection({ launchToken: addr(0x99) })
+      for (const img of await imageOf(WIRED, collection(), moved)) expect(img).toBeNull()
+    })
+
+    it("ignores a collection image that is not https", async () => {
+      for (const img of await imageOf(WIRED, collection({ imageUrl: "http://i.example/a.png" })))
+        expect(img).toBeNull()
+    })
+
+    it("keeps the launch's own image", async () => {
+      const own = "https://i.example/own.png"
+      for (const img of await imageOf({ ...WIRED, imageUrl: own }, collection()))
+        expect(img).toBe(own)
+    })
   })
 
   it("every candidate of a Chimera swap is feed-eligible", async () => {

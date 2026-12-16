@@ -4,13 +4,14 @@ import type { Sql } from "../src/db"
 import { escapeHtml } from "../src/format"
 import { NOT_FOUND } from "../src/menus/copy"
 import { EMPTY } from "../src/menus/lists"
-import { REFRESH_COOLDOWN_MS, refreshCooldown } from "../src/menus/token"
+import { REFRESH_COOLDOWN_MS, refreshCooldown, tokenCard } from "../src/menus/token"
+import { createNftState } from "../src/nft/state"
 import { createBot } from "../src/platforms/telegram/bot"
 import { UNISWAP_V4_POOL_MANAGER } from "../src/pool"
 import type { Prices } from "../src/prices"
 import { WIRED, WIRED_BUY, WIRED_POOL, WIRED_SQRT_PRICE, WIRED_TOKEN } from "./helpers/chimera"
 import { insertEvents, resetDb, setCursorBlock } from "./helpers/db"
-import { addr, bond, ETH, launch, swap, trade } from "./helpers/events"
+import { addr, bond, ETH, launch, nftCollection, swap, trade } from "./helpers/events"
 import { loadTsunami } from "./helpers/fixtures"
 import {
   HKT,
@@ -91,6 +92,36 @@ const kbOf = (p: Payload | undefined) =>
     callback_data?: string
   }[][]
 const userCount = async () => (await sql`select 1 from bot.users`).length
+
+describe("token card image", () => {
+  const IMG = "https://i.example/wired.png"
+  async function imageOf(l: typeof WIRED, ...cols: ReturnType<typeof nftCollection>[]) {
+    const nft = createNftState()
+    for (const [i, p] of cols.entries()) nft.apply({ id: String(i + 1), p })
+    await sql`delete from indexer.events`
+    await insertEvents(sql, [l])
+    const deps = { sql, prices, log, report, nft: () => nft } as never
+    return (await tokenCard(deps, WIRED_TOKEN))!.imageUrl
+  }
+  const col = (o = {}) =>
+    nftCollection({ launchpad: "chimera", launchToken: WIRED_TOKEN, imageUrl: IMG, ...o })
+
+  it("uses the image of the collection paired with a Chimera token", async () => {
+    expect(await imageOf(WIRED, col())).toBe(IMG)
+  })
+
+  it("has no image without a paired collection or when the collection has none", async () => {
+    expect(await imageOf(WIRED)).toBeNull()
+    expect(await imageOf(WIRED, col({ imageUrl: null }))).toBeNull()
+    expect(await imageOf(WIRED, col({ launchToken: addr(0x99) }))).toBeNull()
+  })
+
+  it("keeps the launch's own image", async () => {
+    expect(await imageOf({ ...WIRED, imageUrl: "https://i.example/own.png" }, col())).toBe(
+      "https://i.example/own.png",
+    )
+  })
+})
 
 describe("token card", () => {
   it("opens from /t with a checksummed address as a padded photo with the card as caption", async () => {

@@ -4,3 +4,5 @@ allowBuilds:
   '@embedded-postgres/linux-arm64': true
   '@embedded-postgres/linux-x64': true
   esbuild: true
+overrides:
+  "vite@<8.3.7": ">=8.3.7 <9"

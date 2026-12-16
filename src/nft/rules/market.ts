@@ -225,17 +225,14 @@ async function sale(
     const card = makeNftAlertCard("sale", "SOLD", col, rows, opts)
     out.push(cand(ev, "sale", `sale:${key}`, card, p.blockTimestamp, st, { salePriceWei: price }))
 
-    if (
-      price >= BigInt(MIN_BIGSALE_WEI) &&
-      (!floor || price >= floor * BIGSALE_MIN_FLOOR_MULTIPLE)
-    ) {
+    if (floor && price >= BigInt(MIN_BIGSALE_WEI) && price >= floor * BIGSALE_MIN_FLOOR_MULTIPLE) {
       const big: Rows = [
         ["item", item],
         ["price", ethText(price, rate)],
       ]
-      if (floor) big.push(["floor", `${ethText(floor, null)} (${multiple(price, floor)})`])
+      big.push(["floor", `${ethText(floor, null)} (${multiple(price, floor)})`])
       if (rank) big.push(["rank", rank])
-      big.push(...viaRow(p.via), ["buyer", walletText(p.buyer)])
+      big.push(...viaRow(p.via), ["buyer", walletText(p.buyer)], ["seller", walletText(p.seller)])
       const bigCard = makeNftAlertCard("bigsale", "BIG SALE", col, big, opts)
       out.push(
         cand(ev, "bigsale", `bigsale:${key}`, bigCard, p.blockTimestamp, st, {

@@ -59,7 +59,7 @@ These alerts are only for NFTs you added to your watchlist.
 | RARE LISTING | a top 10% item lists near floor. |
 | FLOOR MOVE | the floor moves 20%+ in 24h. |
 | SWEEP | one wallet buys 5+ items in 10 min. |
-| BIG SALE | an item sells for 0.1 ETH or more, and at least 2x its floor when the floor is known. |
+| BIG SALE | an item sells for 0.1 ETH or more, and at least 2x its floor. |
 | SOLD | an item sells for 0.05 ETH or more. |
 | REMINDERS | a message 15 min before each mint stage, and 1 hour before an auction you follow ends. |
 

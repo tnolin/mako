@@ -8,7 +8,7 @@ import { CAPTION_MAX } from "../platforms/telegram/images"
 import { renderRows, tradeUrl } from "../platforms/telegram/render"
 import { btn, findAddress, type Kb, link, show, stateBtn, threadOf } from "../platforms/telegram/ui"
 import { deepestPool, isPoolId, latestPerPool, poolMcap, STATE_VIEWS, swapLiquidity } from "../pool"
-import { creatorLinks, makeCard } from "../rules/card"
+import { collectionImage, creatorLinks, makeCard } from "../rules/card"
 import { hooksRow } from "../rules/hooks-row"
 import { acrossQuotes, devCounts, fills, windowStats, windowVolumeText } from "../rules/stats"
 import { REFRESH_COOLDOWN_MS, refreshCooldown } from "./cooldown"
@@ -139,7 +139,10 @@ export async function tokenCard(deps: BotDeps, ca: string): Promise<TokenCard | 
   if (card.links.length > 0) {
     lines.push(card.links.map((x) => `<a href="${escapeHtml(x.url)}">${x.label}</a>`).join(" · "))
   }
-  return { html: lines.join("\n"), imageUrl: card.imageUrl }
+  return {
+    html: lines.join("\n"),
+    imageUrl: card.imageUrl ?? collectionImage(deps.nft?.(), l.p.token),
+  }
 }
 
 /** Buttons under a token card. */

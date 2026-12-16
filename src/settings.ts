@@ -213,7 +213,7 @@ export function ALERT_DESC(kind: AlertKind, s: Settings): string {
     case "launch":
       return "NEW COLLECTION - A collection launching on Chimera or opening on NFTX."
     case "bigsale":
-      return `BIG SALE - an item sells for ${ethTrim(a.bigsale.minWei)} ETH or more, and at least 2x its floor when the floor is known.`
+      return `BIG SALE - an item sells for ${ethTrim(a.bigsale.minWei)} ETH or more, and at least 2x its floor.`
     case "under":
       return `UNDER FLOOR - an item lists ${pct(a.under.pctBps)}%+ under floor.`
     case "rare":

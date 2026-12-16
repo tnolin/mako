@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.9.2] - Unreleased
+
+### Fixed
+
+- BIG SALE is sent only when the collection's floor is known and the sale is at least 2x it. A sale in a collection without a floor still sends SOLD.
+- BIG SALE shows the seller.
+- Chimera token alerts and the token screen show the image of the token's paired NFT collection.
+
 ## [0.9.1] - 2026-12-11
 
 ### Fixed

@@ -109,7 +109,7 @@ Each alert can be turned off, and its image hidden, in My alerts. MCAP TARGET ha
 | `/help` | Shows the help pages. |
 | `/deletedata` | Asks for confirmation, then deletes your settings, watchlist, mutes and queued alerts (private chat). |
 | `/t <address>` | Looks up a token. |
-| `/watch <token> [mcap]` | Watches a token, with an optional market cap alert. Group admins can use it for the group. |
+| `/watch <token or collection> [mcap]` | Watches a token or an NFT collection by name, `$TICKER` or address, with an optional market cap target for a token. Group admins can use it for the group. |
 | `/nft <collection> [1h\|24h\|7d\|30d]` | Shows a collection's card with its sales over the chosen window (default 24h). |
 | `/nft <collection> <id>` | Looks up one NFT. |
 | `/setup` | Makes the topic or chat where it runs the default for alerts; topics set with `/route` keep their alerts (group admins). |

@@ -101,7 +101,8 @@ export function createLinkServer(deps: {
     // is logged as `nftx:` with no slug, which no OpenSea slug or NFTX slug can equal.
     const cardClick = url.pathname === NFTX_PLATFORM && delivery !== null
     if (platform && !cardClick) return
-    // Anyone can request a link, so when click writes are already pending the redirect still works and the clicks are dropped.
+    // Anyone can request a link, so when click writes are already pending the redirect still works
+    // and the clicks are dropped.
     if (writes >= MAX_CLICK_WRITES) return
     const logged =
       nft || cardClick

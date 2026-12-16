@@ -82,12 +82,11 @@ async function execute(
     if (level === "error") errors++
     log(level, msg, fields)
   }
-  const nft: { current?: Awaited<ReturnType<typeof loadNftState>> } = {}
-  nft.current = await loadNftState(sql, await maxEventId(sql))
+  const nft = await loadNftState(sql, await maxEventId(sql))
   const { deps, prices } = buildDeps(o.env, sql, {
     linksBase,
     reporter: { capture() {}, message() {} },
-    nft: () => nft.current,
+    nft: () => nft,
     images: createImages({
       fetch: o.fetch ?? fetch,
       ...(o.lookup ? { lookup: o.lookup } : {}),
@@ -114,7 +113,7 @@ async function execute(
     } else if (a === "--event") {
       const id = args[++i]
       if (!id || !/^\d+$/.test(id)) throw new UsageError(USAGE)
-      await replay(id, { ...all, sql, linksBase }, bot)
+      await replay(id, all, bot)
     } else if (a.startsWith("--")) {
       throw new UsageError(USAGE)
     } else {
@@ -128,11 +127,7 @@ async function execute(
 }
 
 /** Sends the cards the rules make for one stored event, as a private chat would receive them. */
-async function replay(
-  id: string,
-  d: BotDeps & { sql: Sql; linksBase: string },
-  bot: ReturnType<typeof createBot>,
-) {
+async function replay(id: string, d: BotDeps, bot: ReturnType<typeof createBot>) {
   const [ev] = await eventsAfter(d.sql, String(BigInt(id) - 1n), 1, id)
   if (!ev || ev.id !== id) throw new UsageError(`no confirmed event ${id}`)
   // The state holds the history before the event, as the poller's does when it reaches it.
@@ -152,6 +147,8 @@ async function replay(
   })
   const s = basicPreset("private")
   for (const c of cands) {
+    // Only feeds the re-arm state of PUMPING; the poller never sends it.
+    if (c.pump?.observeOnly) continue
     const row: PendingRow = {
       id: "0",
       chat_id: String(USER),

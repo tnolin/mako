@@ -46,7 +46,7 @@ export type BigBps = (typeof BIG_STEPS)[number]
 /** PUMPING after bonding: the market cap gain over the 10-minute low, in bps. */
 export const PUMP_BONDED_STEPS = [1500, 2000, 3000, 5000] as const
 export type PumpBps = (typeof PUMP_BONDED_STEPS)[number]
-/** PUMPING after bonding: the lowest market cap in USD a feed hears about. */
+/** PUMPING after bonding: the lowest market cap in USD a feed receives alerts for. */
 export const PUMP_FLOOR_STEPS = [25_000, 50_000, 100_000, 250_000] as const
 export type PumpFloorUsd = (typeof PUMP_FLOOR_STEPS)[number]
 export type { NftMark }
@@ -124,8 +124,8 @@ export const PRIORITY = {
 } as const
 
 /** Kinds that may wait 30 minutes in the queue instead of 3. */
-// shortcut: an MCAP TARGET delivery still pending after 30 minutes is skipped by lateDrop after its target was
-// cleared. Restore the target when lateDrop skips an mcap delivery if this shows up.
+// shortcut: a pending MCAP TARGET delivery that lateDrop skips after its target was cleared is not restored.
+// Upgrade path: restore the target when lateDrop skips an mcap delivery.
 export const LONG_WINDOW = [
   "devsell",
   "mcap",

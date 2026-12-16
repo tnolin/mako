@@ -25,8 +25,18 @@ Each Trade button also prints `trade_target`, the launchpad page the link redire
 
 - Write the failing test first.
 - Conventional commit messages: `feat:`, `fix:`, `docs:`, `test:`, `chore:`, `ci:`, `refactor:`.
-- Write commit messages, PR descriptions, comments and docs for outside readers: say what changed and why. Comments explain why non-obvious code works as it does, not how it came to be written.
 - CI (lint, typecheck, tests, secret scan, dependency audit, CodeQL and the name check) must pass before merge. The name check reads repository secrets, so pull requests from forks skip it with a warning.
 - Never commit secrets or `.env` files. `.env.example` lists every variable with an empty value.
 - Record significant technical decisions as a dated ADR in `docs/adr/`.
 - Minor versions (0.x.0) get a GitHub Release with highlights; patch versions are tagged and listed in the CHANGELOG.
+
+## Writing style
+
+- Write for outside developers. Use plain technical wording: name the exact thing and what it does.
+- No metaphors or figures of speech (a check "reports", not "catches"; a range is "doubled", not "regrown"; a source is "paused", not "benched").
+- No first person in docs or comments; say "MAKO", "the indexer" or "the source".
+- Comments explain why the code works as it does. Do not restate what the code says, and do not record how a change came about.
+- Commit messages and PR titles are short and conventional: `type(scope): what changed`, under about 60 characters.
+- CHANGELOG entries say what changed for someone using the project, one change per line, in plain words.
+- Docs state what the project does, not what it is not or how it compares.
+- Prefer a list or a table to a paragraph longer than about five sentences.

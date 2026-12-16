@@ -23,11 +23,9 @@ export type CollectionState = {
   lastMark: NftMintEvent | null
   soldOut: NftMintEvent | null
   stats: NftStatsEvent | null
-  /** The latest Chimera launch. */
   launch: NftLaunchEvent | null
   /** The latest open on NFTX, kept apart from a Chimera launch of the same collection. */
   nftxLaunch: NftLaunchEvent | null
-  /** The latest phase of the collection's auction. */
   auction: NftAuctionEvent | null
 }
 
@@ -127,7 +125,7 @@ export function createNftState(initial: Map<string, CollectionState> = new Map()
               : needle !== "" && (name.includes(needle) || normalise(s).includes(needle))
                 ? 4
                 : null
-      // A filtered collection is a copycat: a typed name never finds it. Only its address or its exact
+      // A collection marked filtered is never found by a typed name. Only its address or its exact
       // slug (a pasted collection link) opens it.
       if (tier && (col.verdict !== "filtered" || (link && tier === 1))) out.push({ tier, state })
     }

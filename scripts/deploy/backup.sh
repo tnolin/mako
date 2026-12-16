@@ -19,7 +19,7 @@ find "$dir" -name 'bot-*.dump' -mtime +13 -delete
 export RCLONE_S3_PROVIDER="${S3_PROVIDER:-Other}" RCLONE_S3_NO_CHECK_BUCKET=true
 export RCLONE_S3_ENDPOINT="$S3_ENDPOINT" RCLONE_S3_ACCESS_KEY_ID="$S3_ACCESS_KEY_ID" RCLONE_S3_SECRET_ACCESS_KEY="$S3_SECRET_ACCESS_KEY"
 rclone copyto "$dir/$name" ":s3:$S3_BUCKET/$name"
-# 14 days off-site as well. A 13-day lifecycle rule on the bucket is the backstop if this server stops running.
+# 14 days off-site as well. A 13-day lifecycle rule on the bucket expires the copies if this server stops running.
 rclone delete --min-age 13d ":s3:$S3_BUCKET"
 # The bot's health check reads this time. set -e stops the script before this line when any step above fails, so
 # only a fully successful run is recorded.

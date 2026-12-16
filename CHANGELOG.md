@@ -1,5 +1,13 @@
 # Changelog
 
+Notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow [Semantic Versioning](https://semver.org/).
+
+## Unreleased
+
+### Changed
+
+- README: commands table, quick start first, plain wording.
+
 ## [0.9.3] - 2026-12-17
 
 ### Added

@@ -1,4 +1,4 @@
-// Queues alerts for past events without sending them, for local acceptance replays. Local databases only.
+// Queues alerts for past events without sending them, for local replays. Local databases only.
 //   pnpm tsx --env-file=.env scripts/queue-from.ts <fromId> [toId] [--now block|<unix seconds>]
 // MCAP TARGET fires only on events from the last 30 minutes. `--now block` runs each event's rules as if it had just
 // happened, so a replay of older history can fire it; `--now <unix seconds>` sets one fixed clock instead.

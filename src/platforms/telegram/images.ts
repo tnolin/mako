@@ -127,7 +127,7 @@ export function createImages(deps: ImagesDeps): Images {
   /**
    * Creator URLs are attacker-controlled, so only https URLs whose host has no internal address are fetched.
    * shortcut: the host is resolved here and again when fetch connects, so a host that changes its answer in
-   * between (DNS rebinding) could slip past; pin the checked address in a custom dispatcher to close that.
+   * between (DNS rebinding) could resolve to an internal address this check did not see; pin the checked address in a custom dispatcher to close that.
    */
   async function allowed(raw: string): Promise<boolean> {
     let url: URL
@@ -297,7 +297,7 @@ export function createImages(deps: ImagesDeps): Images {
     })
   }
 
-  // The sender delivers to several chats at once, so a token's first alert fans out. One fetch+upload per
+  // The sender delivers to several chats at once, so a token's first alert goes to several chats at once. One fetch+upload per
   // token is in flight; the other sends wait for it, then use the stored file_id (or the bytes).
   const inFlight = new Map<string, Promise<Uint8Array | null>>()
 

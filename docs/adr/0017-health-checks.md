@@ -9,7 +9,7 @@ Amended 2026-12-11: reports are sent without the SDK's synthetic stack trace, so
 
 ## Context
 
-The `ink-pipeline` cron monitor catches a dead bot or host and an indexer cursor that stops. It doesn't catch an indexer that writes no events, a cursor that falls behind the chain, a bot that falls behind the events table, deliveries that keep failing, or a day with no alerts that might be an outage. Sentry's free plan includes one cron monitor, which `ink-pipeline` already uses, so these checks can't be more monitors.
+The `ink-pipeline` cron monitor reports when the bot or host stops checking in, and when the indexer cursor stops moving. It does not report an indexer that writes no events, a cursor that lags the chain head, a bot that lags the events table, deliveries that keep failing, or a day with no alerts. These checks report as messages, not as more cron monitors.
 
 ## Decision
 
@@ -26,7 +26,7 @@ The `ink-pipeline` cron monitor catches a dead bot or host and an indexer cursor
 
 ## Consequences
 
-- An incident costs two Sentry events, so the checks stay well inside the free plan's error quota.
+- An incident produces two Sentry events: the failure and the recovery.
 - The info notes email only if an alert rule covers info-level issues. The default high-priority rule may not.
 - When the bot itself is down, these checks are down too. `ink-pipeline` still reports that as a missed check-in.
 - The 10-minute wait of the lag check is kept in memory, so a restart restarts the wait.

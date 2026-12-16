@@ -1138,7 +1138,7 @@ describe("NOW ON NFTX", () => {
   })
 
   it("none of the three backfilled opens sends NOW ON NFTX, live or when Human ink turns real 21 days later", () => {
-    // The indexer's backfill replays the three opens (2026-10-29) on 2026-11-19.
+    // The indexer's backfill replays the three opens 21 days after they happened.
     for (const l of [fx.lilDudes.launch, fx.bubbleCats.launch]) {
       now = l.blockTimestamp + 21 * 24 * H
       process(col({ contract: l.contract }))
@@ -1280,7 +1280,7 @@ it("shows no dollar amounts on any mint alert", () => {
   for (const c of all) for (const [, v] of card(c).rows) expect(v).not.toContain("$")
 })
 
-// Production, 2026-10-25: two collections that minted long before the indexer's history each had one
+// Two collections that minted long before the indexer's history each had one
 // fresh mint. The indexer stamped that first stored mint as the stage start and crossed every mark at
 // once, and the rules judged lateness by the event's block time.
 describe("an old mint that mints again", () => {

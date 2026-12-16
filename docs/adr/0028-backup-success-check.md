@@ -5,7 +5,7 @@ Status: Accepted
 
 ## Context
 
-The nightly backup (`scripts/deploy/backup.sh`) runs at 02:30 UTC as a systemd timer. When it failed, nothing reported it: the dump, the off-site copy or the bucket prune could stop working and the first sign would be a restore that needed a backup that was not there. [ADR 0017](0017-health-checks.md) already reports outages from the bot's 5-minute checks.
+The nightly backup (`scripts/deploy/backup.sh`) runs at 02:30 UTC as a systemd timer. When it failed, nothing reported it: the dump, the off-site copy or the bucket prune could stop working and a missing backup would first show up when a restore was attempted. [ADR 0017](0017-health-checks.md) already reports outages from the bot's 5-minute checks.
 
 ## Decision
 

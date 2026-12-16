@@ -584,7 +584,7 @@ describe("PUMPING after bonding", () => {
 
 describe("MCAP TARGET", () => {
   const DAY = 86_400
-  /** 2d 4h after the launch, as on the spec's card. */
+  /** 2d 4h after the launch. */
   const AT = T0 + 2 * DAY + 4 * 3600
   const at = (n: number) => ({ ...ctx(sql), now: () => n })
   /** A user (Telegram id 501) watching the token with a target set an hour before AT. */

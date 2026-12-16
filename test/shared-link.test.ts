@@ -113,7 +113,8 @@ describe("shared link row", () => {
     expect(await sharedLinkRow(sql, ORIGIN, ids[1]!)).toBeNull()
   })
 
-  it("gives the project seen first no row, though a later one shares its X: a project is compared only with earlier ones (accepted limit)", async () => {
+  // Only earlier projects are compared, so the first project seen keeps no shared-link row even when a later one shares its X.
+  it("gives the project seen first no row, though a later one shares its X: a project is compared only with earlier ones", async () => {
     const ids = await put(laterCol({ verdict: "real" }), originCol())
     expect(await sharedLinkRow(sql, LATER, ids[0]!)).toBeNull()
   })

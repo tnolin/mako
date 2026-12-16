@@ -1,3 +1,4 @@
+import https from "node:https"
 import { InputFile } from "grammy"
 import { afterAll, beforeEach, describe, expect, inject, it, vi } from "vitest"
 import { run, UsageError } from "../scripts/smoke"
@@ -154,13 +155,32 @@ describe("smoke run", () => {
   })
 
   it("sends no request to the Telegram API", async () => {
-    const spy = vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("network used"))
+    // grammY sends requests through node-fetch, which uses node:https, not the global fetch.
+    const request = vi.spyOn(https, "request").mockImplementation(() => {
+      throw new Error("network used")
+    })
     try {
       await run(["/start", `/t ${WIRED_TOKEN}`, "--event", "1"], opts())
-      expect(spy.mock.calls.filter(([u]) => String(u).includes("api.telegram.org"))).toEqual([])
+      expect(request).not.toHaveBeenCalled()
     } finally {
-      spy.mockRestore()
+      request.mockRestore()
     }
+  })
+
+  it("answers taps and group commands", async () => {
+    const { out } = await run(["--chat", "group", "/setup", "--tap", `w:${WIRED_TOKEN}`], opts())
+    expect(out.length).toBeGreaterThan(0)
+    expect(out.some((o) => o.chat_id === -1001)).toBe(true)
+  })
+
+  it.each([
+    [["--bogus"]],
+    [["--chat", "nowhere"]],
+    [["--event", "abc"]],
+    [["--event", "99999999"]],
+    [["--tap"]],
+  ])("rejects the arguments %j", async (args) => {
+    await expect(run(args, opts())).rejects.toThrow(UsageError)
   })
 
   it("leaves the image cache table untouched", async () => {

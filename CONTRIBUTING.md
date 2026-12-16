@@ -10,7 +10,7 @@ Outside pull requests open once our contributor license agreement (CLA) is in pl
 
 ## Smoke test without Telegram
 
-`pnpm smoke` runs commands, button taps and stored events through the bot's own handlers and prints every Bot API call as one JSON line. Nothing is sent to Telegram, so it needs no account or bot token. `DATABASE_URL` must point at a local database that holds the `indexer` events, such as the one `pnpm db:dev` starts in ink-indexer. The run writes the `bot` rows of fake user `1` (and group `-1001`) to that database. Prices, RPC and OpenSea are read as in the running bot.
+`pnpm smoke` runs commands, button taps and stored events through the bot's own handlers and prints every Bot API call as one JSON line. Nothing is sent to Telegram, so it needs no account or bot token. `DATABASE_URL` must point at a local database that holds the `indexer` events, such as the one `pnpm db:dev` starts in ink-indexer. The run writes to the `bot` schema of that database: rows for fake user `1` (and group `-1001`), the command counters and, with `OPENSEA_API_KEY` set, the OpenSea cache. Prices, RPC and OpenSea are read as in the running bot.
 
 ```
 pnpm smoke "/start" "/t 0x…"        # a private chat
@@ -19,7 +19,7 @@ pnpm smoke --tap "t:r:0x…"          # a button tap, by its callback data
 pnpm smoke --event 123456           # the cards the rules make for stored event 123456
 ```
 
-Each Trade button also prints `trade_target`, the launchpad page the link redirects to. The exit code is 1 when a handler logs an error. `--event` shows how each alert looks; it does not choose recipients. Use `scripts/queue-from.ts` for that.
+Each Trade button also prints `trade_target`, the launchpad page the link redirects to. The exit code is 1 when a handler logs an error. `--event` shows how each alert looks. It does not choose recipients or apply the poller's launch-flood, NFT backfill cutoff, late-write and PUMPING re-arm checks, so it can print a card the bot would not send. Use `scripts/queue-from.ts` for the full path.
 
 ## Rules
 

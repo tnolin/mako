@@ -16,7 +16,8 @@ import { loadNftState } from "../src/nft/state"
 import { createBot } from "../src/platforms/telegram/bot"
 import { createImages, type ImageCache, type Lookup } from "../src/platforms/telegram/images"
 import { createSend, type PendingRow } from "../src/platforms/telegram/send"
-import { rulesFor } from "../src/rules/index"
+import { DEFAULT_RPC, readDevHolds, rpcBalanceOf } from "../src/rpc"
+import { rulesFor, withDevHolds } from "../src/rules/index"
 import { basicPreset, wantsImage } from "../src/settings"
 import { BOT_INFO, type Call, harness } from "../test/helpers/tg"
 
@@ -113,7 +114,7 @@ async function execute(
     } else if (a === "--event") {
       const id = args[++i]
       if (!id || !/^\d+$/.test(id)) throw new UsageError(USAGE)
-      await replay(id, all, bot)
+      await replay(id, all, bot, o.env.INK_RPC_URL || DEFAULT_RPC)
     } else if (a.startsWith("--")) {
       throw new UsageError(USAGE)
     } else {
@@ -127,7 +128,7 @@ async function execute(
 }
 
 /** Sends the cards the rules make for one stored event, as a private chat would receive them. */
-async function replay(id: string, d: BotDeps, bot: ReturnType<typeof createBot>) {
+async function replay(id: string, d: BotDeps, bot: ReturnType<typeof createBot>, rpcUrl: string) {
   const [ev] = await eventsAfter(d.sql, String(BigInt(id) - 1n), 1, id)
   if (!ev || ev.id !== id) throw new UsageError(`no confirmed event ${id}`)
   // The state holds the history before the event, as the poller's does when it reaches it.
@@ -149,6 +150,16 @@ async function replay(id: string, d: BotDeps, bot: ReturnType<typeof createBot>)
   for (const c of cands) {
     // Only feeds the re-arm state of PUMPING; the poller never sends it.
     if (c.pump?.observeOnly) continue
+    let card = c.card
+    if (c.holds && !("contract" in card)) {
+      // The poller reads the creator's balance and adds the row before writing the delivery.
+      const holds = await readDevHolds(rpcBalanceOf(rpcUrl), c.holds).catch(() => null)
+      card = withDevHolds(
+        card,
+        holds,
+        c.alert === "devsell" ? { after: "dev" } : { before: ["bonded", "age"] },
+      )
+    }
     const row: PendingRow = {
       id: "0",
       chat_id: String(USER),
@@ -157,9 +168,9 @@ async function replay(id: string, d: BotDeps, bot: ReturnType<typeof createBot>)
       alert: c.alert,
       token: c.target,
       card:
-        "contract" in c.card
-          ? { type: "nftalert", card: c.card, image: wantsImage(s, c.alert) }
-          : { type: "card", card: c.card, image: wantsImage(s, c.alert) },
+        "contract" in card
+          ? { type: "nftalert", card, image: wantsImage(s, c.alert) }
+          : { type: "card", card, image: wantsImage(s, c.alert) },
       attempts: 0,
     }
     const res = await send(row)

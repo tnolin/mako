@@ -1,6 +1,9 @@
-import { quoteText, quoteUnits, valueText } from "../cards/money"
-import { bar, bpsChange } from "../format"
+import type { LaunchEvent, SwapEvent, TradeEvent } from "@ink-indexer/events"
+import type { Card } from "../cards/card"
+import { priceText, quoteText, quoteUnits, valueText } from "../cards/money"
+import { bar, bpsChange, clean, compact, units } from "../format"
 import { swapLiquidity } from "../pool"
+import type { Prices } from "../prices"
 import { PRIORITY } from "../settings"
 import { makeCard } from "./card"
 import { withHooks } from "./hooks-row"
@@ -12,6 +15,40 @@ export const MIN_BIG_BPS = 250
 /** A pool trade worth less than this in USD never sends BIG, however thin the pool. */
 export const BIG_MIN_USD = 1000
 
+/** Whole-number-sized amounts shorten like the other large numbers; below 1,000 two decimals keep a few tokens readable. */
+const tokenCount = (n: number): string =>
+  n < 1000 ? n.toLocaleString("en-US", { maximumFractionDigits: 2 }) : compact(n)
+
+/**
+ * A BIG BUY/SELL card: the quote side, the tokens traded and their price, then the rows of the
+ * trade's market. The trader and transaction go in `trade` for the renderer's explorer links.
+ */
+function bigCard(
+  l: LaunchEvent,
+  p: TradeEvent | SwapEvent,
+  prices: Prices,
+  market: Card["rows"],
+): Card {
+  const buy = p.side === "buy"
+  const price = priceText(p.quoteAmount, p.tokenAmount, p.quoteAsset, prices)
+  const tokens: Card["rows"] =
+    BigInt(p.tokenAmount) === 0n
+      ? []
+      : [
+          ["tokens", `${tokenCount(units(p.tokenAmount))} ${clean(l.ticker, 32) || "?"}`],
+          ...(price === null ? [] : [["price", price] as [string, string]]),
+        ]
+  const rows: Card["rows"] = [
+    [buy ? "bought" : "sold", quoteText(p.quoteAmount, p.quoteAsset, prices)],
+    ...tokens,
+    ...market,
+  ]
+  return {
+    ...makeCard("big", buy ? "BIG BUY" : "BIG SELL", l, withHooks(rows, l)),
+    trade: { side: p.side, trader: p.trader, txHash: p.txHash },
+  }
+}
+
 export function big(t: TradeCtx): Candidate[] {
   const p = t.ev.p
   const l = t.launch.p
@@ -19,7 +56,6 @@ export function big(t: TradeCtx): Candidate[] {
   if (p.side === "sell" && p.trader === l.creator) return []
   const sizeBps = Number((BigInt(p.quoteAmount) * 10_000n) / BigInt(p.target))
   if (sizeBps < MIN_BIG_BPS) return []
-  const buy = p.side === "buy"
   return [
     {
       alert: "big",
@@ -29,19 +65,10 @@ export function big(t: TradeCtx): Candidate[] {
       priority: PRIORITY.big,
       eventTs: p.blockTimestamp,
       sizeBps,
-      card: makeCard(
-        "big",
-        buy ? "BIG BUY" : "BIG SELL",
-        l,
-        withHooks(
-          [
-            [buy ? "bought" : "sold", quoteText(p.quoteAmount, p.quoteAsset, t.prices)],
-            ["curve", `${bar(p.soldBps)} ${bpsChange(p.soldBps - prevSoldBps(t.trades, t.ev.id))}`],
-            ["mcap", valueText(p.marketCap, p.quoteAsset, t.prices)],
-          ],
-          l,
-        ),
-      ),
+      card: bigCard(l, p, t.prices, [
+        ["curve", `${bar(p.soldBps)} ${bpsChange(p.soldBps - prevSoldBps(t.trades, t.ev.id))}`],
+        ["mcap", valueText(p.marketCap, p.quoteAsset, t.prices)],
+      ]),
     },
   ]
 }
@@ -72,19 +99,10 @@ export function bigSwap(s: SwapCtx): Candidate[] {
       priority: PRIORITY.big,
       eventTs: p.blockTimestamp,
       sizeBps,
-      card: makeCard(
-        "big",
-        buy ? "BIG BUY" : "BIG SELL",
-        l,
-        withHooks(
-          [
-            [buy ? "bought" : "sold", quoteText(quote, p.quoteAsset, s.prices)],
-            ["mcap", valueText(s.market.p.marketCap, s.market.p.quoteAsset, s.prices)],
-            ["liquidity", valueText(swapLiquidity(p), p.quoteAsset, s.prices)],
-          ],
-          l,
-        ),
-      ),
+      card: bigCard(l, p, s.prices, [
+        ["mcap", valueText(s.market.p.marketCap, s.market.p.quoteAsset, s.prices)],
+        ["liquidity", valueText(swapLiquidity(p), p.quoteAsset, s.prices)],
+      ]),
     },
   ]
 }

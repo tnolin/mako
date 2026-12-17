@@ -2,11 +2,15 @@
 
 Notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow [Semantic Versioning](https://semver.org/).
 
-## [0.9.5] - Unreleased
+## [0.10.0] - Unreleased
+
+### Added
+
+- BIG BUY/SELL cards show the number of tokens traded, the price per token, and links to the buyer or seller and the transaction.
 
 ### Fixed
 
-- NFT cards show the current image after a collection reveals its items or changes its image. Before, a card kept the first image the bot sent for that item or collection.
+- NFT cards and the NFT menus show the current image after a collection reveals its items or changes its image. Before, they kept the first image the bot sent for that item or collection.
 
 ## [0.9.4] - 2026-12-17
 

@@ -14,6 +14,8 @@ export type Card = {
   links: { label: "X" | "Telegram" | "Website"; url: string }[]
   token: string
   imageUrl: string | null
+  /** Set by BIG BUY/SELL: who traded and in which transaction, for the explorer links under the rows. */
+  trade?: { side: "buy" | "sell"; trader: string; txHash: string }
 }
 
 export type Button = { text: string; url?: string; data?: string }

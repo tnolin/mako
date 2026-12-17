@@ -25,10 +25,10 @@ import { nftCollection } from "./helpers/events"
 import { loadNftx } from "./helpers/fixtures"
 
 const HORNET = "0x4d243f15743f6df7c832fcd5ee9a3e8453d47a4b"
-const keyOf = (url: string) => `nft:${createHash("sha256").update(url).digest("hex").slice(0, 32)}`
 const PRTSCN = "0x3ea71c6abde8a1b3cf6e5683761a7378b4e9e448"
 const WIRED = "0x7c701c0148e0e965065aa05e008ac9341e6efc6c"
 const INKVERSE = "0xfffbd67f37e1e9fd9d9ebef9b687daa72a33da64"
+const keyOf = (url: string) => `nft:${createHash("sha256").update(url).digest("hex").slice(0, 32)}`
 const links = (...l: NftAlertCard["links"][number]["label"][]): NftAlertCard["links"] =>
   l.map((label) => ({ label, url: `https://example.xyz/${label}` }))
 const linkLine = (...l: string[]) =>

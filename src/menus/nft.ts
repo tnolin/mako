@@ -7,6 +7,7 @@ import {
   creatorRow,
   ethNumber,
   ethText,
+  imageKeyFor,
   makeNftAlertCard,
   shortAddr,
   stateName,
@@ -258,7 +259,7 @@ async function sendLiveCard(ctx: Context, deps: BotDeps, contract: string): Prom
   await deps.images.send(ctx.api, {
     chat: ctx.chat!.id,
     thread: threadOf(ctx),
-    imageKey: `nft:${contract}`,
+    imageKey: imageKeyFor(d?.imageUrl ?? null, contract),
     imageUrl: d?.imageUrl ?? null,
     html: lines.join("\n"),
     reply_markup: {
@@ -468,7 +469,7 @@ export async function itemCard(
   return {
     html: lines.join("\n"),
     imageUrl: item ?? base.imageUrl,
-    imageKey: item ? `nft:${contract}:${tokenId}` : base.imageKey,
+    imageKey: item ? imageKeyFor(item, contract) : base.imageKey,
     kb: [
       [
         link("View", `${deps.linksBase}/n/i/${contract}/${tokenId}`),

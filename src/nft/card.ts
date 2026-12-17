@@ -102,7 +102,7 @@ export function creatorRow(col: NftCollectionEvent | null): [string, string] | n
   ]
 }
 
-function imageKeyFor(imageUrl: string | null, contract: string): string {
+export function imageKeyFor(imageUrl: string | null, contract: string): string {
   if (!imageUrl) return `nft:${contract}`
   return `nft:${createHash("sha256").update(imageUrl).digest("hex").slice(0, 32)}`
 }

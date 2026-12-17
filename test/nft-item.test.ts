@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto"
 import { readFileSync } from "node:fs"
 import { afterAll, beforeEach, describe, expect, inject, it, vi } from "vitest"
 import type { Sql } from "../src/db"
@@ -20,6 +21,7 @@ const fixture = () =>
   JSON.parse(
     readFileSync(new URL("./fixtures/opensea/nft-wired-4164.json", import.meta.url), "utf8"),
   ).body
+const keyOf = (url: string) => `nft:${createHash("sha256").update(url).digest("hex").slice(0, 32)}`
 const eth = (n: number) => String(BigInt(Math.round(n * 1e9)) * 10n ** 9n)
 const json = (body: unknown, status = 200, headers: Record<string, string> = {}) =>
   new Response(JSON.stringify(body), {
@@ -566,6 +568,51 @@ describe("NFT card", () => {
     await within(h.tap(`ni:${WIRED}:4164`))
     expect(h.last("sendPhoto")?.caption).toContain("#4164")
     release(true)
+  })
+
+  it("uploads an item's new image again, and shares one upload between items with the same image", async () => {
+    await boot()
+    const withImage = (url: string) => {
+      const f = fixture()
+      f.nft.image_url = url
+      return f
+    }
+    const placeholder = "https://i.example/placeholder.png"
+    const revealed = "https://i.example/revealed.png"
+    route = okRoute(withImage(placeholder))
+    await h.tap(`ni:${WIRED}:77`)
+    await h.tap(`ni:${WIRED}:78`)
+    await vi.waitFor(() => expect([...img.rows.keys()]).toEqual([keyOf(placeholder)]))
+    t += 8 * 24 * 3600_000
+    route = okRoute(withImage(revealed))
+    // A second viewer: the same viewer's repeat tap falls inside the refresh cooldown.
+    await h.tap(`ni:${WIRED}:77`, { from: 200 })
+    await vi.waitFor(() =>
+      expect([...img.rows.keys()].sort()).toEqual([keyOf(placeholder), keyOf(revealed)].sort()),
+    )
+  })
+
+  it("uploads a collection's new image again when its image URL changes", async () => {
+    await boot()
+    await h.tap(`nc:${ELSE}:t24`)
+    await vi.waitFor(() =>
+      expect([...img.rows.keys()]).toEqual([keyOf("https://i.example/else.png")]),
+    )
+    t += 11 * 60_000
+    const prior = route
+    route = (path) =>
+      path.includes("/collections/elsewhere") && !path.includes("/stats")
+        ? json({
+            collection: "elsewhere",
+            name: "Elsewhere",
+            image_url: "https://i.example/else2.png",
+            safelist_status: "verified",
+            total_supply: 1000,
+          })
+        : prior(path)
+    await h.tap(`nc:${ELSE}:t24`)
+    await vi.waitFor(() => expect(img.rows.size).toBe(2))
+    expect(img.rows.has(keyOf("https://i.example/else2.png"))).toBe(true)
   })
 
   it("opens a collection it has no trending entry for as a live card from OpenSea", async () => {

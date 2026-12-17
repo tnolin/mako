@@ -32,7 +32,7 @@ export type ImageCache = {
   forget(token: string): Promise<void>
 }
 
-// shortcut: bot.token_images.token now holds any image key (a token, or `nft:<contract>[:<id>]`); rename the
+// shortcut: bot.token_images.token now holds any image key (a token, or an NFT key from `makeNftAlertCard`); rename the
 // column in a later migration if that confuses.
 export function sqlImageCache(sql: Sql): ImageCache {
   return {
@@ -55,7 +55,7 @@ export function sqlImageCache(sql: Sql): ImageCache {
 export type CardMessage = {
   chat: number
   thread?: number
-  /** The cache key of the image: the token for token cards, `nft:<contract>[:<id>]` for NFT cards. */
+  /** The cache key of the image: the token for token cards, the key from `makeNftAlertCard` for NFT cards. */
   imageKey: string
   /** The creator-set image URL, or null when this card has no image. It is never fetched directly. */
   imageUrl: string | null

@@ -120,15 +120,15 @@ describe("main menu", () => {
 describe("bot descriptions", () => {
   it("match the exact text and fit Telegram's limits", () => {
     expect(SHORT_ABOUT).toBe(
-      "The only bot for real-time alerts of memecoins and NFTs on Ink. Open source. Join the community: @MakoOnInk",
+      "Real-time alerts for memecoins and NFTs on Ink. Open source. Join the community: @MakoOnInk",
     )
     expect(ABOUT).toBe(
       [
-        "I send real-time alerts for memecoins and NFTs on Ink: new launches, bonding, mints, rare listings and whale buys.",
+        "MAKO sends real-time alerts for memecoins and NFTs on Ink: new launches, bonding, mints, rare listings and whale buys.",
         "",
         "Customize your alerts for the NFTs and tokens you care about with support for groups and channels.",
         "",
-        "Open-source project. Join the community: @MakoOnInk",
+        "Open source. Join the community: @MakoOnInk",
       ].join("\n"),
     )
     expect([...SHORT_ABOUT].length).toBeLessThanOrEqual(120)
@@ -308,7 +308,7 @@ describe("Help", () => {
     )
     expect(labels(p)).toEqual([
       ["Alerts explained", "Group setup"],
-      ["Watched & Muted", "Privacy"],
+      ["Watching and muting", "Privacy"],
       ["Community", "Menu"],
     ])
     expect(
@@ -341,11 +341,11 @@ describe("Help", () => {
     expect(labels(p)).toEqual([["Help"]])
   })
 
-  it("Watched & Muted, Group setup and Privacy match the exact text", async () => {
+  it("Watching and muting, Group setup and Privacy match the exact text", async () => {
     await h.tap("h:watched")
     expect(h.last("editMessageText")!.text).toBe(
       [
-        "<b>Watched &amp; Muted</b>",
+        "<b>Watching and muting</b>",
         "",
         "<b>Watching</b>: For tokens and NFTs on your watchlist, I'll send token alerts and the NFT alerts under All collections even when they are turned off. The Watched NFT alerts (UNDER FLOOR, RARE LISTING, FLOOR MOVE, SWEEP, BIG SALE, SOLD and REMINDERS) send for a watched collection only while they are turned on.",
         "",

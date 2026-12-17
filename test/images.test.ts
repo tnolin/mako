@@ -28,7 +28,7 @@ const api = () => ({
   sendPhoto: vi.fn(async () => photoResult() as never),
 })
 
-async function sendWith(res: () => Response | Promise<Response>) {
+async function sendWith(res: () => Response | Promise<Response>, m: typeof msg = msg) {
   const a = api()
   const log = vi.fn()
   const fetchFn = vi.fn(async (_url: unknown, _init?: unknown) => res())
@@ -38,7 +38,7 @@ async function sendWith(res: () => Response | Promise<Response>) {
     cache: memoryCache().cache,
     log,
   })
-  await images.send(a, msg)
+  await images.send(a, m)
   return Object.assign(a, { log })
 }
 
@@ -497,4 +497,13 @@ it("uploads again when an NFT's image URL changes, and reuses the stored upload 
   expect(fetchFn).toHaveBeenCalledOnce()
   expect((b.sendPhoto.mock.calls[0] as unknown as [number, unknown])[1]).toBeInstanceOf(InputFile)
   expect(rows.has(keyFor(urlB))).toBe(true)
+})
+
+it.each([
+  ["tags are not counted", `<b>${"x".repeat(1024)}</b>`, true],
+  ["nested tag openers are skipped through the next >", `<<b>${"x".repeat(1024)}`, true],
+  ["a < with no closing > counts as text", `${"x".repeat(1024)}<`, false],
+])("measures the caption limit on visible text: %s", async (_n, html, photo) => {
+  const a = await sendWith(() => imageResponse(), { ...msg, html })
+  expect(a.sendPhoto.mock.calls.length).toBe(photo ? 1 : 0)
 })

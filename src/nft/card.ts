@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto"
 import type { NftCollectionEvent } from "@ink-indexer/events"
 import { clean, safeUrl, usd } from "../format"
 import type { AlertKind, TokenAlert } from "../settings"
@@ -30,7 +31,7 @@ export type NftAlertCard = {
   /** Null before OpenSea has a page for the collection. */
   slug: string | null
   imageUrl: string | null
-  /** The image cache key: `nft:<contract>` for the collection image, `nft:<contract>:<id>` for an item. */
+  /** The image cache key: `nft:` and 32 hex characters of the image URL's SHA-256, so a new URL is uploaded again. `nft:<contract>` when there is no URL. */
   imageKey: string
   links: { label: "X" | "Website" | "Discord"; url: string }[]
   /** Adds a Remind me button to a card that is not UPCOMING (AUCTION LIVE). */
@@ -101,6 +102,11 @@ export function creatorRow(col: NftCollectionEvent | null): [string, string] | n
   ]
 }
 
+export function imageKeyFor(imageUrl: string | null, contract: string): string {
+  if (!imageUrl) return `nft:${contract}`
+  return `nft:${createHash("sha256").update(imageUrl).digest("hex").slice(0, 32)}`
+}
+
 /**
  * Builds the card around the rows a rule made. The name is cleaned and cut here, links are http(s) only,
  * and listing and sale alerts use the item image, falling back to the collection image.
@@ -143,7 +149,7 @@ export function makeNftAlertCard(
     tokenId: opts.tokenId ?? null,
     slug: col?.slug ?? null,
     imageUrl: item ?? col?.imageUrl ?? null,
-    imageKey: item ? `nft:${contract}:${opts.tokenId}` : `nft:${contract}`,
+    imageKey: imageKeyFor(item ?? col?.imageUrl ?? null, contract),
     links,
     ...(opts.remind ? { remind: true as const } : {}),
   }

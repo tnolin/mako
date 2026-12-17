@@ -3,7 +3,7 @@ import type { Button, Card, Payload } from "../../cards/card"
 import { BATCH_SHOWN } from "../../delivery/flood"
 import type { ChatType } from "../../delivery/recipients"
 import { escapeHtml, safeUrl } from "../../format"
-import type { NftAlertCard } from "../../nft/card"
+import { type NftAlertCard, shortAddr } from "../../nft/card"
 import { safeSlug } from "../../nft/nftx"
 import { btnOn, stateBtn } from "./ui"
 
@@ -13,15 +13,32 @@ export function renderRows(rows: Card["rows"]): string[] {
   return rows.map(([l, v]) => `<code>${escapeHtml(l.padEnd(width))}${escapeHtml(v)}</code>`)
 }
 
+const EXPLORER = "https://explorer.inkonchain.com"
+const ADDRESS = /^0x[0-9a-fA-F]{40}$/
+const TX_HASH = /^0x[0-9a-fA-F]{64}$/
+
+/** `Buyer 0x12ab…cd34 · Txn`, each link only for a well-formed address or hash; null when neither is. */
+function tradeLinks(trade: NonNullable<Card["trade"]>): string | null {
+  const links = [
+    ADDRESS.test(trade.trader)
+      ? `<a href="${EXPLORER}/address/${trade.trader}">${trade.side === "buy" ? "Buyer" : "Seller"} ${shortAddr(trade.trader)}</a>`
+      : null,
+    TX_HASH.test(trade.txHash) ? `<a href="${EXPLORER}/tx/${trade.txHash}">Txn</a>` : null,
+  ].filter((l) => l !== null)
+  return links.length > 0 ? links.join(" · ") : null
+}
+
 /** Alert HTML: title line, ticker line, name line, one <code> row per line, CA, links. Every creator-written string is escaped here. */
 export function renderCard(card: Card): string {
   const rows = renderRows(card.rows)
+  const trade = card.trade && tradeLinks(card.trade)
   const lines = [
     `<b>${escapeHtml(card.title)}</b>`,
     `$${escapeHtml(card.ticker)}`,
     `${escapeHtml(card.name)} · ${escapeHtml(card.launchpad)}`,
     "",
     ...rows,
+    ...(trade ? [trade] : []),
     "",
     `CA   <code>${escapeHtml(card.token)}</code>`,
   ]

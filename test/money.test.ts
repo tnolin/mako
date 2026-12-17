@@ -1,5 +1,5 @@
 import { expect, it } from "vitest"
-import { pnlText, quoteText, quoteUnits, valueText } from "../src/cards/money"
+import { pnlText, priceText, quoteText, quoteUnits, valueText } from "../src/cards/money"
 import type { Prices } from "../src/prices"
 import { QUOTE_ASSETS } from "../src/quotes"
 import { loadTsunami } from "./helpers/fixtures"
@@ -75,4 +75,17 @@ it("hNVDAx3L, kHYPE and wNFLXx show their symbols", () => {
     "0x7d87fd6a379714194a797c0bbb8b40c30d250856",
   ])
     expect(quoteUnits(String(10n ** 18n), a)).toBe(1)
+})
+
+it("shows a price per token with three significant digits, in dollars or in the quote asset", () => {
+  const tokens = String(10n ** 24n)
+  expect(priceText(e(0.5), tokens, NATIVE, priced)).toBe("$0.00125")
+  expect(priceText(e(0.5), tokens, NATIVE, unpriced)).toBe("0.000000500 ETH")
+  expect(priceText(e(0.5), String(10n ** 18n), NATIVE, priced)).toBe("$1,250.00")
+  expect(priceText(e(0.5), "0", NATIVE, priced)).toBeNull()
+})
+
+it("rounds a price just under 1 to two decimals and gives none for a price below 1e-18", () => {
+  expect(priceText(e(0.99996), String(10n ** 18n), NATIVE, unpriced)).toBe("1.00 ETH")
+  expect(priceText("1", String(10n ** 30n), NATIVE, unpriced)).toBeNull()
 })

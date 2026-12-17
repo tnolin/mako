@@ -80,6 +80,75 @@ async function run(events: Parameters<typeof insertEvents>[1]): Promise<Candidat
 }
 const pick = (cs: Candidate[], alert: string) => cs.find((c) => c.alert === alert)
 
+describe("BIG BUY/SELL trade details", () => {
+  // Production events: a Tsunami curve buy (id 7855768) and a Chimera pool buy (id 7894453).
+  const [curveLaunch, poolLaunch, curveBuy, poolBuy] = loadFixture("big-trades") as [
+    LaunchEvent,
+    LaunchEvent,
+    TradeEvent,
+    SwapEvent,
+  ]
+  const priced: Prices = { usd: () => 2500, symbol: (q) => (q === NATIVE ? "ETH" : "WETH") }
+  const bigOf = async (events: Parameters<typeof insertEvents>[1], p: Prices = priced) => {
+    await insertEvents(sql, events)
+    const all = await eventsAfter(sql, "0")
+    const c = pick(await rulesFor(all.at(-1)!, { ...ctx(sql), prices: p }), "big")!
+    return { ...c, card: c.card as Card }
+  }
+
+  it("a curve buy shows tokens, the USD price per token and the trader and transaction", async () => {
+    const b = await bigOf([curveLaunch, curveBuy])
+    expect(b.card.rows.slice(0, 3)).toEqual([
+      ["bought", "0.15 ETH ($371)"],
+      ["tokens", `68.1M ${curveLaunch.ticker}`],
+      ["price", "$0.00000545"],
+    ])
+    expect(b.card.rows.slice(3).map(([k]) => k)).toEqual(["curve", "mcap"])
+    expect(b.card.trade).toEqual({
+      side: "buy",
+      trader: curveBuy.trader,
+      txHash: curveBuy.txHash,
+    })
+  })
+
+  it("a pool buy shows tokens, the USD price per token and the trader and transaction", async () => {
+    const b = await bigOf([poolLaunch, poolBuy])
+    expect(b.card.rows.slice(0, 3)).toEqual([
+      ["bought", "0.58 WETH ($1.5K)"],
+      ["tokens", `8.8M ${poolLaunch.ticker}`],
+      ["price", "$0.000167"],
+    ])
+    expect(b.card.rows.slice(3).map(([k]) => k)).toEqual(["mcap", "liquidity"])
+    expect(b.card.trade).toEqual({ side: "buy", trader: poolBuy.trader, txHash: poolBuy.txHash })
+  })
+
+  it("a sell is labelled for the seller", async () => {
+    const b = await bigOf([curveLaunch, { ...curveBuy, side: "sell", trader: addr(0xd3) }])
+    expect(b.card.rows.slice(0, 2).map(([k]) => k)).toEqual(["sold", "tokens"])
+    expect(b.card.trade?.side).toBe("sell")
+  })
+
+  it.each([
+    ["4000000000000000", "0.004"],
+    ["123456000000000000", "0.123"],
+    ["1234567000000000000", "1.23"],
+    ["1000000000", "0.000000001"],
+  ])("shows a token amount of %s base units as %s", async (tokenAmount, shown) => {
+    const b = await bigOf([curveLaunch, { ...curveBuy, tokenAmount }])
+    expect(b.card.rows[1]).toEqual(["tokens", `${shown} ${curveLaunch.ticker}`])
+  })
+
+  it("a zero token amount has no tokens or price row", async () => {
+    const b = await bigOf([curveLaunch, { ...curveBuy, tokenAmount: "0" }])
+    expect(b.card.rows.map(([k]) => k)).toEqual(["bought", "curve", "mcap"])
+  })
+
+  it("the price is in the quote asset when there is no USD price", async () => {
+    const b = await bigOf([curveLaunch, curveBuy], { usd: () => null, symbol: () => "ETH" })
+    expect(b.card.rows[2]).toEqual(["price", "0.00000000218 ETH"])
+  })
+})
+
 describe("NEW TOKEN", () => {
   it("builds pair, target, dev buy in the launch tx, dev history and safe links", async () => {
     const other = addr(0xd2)
@@ -216,6 +285,8 @@ describe("trade rules", () => {
     expect(b.card.title).toBe("BIG BUY")
     expect(b.card.rows).toEqual([
       ["bought", "0.15 ETH ($375)"],
+      ["tokens", "10.0M GOBLO"],
+      ["price", "$0.0000375"],
       ["curve", "■□□□□□□□□□ 15% (+5%)"],
       ["mcap", "$10.0K"],
     ])
@@ -356,6 +427,8 @@ describe("pool trades", () => {
     expect(b.card.title).toBe("BIG BUY")
     expect(b.card.rows).toEqual([
       ["bought", "0.40 ETH ($1.0K)"],
+      ["tokens", "2.5M GOBLO"],
+      ["price", "$0.000400"],
       ["mcap", "$50.0K"],
       ["liquidity", "$42.0K"],
     ])
@@ -371,6 +444,8 @@ describe("pool trades", () => {
     expect(b.card.title).toBe("BIG SELL")
     expect(b.card.rows).toEqual([
       ["sold", "0.40 ETH ($1.0K)"],
+      ["tokens", "2.5M GOBLO"],
+      ["price", "$0.000400"],
       ["mcap", "$50.0K"],
       ["liquidity", "$18.0K"],
     ])
@@ -412,6 +487,8 @@ describe("pool trades", () => {
     expect(b.sizeBps).toBe(500)
     expect(b.card.rows).toEqual([
       ["bought", "6.00 NVDAx ($1.1K)"],
+      ["tokens", "2.5M GOBLO"],
+      ["price", "$0.000432"],
       ["mcap", "$3.6K"],
       ["liquidity", "$45.4K"],
     ])
@@ -482,7 +559,13 @@ describe("pool trades", () => {
     // 0.15 ETH is 5% of the 3 ETH target, whatever the curve's quote balance.
     const cs = await run([L, trade({ quoteAmount: eth(0.15), blockTimestamp: T0 + 700 })])
     expect(pick(cs, "big")!.sizeBps).toBe(500)
-    expect(pick(cs, "big")!.card.rows.map(([k]) => k)).toEqual(["bought", "curve", "mcap"])
+    expect(pick(cs, "big")!.card.rows.map(([k]) => k)).toEqual([
+      "bought",
+      "tokens",
+      "price",
+      "curve",
+      "mcap",
+    ])
   })
 })
 
@@ -1441,7 +1524,9 @@ describe("multi-pair tokens", () => {
     await insertEvents(sql, [INKY, INKY_USDG_SELL, buy])
     const c = pick(await rulesAt(2, INKY_TS + 30), "big")!
     // The USDG pool's $5.0K, not this pool's 35.66 wMSTRx ($4.8K); liquidity stays this pool's own.
-    expect(c.card.rows.slice(1, 3)).toEqual([
+    expect(c.card.rows.slice(1, 5)).toEqual([
+      ["tokens", "615K INKY"],
+      ["price", "$0.00165"],
       ["mcap", "$5.0K"],
       ["liquidity", "$2.3K"],
     ])
@@ -1584,6 +1669,8 @@ describe("Chimera tokens", () => {
     expect(card.ticker).toBe("WIRED")
     expect(card.rows).toEqual([
       ["bought", "2.90 WETH ($4.4K)"],
+      ["tokens", "3.53 WIRED"],
+      ["price", "$1,251.48"],
       ["mcap", "$1.3M"],
       ["liquidity", "$125K"],
     ])

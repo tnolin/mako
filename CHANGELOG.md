@@ -2,6 +2,20 @@
 
 Notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.10.0] - 2026-12-18
+
+### Added
+
+- BIG BUY/SELL cards show the number of tokens traded, the price per token, and links to the buyer or seller and the transaction.
+
+### Changed
+
+- The caption limit is measured on the visible text, the way Telegram counts it, so a long card that used to go as text without its image now goes as a photo.
+
+### Fixed
+
+- NFT cards and the NFT menus show the current image after a collection reveals its items or changes its image. Before, they kept the first image the bot sent for that item or collection.
+
 ## [0.9.4] - 2026-12-17
 
 ### Fixed

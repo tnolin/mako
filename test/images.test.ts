@@ -2,8 +2,10 @@ import { GrammyError, InputFile } from "grammy"
 import sharp from "sharp"
 import { afterAll, beforeAll, expect, inject, it, vi } from "vitest"
 import type { Sql } from "../src/db"
+import { makeNftAlertCard } from "../src/nft/card"
 import { createImages, sqlImageCache } from "../src/platforms/telegram/images"
 import { resetDb } from "./helpers/db"
+import { nftCollection } from "./helpers/events"
 import {
   imageResponse,
   JPEG,
@@ -26,7 +28,7 @@ const api = () => ({
   sendPhoto: vi.fn(async () => photoResult() as never),
 })
 
-async function sendWith(res: () => Response | Promise<Response>) {
+async function sendWith(res: () => Response | Promise<Response>, m: typeof msg = msg) {
   const a = api()
   const log = vi.fn()
   const fetchFn = vi.fn(async (_url: unknown, _init?: unknown) => res())
@@ -36,7 +38,7 @@ async function sendWith(res: () => Response | Promise<Response>) {
     cache: memoryCache().cache,
     log,
   })
-  await images.send(a, msg)
+  await images.send(a, m)
   return Object.assign(a, { log })
 }
 
@@ -474,4 +476,34 @@ it("sends text after 8 seconds and logs once, without the URL", async () => {
   } finally {
     vi.useRealTimers()
   }
+})
+
+it("uploads again when an NFT's image URL changes, and reuses the stored upload for the old URL", async () => {
+  const urlA = "https://ipfs.io/ipfs/a"
+  const urlB = "https://ipfs.io/ipfs/b"
+  const keyFor = (imageUrl: string) =>
+    makeNftAlertCard("sale", "SOLD", nftCollection(), [], { tokenId: "7", imageUrl }).imageKey
+  const { rows, cache } = memoryCache({ [keyFor(urlA)]: "FILE_A" })
+  const fetchFn = vi.fn(async (_url: unknown, _init?: unknown) => imageResponse())
+  const images = createImages({ lookup: publicLookup, fetch: fetchFn, cache, log: () => {} })
+
+  const a = api()
+  await images.send(a, { ...msg, imageKey: keyFor(urlA), imageUrl: urlA })
+  expect(fetchFn).not.toHaveBeenCalled()
+  expect((a.sendPhoto.mock.calls[0] as unknown as [number, unknown])[1]).toBe("FILE_A")
+
+  const b = api()
+  await images.send(b, { ...msg, imageKey: keyFor(urlB), imageUrl: urlB })
+  expect(fetchFn).toHaveBeenCalledOnce()
+  expect((b.sendPhoto.mock.calls[0] as unknown as [number, unknown])[1]).toBeInstanceOf(InputFile)
+  expect(rows.has(keyFor(urlB))).toBe(true)
+})
+
+it.each([
+  ["tags are not counted", `<b>${"x".repeat(1024)}</b>`, true],
+  ["nested tag openers are skipped through the next >", `<<b>${"x".repeat(1024)}`, true],
+  ["a < with no closing > counts as text", `${"x".repeat(1024)}<`, false],
+])("measures the caption limit on visible text: %s", async (_n, html, photo) => {
+  const a = await sendWith(() => imageResponse(), { ...msg, html })
+  expect(a.sendPhoto.mock.calls.length).toBe(photo ? 1 : 0)
 })

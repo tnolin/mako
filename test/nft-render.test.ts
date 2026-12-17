@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto"
 import type { NftCollectionEvent } from "@ink-indexer/events"
 import { describe, expect, it } from "vitest"
 import {
@@ -27,6 +28,7 @@ const HORNET = "0x4d243f15743f6df7c832fcd5ee9a3e8453d47a4b"
 const PRTSCN = "0x3ea71c6abde8a1b3cf6e5683761a7378b4e9e448"
 const WIRED = "0x7c701c0148e0e965065aa05e008ac9341e6efc6c"
 const INKVERSE = "0xfffbd67f37e1e9fd9d9ebef9b687daa72a33da64"
+const keyOf = (url: string) => `nft:${createHash("sha256").update(url).digest("hex").slice(0, 32)}`
 const links = (...l: NftAlertCard["links"][number]["label"][]): NftAlertCard["links"] =>
   l.map((label) => ({ label, url: `https://example.xyz/${label}` }))
 const linkLine = (...l: string[]) =>
@@ -668,7 +670,7 @@ describe("makeNftAlertCard", () => {
       { label: "Discord", url: "http://discord.gg/x" },
     ])
     expect(c.imageUrl).toBe("https://i.example/c.png")
-    expect(c.imageKey).toBe(`nft:${HORNET}`)
+    expect(c.imageKey).toBe(keyOf("https://i.example/c.png"))
   })
 
   it("uses the item image for listings and sales, and falls back to the collection image", () => {
@@ -677,10 +679,26 @@ describe("makeNftAlertCard", () => {
       imageUrl: "https://i.example/item.png",
     })
     expect(item.imageUrl).toBe("https://i.example/item.png")
-    expect(item.imageKey).toBe(`nft:${HORNET}:7`)
+    expect(item.imageKey).toBe(keyOf("https://i.example/item.png"))
     const fallback = makeNftAlertCard("sale", "SOLD", col(), [], { tokenId: "7", imageUrl: null })
     expect(fallback.imageUrl).toBe("https://i.example/c.png")
-    expect(fallback.imageKey).toBe(`nft:${HORNET}`)
+    expect(fallback.imageKey).toBe(keyOf("https://i.example/c.png"))
+  })
+
+  it("keys the image on its URL: a new URL gets a new key, the same URL the same key", () => {
+    const card = (tokenId: string, imageUrl: string) =>
+      makeNftAlertCard("sale", "SOLD", col(), [], { tokenId, imageUrl }).imageKey
+    expect(card("7", "https://i.example/a.png")).not.toBe(card("7", "https://i.example/b.png"))
+    expect(card("7", "https://i.example/a.png")).toBe(card("8", "https://i.example/a.png"))
+    const collection = (imageUrl: string) =>
+      makeNftAlertCard("minted", "MINTED 50%", col({ imageUrl }), [["minted", "1"]], {}).imageKey
+    expect(collection("https://i.example/a.png")).not.toBe(collection("https://i.example/b.png"))
+  })
+
+  it("keeps the contract key for a card with no image URL", () => {
+    const c = makeNftAlertCard("sale", "SOLD", col({ imageUrl: null }), [], { tokenId: "7" })
+    expect(c.imageUrl).toBeNull()
+    expect(c.imageKey).toBe(`nft:${HORNET}`)
   })
 
   it("reads Chimera on NEW COLLECTION only", () => {

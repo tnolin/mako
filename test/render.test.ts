@@ -219,3 +219,39 @@ describe("renderNewTokens", () => {
     expect(html).toContain("&lt;b&gt;x&lt;/b&gt; · $A&amp;B</a>")
   })
 })
+
+describe("renderCard trade links", () => {
+  const trader = `0x${"ab".repeat(20)}`
+  const txHash = `0x${"cd".repeat(32)}`
+  const big: Card = { ...card, alert: "big", title: "BIG BUY", rows: [["bought", "1.00 ETH"]] }
+  const line = (c: Card) => renderCard(c).split("\n")[5]
+
+  it("prints the buyer and transaction links under the rows", () => {
+    const out = renderCard({ ...big, trade: { side: "buy", trader, txHash } }).split("\n")
+    expect(out[4]).toBe("<code>bought   1.00 ETH</code>")
+    expect(out[5]).toBe(
+      `<a href="https://explorer.inkonchain.com/address/${trader}">Buyer 0xabab…abab</a> · <a href="https://explorer.inkonchain.com/tx/${txHash}">Txn</a>`,
+    )
+  })
+
+  it("labels a sell's trader Seller", () => {
+    expect(line({ ...big, trade: { side: "sell", trader, txHash } })).toContain(">Seller 0x")
+  })
+
+  it("leaves out a malformed trader or transaction hash, and the line when both are malformed", () => {
+    const bad = "0xabc<script>"
+    expect(line({ ...big, trade: { side: "buy", trader: bad, txHash } })).toBe(
+      `<a href="https://explorer.inkonchain.com/tx/${txHash}">Txn</a>`,
+    )
+    expect(line({ ...big, trade: { side: "buy", trader, txHash: bad } })).toMatch(
+      /^<a href=".*Buyer.*<\/a>$/,
+    )
+    expect(renderCard({ ...big, trade: { side: "buy", trader: bad, txHash: bad } })).not.toContain(
+      "explorer",
+    )
+  })
+
+  it("a card without trade details has no link line", () => {
+    expect(renderCard(big)).not.toContain("explorer")
+  })
+})

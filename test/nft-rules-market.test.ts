@@ -186,6 +186,39 @@ describe("RARE LISTING", () => {
   it("yields nothing for a listing that is neither rare nor under the floor", async () => {
     expect(await run(rare({ rank: null, maxRank: null, priceWei: milli(0.042) }))).toEqual([])
   })
+
+  describe("unrevealed items", () => {
+    const wired = (o = {}) =>
+      nftListing({
+        contract: "0x7c701c0148e0e965065aa05e008ac9341e6efc6c",
+        tokenId: "14827",
+        itemName: "WIRED: Unrevealed",
+        rank: 10,
+        maxRank: 919,
+        priceWei: "3190000000000000000",
+        floorWei: "3190000000000000000",
+        floorAt: T0,
+        expiresAt: T0 + 6 * 3600,
+        ...o,
+      })
+
+    it("makes no RARE LISTING for an unrevealed item", async () => {
+      expect(by(await run(wired()), "rare")).toBeUndefined()
+    })
+
+    it("makes RARE LISTING for the same listing once the item has a revealed name", async () => {
+      expect(by(await run(wired({ itemName: "WIRED: Moth #023" })), "rare")).toBeDefined()
+    })
+
+    it("matches the word in any case", async () => {
+      expect(by(await run(wired({ itemName: "INKINTOSH — unrevealed" })), "rare")).toBeUndefined()
+      expect(by(await run(wired({ itemName: "BLOOP — UNREVEALED" })), "rare")).toBeUndefined()
+    })
+
+    it("still makes UNDER FLOOR for an unrevealed item priced under the floor", async () => {
+      expect(by(await run(wired({ priceWei: "2800000000000000000" })), "under")).toBeDefined()
+    })
+  })
 })
 
 describe("FLOOR UP / DOWN", () => {

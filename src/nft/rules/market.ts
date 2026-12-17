@@ -79,6 +79,8 @@ const itemName = (
   contract: string,
   tokenId: string,
 ) => clean(name, 64) || `${clean(st?.col?.name, 64) || shortAddr(contract)} #${tokenId}`
+/** OpenSea ranks the unrevealed trait, and that rank does not describe the revealed item. */
+const UNREVEALED = /\bunrevealed\b/i
 const rankRow = (rank: number | null, max: number | null) =>
   rank !== null && max !== null ? rankText(rank, max) : null
 
@@ -134,6 +136,7 @@ function listing(ev: Row<NftListingEvent>, ctx: RuleCtx, rate: number | null): C
     p.rank !== null &&
     p.maxRank !== null &&
     p.maxRank > 0 &&
+    !UNREVEALED.test(p.itemName ?? "") &&
     price * RARE_PRICE_DEN <= floor * RARE_PRICE_NUM
   ) {
     const rankBps = Math.ceil((p.rank * 10000) / p.maxRank)

@@ -15,7 +15,7 @@ export const MIN_BIG_BPS = 250
 /** A pool trade worth less than this in USD never sends BIG, however thin the pool. */
 export const BIG_MIN_USD = 1000
 
-/** Whole-number-sized amounts shorten like the other large numbers; below 1,000 two decimals keep a few tokens readable. */
+/** Amounts of 1,000 or more use `compact`; smaller amounts keep up to two decimals. */
 const tokenCount = (n: number): string =>
   n < 1000 ? n.toLocaleString("en-US", { maximumFractionDigits: 2 }) : compact(n)
 

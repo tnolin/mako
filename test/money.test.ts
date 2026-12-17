@@ -84,3 +84,8 @@ it("shows a price per token with three significant digits, in dollars or in the 
   expect(priceText(e(0.5), String(10n ** 18n), NATIVE, priced)).toBe("$1,250.00")
   expect(priceText(e(0.5), "0", NATIVE, priced)).toBeNull()
 })
+
+it("rounds a price just under 1 to two decimals and gives none for a price below 1e-18", () => {
+  expect(priceText(e(0.99996), String(10n ** 18n), NATIVE, unpriced)).toBe("1.00 ETH")
+  expect(priceText("1", String(10n ** 30n), NATIVE, unpriced)).toBeNull()
+})

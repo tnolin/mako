@@ -364,3 +364,20 @@ it("sends the alert with inactive buttons when the state lookup fails, and never
   await createSend(a, { ...s.opts, viewer })(row())
   expect(viewer.token).toHaveBeenCalledTimes(1)
 })
+
+it("counts the caption without HTML tags: a BIG card with explorer links under the limit stays a photo", async () => {
+  const a = api()
+  const s = setup({ [card.token]: "CACHED" })
+  const trade = {
+    side: "buy" as const,
+    trader: `0x${"ab".repeat(20)}`,
+    txHash: `0x${"cd".repeat(32)}`,
+  }
+  const near = { ...card, rows: [["note", "x".repeat(800)]] as Card["rows"], trade }
+  await createSend(a, s.opts)(row({ card: { type: "card", card: near, image: true } }))
+  expect(a.sendPhoto).toHaveBeenCalledOnce()
+  expect(
+    (a.sendPhoto.mock.calls[0] as unknown as [number, string, { caption: string }])[2].caption
+      .length,
+  ).toBeGreaterThan(1024)
+})

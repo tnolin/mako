@@ -37,7 +37,7 @@ export function pnlText(realized: bigint, basis: bigint, quote: string, prices: 
 
 /**
  * The price of one token from a trade's quote and token amounts, with three significant digits: "$0.00000545",
- * or "0.00000218 ETH" without a USD price. Null when either amount is zero.
+ * or "0.00000000218 ETH" without a USD price. Null when either amount is zero.
  */
 export function priceText(
   quoteRaw: string | bigint,
@@ -48,9 +48,10 @@ export function priceText(
   const perToken = quoteUnits(quoteRaw, quote) / units(tokenRaw)
   const p = prices.usd(quote)
   const value = p === null ? perToken : perToken * p
-  if (!(value > 0) || !Number.isFinite(value)) return null
+  // Below 1e-18 the 18 digits that toFixed keeps would print zero.
+  if (!(value >= 1e-18) || !Number.isFinite(value)) return null
   const text =
-    value >= 1
+    value >= 0.9995
       ? value.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })
       : value.toFixed(Math.min(18, Math.ceil(-Math.log10(value)) + 2))
   return p === null ? `${text} ${prices.symbol(quote)}` : `$${text}`

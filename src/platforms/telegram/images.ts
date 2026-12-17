@@ -7,8 +7,9 @@ import type { Sql } from "../../db"
 import type { Logger } from "../../log"
 import { classify } from "./errors"
 
-/** Telegram's caption limit; longer cards go as text. */
+/** Telegram's caption limit, counted on the text without HTML tags; longer cards go as text. */
 export const CAPTION_MAX = 1024
+const captionLength = (html: string): number => html.replace(/<[^>]*>/g, "").length
 /** How long a fetch may run in the background. */
 const FETCH_TIMEOUT_MS = 15_000
 /** How long a send waits for a first fetch before it goes as text; the fetch goes on without it. */
@@ -32,8 +33,9 @@ export type ImageCache = {
   forget(token: string): Promise<void>
 }
 
-// shortcut: bot.token_images.token now holds any image key (a token, or an NFT key from `makeNftAlertCard`); rename the
-// column in a later migration if that confuses.
+// shortcut: bot.token_images.token now holds any image key (a token, or an NFT key from `imageKeyFor`); rename the
+// column in a later migration if that confuses. NFT rows are never deleted and a URL that changes only in its
+// query string uploads again: prune keys that no card has used for 90 days if the table grows.
 export function sqlImageCache(sql: Sql): ImageCache {
   return {
     async get(token) {
@@ -55,7 +57,7 @@ export function sqlImageCache(sql: Sql): ImageCache {
 export type CardMessage = {
   chat: number
   thread?: number
-  /** The cache key of the image: the token for token cards, the key from `makeNftAlertCard` for NFT cards. */
+  /** The cache key of the image: the token for token cards, the key from `imageKeyFor` for NFT cards. */
   imageKey: string
   /** The creator-set image URL, or null when this card has no image. It is never fetched directly. */
   imageUrl: string | null
@@ -355,7 +357,7 @@ export function createImages(deps: ImagesDeps): Images {
 
   return {
     async send(api, m) {
-      if (m.imageUrl?.startsWith("https://") && m.html.length <= CAPTION_MAX) {
+      if (m.imageUrl?.startsWith("https://") && captionLength(m.html) <= CAPTION_MAX) {
         if (await sendPhoto(api, m)) return
       }
       await api.sendMessage(m.chat, m.html, {

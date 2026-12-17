@@ -7,6 +7,7 @@ Notable changes are listed here. The format follows [Keep a Changelog](https://k
 ### Changed
 
 - README: commands table, quick start first, plain wording.
+- Bot profile and help: plain wording; the Watched & Muted help page is now Watching and muting.
 
 ## [0.9.3] - 2026-12-17
 

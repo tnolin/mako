@@ -15,13 +15,13 @@ import { deleteUserData } from "./users"
 
 /** The bot profile's About (short description) and description. Neither names a launchpad. */
 export const SHORT_ABOUT =
-  "The only bot for real-time alerts of memecoins and NFTs on Ink. Open source. Join the community: @MakoOnInk"
+  "Real-time alerts for memecoins and NFTs on Ink. Open source. Join the community: @MakoOnInk"
 export const ABOUT = [
-  "I send real-time alerts for memecoins and NFTs on Ink: new launches, bonding, mints, rare listings and whale buys.",
+  "MAKO sends real-time alerts for memecoins and NFTs on Ink: new launches, bonding, mints, rare listings and whale buys.",
   "",
   "Customize your alerts for the NFTs and tokens you care about with support for groups and channels.",
   "",
-  "Open-source project. Join the community: @MakoOnInk",
+  "Open source. Join the community: @MakoOnInk",
 ].join("\n")
 
 const WATCH_COMMAND = {
@@ -125,7 +125,7 @@ export const HELP = {
     ...lines(NFT_WATCHED_ALERTS),
   ].join("\n"),
   watched: [
-    b("Watched & Muted"),
+    b("Watching and muting"),
     `${b("Watching")}: For tokens and NFTs on your watchlist, I'll send token alerts and the NFT alerts under All collections even when they are turned off. The Watched NFT alerts (UNDER FLOOR, RARE LISTING, FLOOR MOVE, SWEEP, BIG SALE, SOLD and REMINDERS) send for a watched collection only while they are turned on.`,
     "",
     `${b("Muted")}: I won't send you any alerts on tokens or NFTs that you mute. If it is on your watchlist, it is removed automatically.`,
@@ -155,7 +155,7 @@ export const HELP = {
 
 const helpKb = (dm: boolean): Kb => [
   [btn("Alerts explained", "h:alerts"), btn("Group setup", "h:group")],
-  [btn("Watched & Muted", "h:watched"), btn("Privacy", "h:privacy")],
+  [btn("Watching and muting", "h:watched"), btn("Privacy", "h:privacy")],
   [link("Community", COMMUNITY_URL), ...menuRow(dm)],
 ]
 const back = (dm: boolean): Kb => [[btn("Help", "h"), ...menuRow(dm)]]

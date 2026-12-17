@@ -125,13 +125,13 @@ it("the README lists NFTX and the new alert lines", () => {
   expect(row("PUMPING")).toContain("from launch for Hookit and Chimera tokens")
   expect(row("BIG BUY / BIG SELL")).toContain("from launch for Hookit and Chimera tokens")
   for (const l of [
-    "| UPCOMING MINT | When a new mint or NFTX auction is scheduled. |",
-    "| MINT STARTING | When a mint's public stage opens, or an NFTX auction starts. |",
-    "| MINTED | When a watched collection's total mints has passed your designated threshold (eg. 50% = 50/100 mints), or a watched auction's minimum bid rises 25%+. |",
-    "| SOLD OUT | When a collection completely mints out, or an NFTX auction ends. |",
-    "| NEW COLLECTION | A collection launching on Chimera or opening on NFTX. |",
-    "| REMINDERS | a message 15 min before each mint stage, and 1 hour before an auction you follow ends. |",
-    "Remind me: These alerts are only for an NFT's upcoming mint stages and NFTX auctions. Select 'Remind me' if you want to get notifications 15 min before each mint stage, or 1 hour before an auction ends, without adding the collection to your Watchlist.",
+    "| UPCOMING MINT | A new mint or NFTX auction is scheduled. |",
+    "| MINT STARTING | A mint's public stage opens, or an NFTX auction starts. |",
+    "| MINTED | A watched collection's total mints passes your chosen threshold (for example, 50% is 50 of 100 mints), or a watched auction's minimum bid rises 25% or more. |",
+    "| SOLD OUT | A collection mints out completely, or an NFTX auction ends. |",
+    "| NEW COLLECTION | A collection launches on Chimera or opens on NFTX. |",
+    "| REMINDERS | A message 15 minutes before each mint stage, and 1 hour before an auction you follow ends. |",
+    "- **Remind me:** Available for an NFT's upcoming mint stages and NFTX auctions. Select Remind me to get a notification 15 minutes before each mint stage, or 1 hour before an auction ends, without adding the collection to your watchlist.",
   ])
     expect(lines).toContain(l)
 })

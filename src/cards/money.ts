@@ -36,8 +36,11 @@ export function pnlText(realized: bigint, basis: bigint, quote: string, prices: 
 }
 
 /**
- * The price of one token from a trade's quote and token amounts, with three significant digits: "$0.00000545",
- * or "0.00000000218 ETH" without a USD price. Null when either amount is zero.
+ * The price of one token: the trade's quote amount over its token amount, so it is the price paid on a buy and
+ * the price received on a sell. A curve buy's quote amount includes the fee and a sell's does not.
+ * Shown in dollars ("$0.00000545"), or in the quote asset ("0.00000000218 ETH") without a USD price: two
+ * decimals from 1, otherwise enough decimals for three significant digits. Null when either amount is zero
+ * or the price is below 1e-18.
  */
 export function priceText(
   quoteRaw: string | bigint,

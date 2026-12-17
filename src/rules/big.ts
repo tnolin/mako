@@ -15,9 +15,13 @@ export const MIN_BIG_BPS = 250
 /** A pool trade worth less than this in USD never sends BIG, however thin the pool. */
 export const BIG_MIN_USD = 1000
 
-/** Amounts of 1,000 or more use `compact`; smaller amounts keep up to two decimals. */
+/** Amounts of 1,000 or more use `compact`, amounts from 1 keep up to two decimals, smaller ones three significant digits. */
 const tokenCount = (n: number): string =>
-  n < 1000 ? n.toLocaleString("en-US", { maximumFractionDigits: 2 }) : compact(n)
+  n >= 1000
+    ? compact(n)
+    : n >= 0.9995
+      ? n.toLocaleString("en-US", { maximumFractionDigits: 2 })
+      : n.toFixed(Math.min(18, Math.ceil(-Math.log10(n)) + 2)).replace(/0+$/, "")
 
 /**
  * A BIG BUY/SELL card: the quote side, the tokens traded and their price, then the rows of the

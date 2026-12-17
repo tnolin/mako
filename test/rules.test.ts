@@ -128,6 +128,16 @@ describe("BIG BUY/SELL trade details", () => {
     expect(b.card.trade?.side).toBe("sell")
   })
 
+  it.each([
+    ["4000000000000000", "0.004"],
+    ["123456000000000000", "0.123"],
+    ["1234567000000000000", "1.23"],
+    ["1000000000", "0.000000001"],
+  ])("shows a token amount of %s base units as %s", async (tokenAmount, shown) => {
+    const b = await bigOf([curveLaunch, { ...curveBuy, tokenAmount }])
+    expect(b.card.rows[1]).toEqual(["tokens", `${shown} ${curveLaunch.ticker}`])
+  })
+
   it("a zero token amount has no tokens or price row", async () => {
     const b = await bigOf([curveLaunch, { ...curveBuy, tokenAmount: "0" }])
     expect(b.card.rows.map(([k]) => k)).toEqual(["bought", "curve", "mcap"])

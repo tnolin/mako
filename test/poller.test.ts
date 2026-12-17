@@ -1,4 +1,4 @@
-import { afterAll, beforeEach, describe, expect, inject, it, vi } from "vitest"
+import { afterAll, afterEach, beforeEach, describe, expect, inject, it, vi } from "vitest"
 import type { Sql } from "../src/db"
 import { initCursor, type PollerDeps, pollOnce, startPoller } from "../src/delivery/poller"
 import { TokenLaunchpads } from "../src/launchpads"
@@ -50,6 +50,15 @@ beforeEach(async () => {
   await sql`insert into bot.state (key, value) values ('events_cursor', '0')`
 })
 afterAll(() => sql.end())
+
+// A test that fakes timers registers its poller's stop function here. Whatever way the test ends, even by its
+// timeout, the poller stops and real timers return, so later tests and hooks run normally.
+let stopPoller: () => void = () => {}
+afterEach(() => {
+  stopPoller()
+  stopPoller = () => {}
+  vi.useRealTimers()
+})
 
 const cursor = async () =>
   (await sql<{ value: string }[]>`select value from bot.state where key = 'events_cursor'`)[0]!
@@ -390,11 +399,12 @@ it("startPoller reports a failing batch once, keeps the cursor, and keeps loopin
     for (let i = 0; i < 500 && !(await ok()); i++) await new Promise((r) => realTimeout(r, 10))
     expect(await ok()).toBe(true)
   }
-  await Promise.all([1, 2, 3, 4].map(() => sql`select pg_sleep(0.05)`)) // open the pool before faking timers
+  // postgres opens each new pool connection from a setTimeout, which stays pending under faked timers. Open the
+  // whole pool first, so no query during the test waits for a connection that cannot start.
+  await Promise.all(Array.from({ length: sql.options.max }, () => sql`select pg_sleep(0.05)`))
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] })
-  let stop = () => {}
   try {
-    stop = startPoller(deps({ rules }))
+    stopPoller = startPoller(deps({ rules }))
     await until(() => report.mock.calls.length === 1 && vi.getTimerCount() === 1)
     expect(await cursor()).toBe("0")
     await vi.advanceTimersByTimeAsync(5000)
@@ -404,10 +414,10 @@ it("startPoller reports a failing batch once, keeps the cursor, and keeps loopin
     await vi.advanceTimersByTimeAsync(5000)
     await until(async () => (await listDeliveries(sql)).length > 0 && vi.getTimerCount() === 1)
     expect(await cursor()).not.toBe("0")
-    stop()
+    stopPoller()
     expect(vi.getTimerCount()).toBe(0)
   } finally {
-    stop()
+    stopPoller()
     vi.useRealTimers()
   }
 })

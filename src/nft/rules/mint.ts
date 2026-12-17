@@ -210,7 +210,8 @@ function stageStart(
       contract: b.contract,
       ...mintMarket(st),
     })
-    // The key predates the fold into MINT STARTING; keeping it stops a second card for a mint already sent.
+    // MINT LIVE used this key before it was merged into MINT STARTING; keeping it prevents a
+    // second card for a mint already sent.
     return cand(b, "mintstart", `mintlive:${b.contract}`, card, at, feedOk(st))
   }
   const stage = stageAt(st.drop, ev.stageStartTs)

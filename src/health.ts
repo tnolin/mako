@@ -177,7 +177,7 @@ export function createHealth(deps: HealthDeps) {
     })
   }
 
-  /** What the last day held, so a quiet day reads as quiet rather than broken. */
+  /** What the last day held, so the note says whether the day had no events or events with no alerts. */
   async function summary(): Promise<string[]> {
     const head = Number((await cursorBlock(sql)) ?? 0)
     // shortcut: Ink makes one block per second, so the last day is the last 86,400 blocks.

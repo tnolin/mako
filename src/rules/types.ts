@@ -42,7 +42,6 @@ export type Candidate = {
   mintUpdate?: boolean
   /** MINIMUM BID RAISED: sent under MINTED to watchers, whatever mint percentages they chose. */
   bidRaise?: true
-  /** MINTED: the crossed mark. */
   markBps?: NftMark
   /** UNDER FLOOR: the discount to the floor, in basis points. */
   discountBps?: number

@@ -75,7 +75,7 @@ async function withSharedLink(
   ctx: RuleCtx,
 ): Promise<Candidate[]> {
   if (!cs.some((c) => FIRST_APPEARANCE.has(c.alert))) return cs
-  // The row is a courtesy: a failed lookup must not cost the alert.
+  // The shared-link row is optional: a failed lookup must not stop the alert.
   const row = await sharedLinkRow(ctx.sql, entity, ev.id).catch((e: unknown) => {
     ctx.log("warn", "shared link lookup failed", { id: ev.id, error: String(e) })
     return null

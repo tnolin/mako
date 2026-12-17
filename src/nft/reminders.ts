@@ -127,7 +127,6 @@ export async function queueReminders(deps: RemindersDeps): Promise<void> {
   }
 }
 
-/** Runs queueReminders every 30 seconds. Returns a stop function. */
 export function startReminders(
   deps: RemindersDeps & { log: Logger; everyMs?: number },
 ): () => void {

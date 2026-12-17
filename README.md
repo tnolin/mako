@@ -5,14 +5,31 @@
 [![CI](https://github.com/tnolin/mako/actions/workflows/ci.yml/badge.svg)](https://github.com/tnolin/mako/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
-The only bot for real-time alerts of memecoins and NFTs on Ink. Open source. Join the community: @MakoOnInk
+MAKO sends real-time alerts for memecoins and NFTs on Ink to Telegram. It is open source.
 
-It reads normalized events from [ink-indexer](https://github.com/tnolin/ink-indexer).
+MAKO reads launches, trades, mints and sales from the chain, as normalized events from [ink-indexer](https://github.com/tnolin/ink-indexer). Join the community: [@MakoOnInk](https://t.me/MakoOnInk).
+
+## Quick start
+
+    pnpm install
+    cp .env.example .env    # set DATABASE_URL (an ink-indexer database), TELEGRAM_BOT_TOKEN and LINKS_BASE_URL; OPENSEA_API_KEY is optional
+    pnpm start
+
+## What's inside
+
+| Path | What it does |
+| --- | --- |
+| [`src/rules`](src/rules) | Turns launchpad events and pool swaps into token alerts: NEW TOKEN, BONDING, PUMPING, BONDED, DEV SELL, BIG BUY/SELL, MCAP TARGET |
+| [`src/nft`](src/nft) | Collection state, mint and market rules, watches, mint reminders, OpenSea item reads |
+| [`src/delivery`](src/delivery) | Routing, queue, per-chat throttling, overflow summaries, admin notices |
+| [`src/menus`](src/menus) | Button screens: menu, Tokens, NFTs, cards, watched and muted lists, alert settings, groups and channels |
+| [`src/platforms/telegram`](src/platforms/telegram) | grammY bot, HTML rendering, sending |
+| [`scripts/deploy`](scripts/deploy) | systemd units, Caddy, backups for a single VPS |
 
 ## Platforms
 
 MAKO currently works with:
-- **Ink:** reads launches, trades, mints and sales directly from the chain.
+
 - **InkyPump:** memecoin launches, bonding progress, and trading in each token's Uniswap pool after it bonds.
 - **ink.fun:** memecoin launches, bonding progress, and trading in each token's Uniswap pool after it graduates.
 - **Tsunami:** memecoin launches, bonding progress, and trading in each token's Calamari pool after it graduates.
@@ -43,11 +60,11 @@ When turned on: Every collection that passes MAKO's quality checks. When turned 
 
 | Alert | When it fires |
 | --- | --- |
-| UPCOMING MINT | When a new mint or NFTX auction is scheduled. |
-| MINT STARTING | When a mint's public stage opens, or an NFTX auction starts. |
-| MINTED | When a watched collection's total mints has passed your designated threshold (eg. 50% = 50/100 mints), or a watched auction's minimum bid rises 25%+. |
-| SOLD OUT | When a collection completely mints out, or an NFTX auction ends. |
-| NEW COLLECTION | A collection launching on Chimera or opening on NFTX. |
+| UPCOMING MINT | A new mint or NFTX auction is scheduled. |
+| MINT STARTING | A mint's public stage opens, or an NFTX auction starts. |
+| MINTED | A watched collection's total mints passes your chosen threshold (for example, 50% is 50 of 100 mints), or a watched auction's minimum bid rises 25% or more. |
+| SOLD OUT | A collection mints out completely, or an NFTX auction ends. |
+| NEW COLLECTION | A collection launches on Chimera or opens on NFTX. |
 
 #### Watched only
 
@@ -55,43 +72,48 @@ These alerts are only for NFTs you added to your watchlist.
 
 | Alert | When it fires |
 | --- | --- |
-| UNDER FLOOR | an item lists 20%+ under floor. |
-| RARE LISTING | a top 10% item lists near floor. |
-| FLOOR MOVE | the floor moves 20%+ in 24h. |
-| SWEEP | one wallet buys 5+ items in 10 min. |
-| BIG SALE | an item sells for 0.1 ETH or more, and at least 2x its floor. |
-| SOLD | an item sells for 0.05 ETH or more. |
-| REMINDERS | a message 15 min before each mint stage, and 1 hour before an auction you follow ends. |
+| UNDER FLOOR | An item lists 20% or more under floor. |
+| RARE LISTING | A top 10% item lists near floor. |
+| FLOOR MOVE | The floor moves 20% or more in 24 hours. |
+| SWEEP | One wallet buys 5 or more items in 10 minutes. |
+| BIG SALE | An item sells for 0.1 ETH or more, and at least 2x its floor. |
+| SOLD | An item sells for 0.05 ETH or more. |
+| REMINDERS | A message 15 minutes before each mint stage, and 1 hour before an auction you follow ends. |
 
 Each alert can be turned off, and its image hidden, in My alerts. MCAP TARGET has no switch or image setting: it goes only to whoever set the target.
 
-## Watched & Muted
+## Watching and muting
 
-Watching: For tokens and NFTs on your watchlist, I'll send token alerts and the NFT alerts under All collections even when they are turned off. The Watched NFT alerts (UNDER FLOOR, RARE LISTING, FLOOR MOVE, SWEEP, BIG SALE, SOLD and REMINDERS) send for a watched collection only while they are turned on.
-
-Market cap target: `/watch $GOBLO 500k` watches the token and sends MCAP TARGET when its market cap reaches $500K. An amount below the current market cap alerts when it drops to it. Amounts read like `500k`, `1.5m`, `$500k` or `500000`. A new amount replaces the old one, and the Watched tokens list shows it. A token can be named by address, `$TICKER` or name.
-
-Stop watching: It can still appear in your feeds.
-
-Muted: I won't send you any alerts on tokens or NFTs that you mute. If it is on your watchlist, it is removed automatically.
-
-Remind me: These alerts are only for an NFT's upcoming mint stages and NFTX auctions. Select 'Remind me' if you want to get notifications 15 min before each mint stage, or 1 hour before an auction ends, without adding the collection to your Watchlist.
+- **Watching:** For tokens and NFTs on your watchlist, MAKO sends token alerts and the NFT alerts under All collections even when they are turned off. The Watched NFT alerts (UNDER FLOOR, RARE LISTING, FLOOR MOVE, SWEEP, BIG SALE, SOLD and REMINDERS) send for a watched collection only while they are turned on.
+- **Market cap target:** `/watch $GOBLO 500k` watches the token and sends MCAP TARGET when its market cap reaches $500K. An amount below the current market cap alerts when it drops to it. Amounts read like `500k`, `1.5m`, `$500k` or `500000`. A new amount replaces the old one, and the Watched tokens list shows it. A token can be named by address, `$TICKER` or name.
+- **Stop watching:** The token or NFT can still appear in your feeds.
+- **Muted:** MAKO sends no alerts on tokens or NFTs that you mute. If a muted item is on your watchlist, it is removed automatically.
+- **Remind me:** Available for an NFT's upcoming mint stages and NFTX auctions. Select Remind me to get a notification 15 minutes before each mint stage, or 1 hour before an auction ends, without adding the collection to your watchlist.
 
 ## Menus and settings
 
 - **Tokens:** Alerts and lists for tokens launched on Ink.
 - **NFTs:** Alerts and lists for NFT collections on Ink.
-- **My alerts:** Choose which alerts you want me to send you.
-- **Token alerts:** Customize what kind of alerts you receive for tokens.
-- **NFT alerts · All collections:** When turned on: Every collection that passes MAKO's quality checks. When turned off: Only receive alerts on NFTs you watch.
-- **NFT alerts · Watched only:** These alerts are only for NFTs you added to your watchlist.
+- **My alerts:** Choose which alerts MAKO sends you.
+- **Token alerts:** Choose which token alerts you receive.
+- **NFT alerts · All collections:** Alerts for every collection that passes the quality checks.
+- **NFT alerts · Watched only:** Alerts for NFTs on your watchlist.
 
-Commands:
+## Commands
 
-    /t <address> look up a token
-    /watch <token> [mcap] watch a token, with an optional market cap alert
-    /nft <collection> [1h|24h|7d|30d]
-    /nft <collection> <id> look up one NFT
+| Command | What it does |
+| --- | --- |
+| `/start` | Opens the menu in a private chat, or a deep link to a token, a watch, an NFT watch, a mint reminder or a chat's settings. In a group, shows the setup guide. |
+| `/menu` | Opens the main menu (private chat). |
+| `/alerts` | Opens My alerts (private chat). |
+| `/help` | Shows the help pages. |
+| `/deletedata` | Asks for confirmation, then deletes your settings, watchlist, mutes and queued alerts (private chat). |
+| `/t <address>` | Looks up a token. |
+| `/watch <token or collection> [mcap]` | Watches a token or an NFT collection by name, `$TICKER` or address, with an optional market cap target for a token. Group admins can use it for the group. |
+| `/nft <collection> [1h\|24h\|7d\|30d]` | Shows a collection's card with its sales over the chosen window (default 24h). |
+| `/nft <collection> <id>` | Looks up one NFT. |
+| `/setup` | Makes the topic or chat where it runs the default for alerts; topics set with `/route` keep their alerts (group admins). |
+| `/route` | Picks which alerts go to the topic where it runs (group admins). |
 
 ## Group setup
 
@@ -100,7 +122,8 @@ Commands:
 3. Want different alerts in different topics? Send /route in another topic and pick which alerts go there.
 4. Tap Open settings to choose alerts, thresholds and images. NFT alerts are off in groups until an admin turns them on.
 
-Tips
+### Tips
+
 - Give each alert type its own topic, like New tokens, Bonding and Mints, so chat doesn't bury them.
 - Close alert topics so only MAKO can post there.
 - In busy groups, turn images off to keep alerts compact.
@@ -108,34 +131,9 @@ Tips
 
 ## Privacy
 
-MAKO is an open-source project built to store as little data as possible. It does not store personal information like your name, username, phone number or messages. MAKO only stores your Telegram user ID, to remember your notification settings, the tokens and NFTs you watch or mute, your mint reminders, and the alerts queued for you (kept for 90 days).
+MAKO is an open source project built to store as little data as possible. It does not store personal information like your name, username, phone number or messages. MAKO only stores your Telegram user ID, to remember your notification settings, the tokens and NFTs you watch or mute, your mint reminders, and the alerts queued for you (kept for 90 days).
 
 You can delete your data in Settings → Delete my data. Server backups are deleted after 14 days.
-
-## Documentation
-
-- [Architecture](docs/architecture.md)
-- [Deployment](docs/deploy.md)
-- [Reliability](docs/reliability.md)
-- [Decision records](docs/adr)
-- [AGENTS.md](AGENTS.md), for coding agents
-
-## Quick start
-
-    pnpm install
-    cp .env.example .env    # set DATABASE_URL (an ink-indexer database), TELEGRAM_BOT_TOKEN and LINKS_BASE_URL; OPENSEA_API_KEY is optional
-    pnpm start
-
-## What's inside
-
-| Path | What it does |
-| --- | --- |
-| [`src/rules`](src/rules) | Turns launchpad events and pool swaps into token alerts: NEW TOKEN, BONDING, PUMPING, BONDED, DEV SELL, BIG BUY/SELL, MCAP TARGET |
-| [`src/nft`](src/nft) | Collection state, mint and market rules, watches, mint reminders, OpenSea item reads |
-| [`src/delivery`](src/delivery) | Routing, queue, per-chat throttling, overflow summaries, admin notices |
-| [`src/menus`](src/menus) | Button screens: menu, Tokens, NFTs, cards, watched and muted lists, alert settings, groups and channels |
-| [`src/platforms/telegram`](src/platforms/telegram) | grammY bot, HTML rendering, sending |
-| [`scripts/deploy`](scripts/deploy) | systemd units, Caddy, backups for a single VPS |
 
 ## How it works
 
@@ -148,6 +146,14 @@ You can delete your data in Settings → Delete my data. Server backups are dele
   over collection state)      │
  menus (grammY) ─ settings, watches, mutes ─┘
 ```
+
+## Documentation
+
+- [Architecture](docs/architecture.md)
+- [Deployment](docs/deploy.md)
+- [Reliability](docs/reliability.md)
+- [Decision records](docs/adr)
+- [AGENTS.md](AGENTS.md), for coding agents
 
 ## Contributing, security and license
 

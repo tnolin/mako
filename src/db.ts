@@ -27,7 +27,6 @@ export function isLocal(url: string): boolean {
 
 const MIGRATIONS = join(import.meta.dirname, "migrations")
 
-/** Applies pending `bot` migrations in file-name order, each in its own transaction. */
 export async function migrate(sql: Sql): Promise<string[]> {
   await sql`create schema if not exists bot`
   await sql`create table if not exists bot.migrations (name text primary key, applied_at timestamptz not null default now())`

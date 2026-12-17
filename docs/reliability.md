@@ -20,7 +20,7 @@ Token and collection images come from URLs set by their creators, so the bot onl
 
 ## Stale alerts are dropped
 
-An alert that waited too long in the queue is not sent. Most alerts are dropped 3 minutes after their event, and slower-moving ones, such as DEV SELL, BONDED, MINTED and SOLD OUT, after 30 minutes. A restart loses nothing and doesn't flood a chat with old alerts. See [ADR 0006](adr/0006-events-table-only-and-db-queue.md).
+An alert that waited too long in the queue is not sent. Most alerts are dropped 3 minutes after their event, and slower-moving ones, such as DEV SELL, BONDED, MINTED and SOLD OUT, after 30 minutes. A restart loses nothing and doesn't send a chat a backlog of old alerts. See [ADR 0006](adr/0006-events-table-only-and-db-queue.md).
 
 ## Backfilled NFT history never alerts
 

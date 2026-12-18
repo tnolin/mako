@@ -6,7 +6,7 @@ Notable changes are listed here. The format follows [Keep a Changelog](https://k
 
 ### Added
 
-- NEW TOKEN and trading alerts for tokens launched on Sentry (V4 and V5), whatever they are paired with.
+- NEW TOKEN and trading alerts for tokens launched on Sentry (V4 and V5), against ETH or a tokenized stock.
 
 ### Changed
 

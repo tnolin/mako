@@ -419,3 +419,31 @@ export const ROTH_SWAP: SwapEvent = {
   quoteLiquidity: "16522339017623296810",
   tokenLiquidity: "162361467314723250101922224",
 }
+
+/** The lowest ROTH swap in the 10 minutes before ROTH_SWAP. */
+export const ROTH_LOW_SWAP: SwapEvent = {
+  v: 2,
+  side: "buy",
+  type: "launchpad.swap",
+  price: "101645607459",
+  token: "0x71cd2512ab785cb4268e2c45ee7f40aa1b412313",
+  poolId: "0x3adffb87f926f04165f75391f1c0fcb3aae41b631325109ce05323b171ccc668",
+  router: "0x1b4d919149912c9781b086c8242729ee317631c8",
+  supply: "999999998952226912170777289",
+  trader: "0xfd9a9d21512ad5fced04dcf75cfb54b589d90d96",
+  txHash: "0xa8a1e0acb3bed9562e8713691fa6f4bc54db71df73eae146ff60a2a026ea1dd6",
+  chainId: 57073,
+  launchId: "0x00000000000000000000000071cd2512ab785cb4268e2c45ee7f40aa1b412313",
+  logIndex: 39,
+  launchpad: "sentrylauncher",
+  marketCap: "101645607352886884911",
+  quoteAsset: "0xe7e553cd128f0011777323a0b44a7b96ea1cb540",
+  blockNumber: "63965578",
+  poolManager: "0x360e68faccca8ca495c1b759fd9eee466db9fb32",
+  quoteAmount: "180280927171800512",
+  tokenAmount: "1791519819077456911596577",
+  athMarketCap: "101645607352886884911",
+  blockTimestamp: 1797463989,
+  quoteLiquidity: "14842330051919894116",
+  tokenLiquidity: "177481917881892185907493462",
+}

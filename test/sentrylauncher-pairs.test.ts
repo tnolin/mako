@@ -19,6 +19,7 @@ import {
   MCQ,
   PAIR_LAUNCHES,
   ROTH,
+  ROTH_LOW_SWAP,
   ROTH_SWAP,
   sentryLaunch,
 } from "./helpers/sentrylauncher"
@@ -118,12 +119,30 @@ describe("Sentry pairs", () => {
     expect(quoteText(10n ** 17n, ROTH.quoteAsset, prices)).toBe("0.10 SPYx ($78)")
   })
 
-  it.each([
-    ["BLOOB", BLOOB, BLOOB_SWAP],
-    ["ROTH", ROTH, ROTH_SWAP],
-  ])("the rules read %s's recorded swap", async (_, l, s) => {
-    const all = await cards([l, s])
-    for (const c of all) expect(row(c, "bought") ?? row(c, "sold") ?? "$").toContain("$")
+  /** The cards sent for the last of `events`: an observeOnly candidate is never sent. */
+  async function sentFor(events: Parameters<typeof insertEvents>[1]): Promise<Card[]> {
+    await insertEvents(sql, events)
+    const all = await eventsAfter(sql, "0")
+    const candidates = await rulesFor(all.at(-1)!, ctx())
+    return candidates.filter((c) => !c.pump?.observeOnly).map((c) => c.card as Card)
+  }
+
+  it("sends nothing for BLOOB's recorded buy", async () => {
+    const sent = await sentFor([BLOOB, BLOOB_SWAP])
+    expect(sent.map((c) => c.title)).toEqual([])
+  })
+
+  it("sends PUMPING for ROTH's recorded buy", async () => {
+    const sent = await sentFor([ROTH, ROTH_LOW_SWAP, ROTH_SWAP])
+    expect(sent.map((c) => c.title)).toEqual(["PUMPING"])
+    const rows = ["pumped", "mcap", "ath", "liquidity", "volume"].map((k) => [k, row(sent[0], k)])
+    expect(rows).toEqual([
+      ["pumped", "+19% (10m)"],
+      ["mcap", "$95.0K"],
+      ["ath", "$95.0K (0%)"],
+      ["liquidity", "$28.3K"],
+      ["volume", "$479 (10m)"],
+    ])
   })
 })
 

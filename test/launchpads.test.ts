@@ -49,7 +49,7 @@ it("tradeTarget routes an ink.fun token to ink.fun", () => {
 })
 
 it("names every launchpad from config", () => {
-  expect(launchpadNames()).toBe("InkyPump, ink.fun, Tsunami, Hookit or Chimera")
+  expect(launchpadNames()).toBe("InkyPump, ink.fun, Tsunami, Hookit, Chimera or Sentry")
 })
 
 it("Tsunami trade link is the plain token page", () => {
@@ -122,8 +122,8 @@ it("the README lists NFTX and the new alert lines", () => {
   )
   const row = (name: string) => lines.find((l) => l.startsWith(`| ${name} |`)) ?? ""
   expect(row("NEW TOKEN")).toContain(" Chimera launches are announced by NEW COLLECTION instead. |")
-  expect(row("PUMPING")).toContain("from launch for Hookit and Chimera tokens")
-  expect(row("BIG BUY / BIG SELL")).toContain("from launch for Hookit and Chimera tokens")
+  expect(row("PUMPING")).toContain("from launch for Hookit, Chimera and Sentry tokens")
+  expect(row("BIG BUY / BIG SELL")).toContain("from launch for Hookit, Chimera and Sentry tokens")
   for (const l of [
     "| UPCOMING MINT | A new mint or NFTX auction is scheduled. |",
     "| MINT STARTING | A mint's public stage opens, or an NFTX auction starts. |",
@@ -134,6 +134,33 @@ it("the README lists NFTX and the new alert lines", () => {
     "- **Remind me:** Available for an NFT's upcoming mint stages and NFTX auctions. Select Remind me to get a notification 15 minutes before each mint stage, or 1 hour before an auction ends, without adding the collection to your watchlist.",
   ])
     expect(lines).toContain(l)
+})
+
+it("Sentry trade link is the token page on Ink, with no referral code", () => {
+  const page = `https://www.sentry.trading/tokens?chain=ink&token=${CA}`
+  expect(tradeLink("sentrylauncher", CA, {})).toBe(page)
+  expect(tradeLink("sentrylauncher", CA, { INKYPUMP_REF_CODE: "MAKO" })).toBe(page)
+  expect(LAUNCHPADS.sentrylauncher.refParam).toBeNull()
+  expect(LAUNCHPADS.sentrylauncher.refEnv).toBeNull()
+})
+
+it("Sentry links to its home page for the launchpad link", () => {
+  expect(referralLink("sentrylauncher", {})).toBe("https://www.sentry.trading")
+})
+
+it("tradeTarget routes a Sentry token to Sentry", () => {
+  const lps = new TokenLaunchpads([[CA, "sentrylauncher"]])
+  expect(tradeTarget(lps, {})(CA)).toBe(`https://www.sentry.trading/tokens?chain=ink&token=${CA}`)
+})
+
+it("the README lists Sentry and its NEW TOKEN rule", () => {
+  const lines = readFileSync(new URL("../README.md", import.meta.url), "utf8").split("\n")
+  expect(lines).toContain(
+    "- **Sentry:** tokens launched on Sentry (V4 and V5), against ETH or a tokenized stock, and their trades from launch.",
+  )
+  expect(lines.find((l) => l.startsWith("| NEW TOKEN |"))).toContain(
+    "A Sentry token is not announced when its creator has 10 or more earlier Sentry launches.",
+  )
 })
 
 const two: Record<string, Launchpad> = {
@@ -166,5 +193,5 @@ it("unknown token falls back to InkyPump", () => {
 })
 
 it("names launchpads from config only", () => {
-  expect(launchpadNames(two)).toBe("InkyPump, ink.fun, Tsunami, Hookit, Chimera or Otherpad")
+  expect(launchpadNames(two)).toBe("InkyPump, ink.fun, Tsunami, Hookit, Chimera, Sentry or Otherpad")
 })

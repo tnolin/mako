@@ -51,6 +51,13 @@ export const LAUNCHPADS = {
     refEnv: null,
     referralUrl: () => CHIMERA_HOME,
   },
+  sentrylauncher: {
+    name: "Sentry",
+    tradeUrl: (ca: string) => `https://www.sentry.trading/tokens?chain=ink&token=${ca}`,
+    refParam: null,
+    refEnv: null,
+    referralUrl: () => "https://www.sentry.trading",
+  },
 } satisfies Record<string, Launchpad>
 
 export type LaunchpadKey = keyof typeof LAUNCHPADS

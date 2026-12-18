@@ -43,6 +43,7 @@ import {
   WMSTRX,
   WNVDAX,
 } from "./helpers/hookit"
+import { sentryLaunch, sentryLaunches } from "./helpers/sentrylauncher"
 
 const prices: Prices = {
   usd: (q) => (q === NATIVE ? 2500 : null),
@@ -1779,5 +1780,82 @@ describe("Chimera tokens", () => {
     const m = pick(cs, "mcap")!
     expect(m.card.title).toBe("MCAP TARGET")
     expect(m.card.rows.map(([k]) => k)).not.toContain("hooks")
+  })
+})
+
+describe("Sentry serial launchers", () => {
+  const serial = addr(0x5e)
+  const T = addr(0x57e1)
+  const next = sentryLaunch({ creator: serial, token: T })
+  const newRows = async (events: Parameters<typeof insertEvents>[1]) =>
+    (await run(events)).map((c) => (c.card as Card).rows)
+
+  it("sends the 10th Sentry launch of a wallet, V4 and V5 together (synthetic)", async () => {
+    expect(await newRows([...sentryLaunches(9, serial), next])).toEqual([
+      [
+        ["pair", "GOBLO/ETH"],
+        ["dev", "10 launches"],
+      ],
+    ])
+  })
+
+  it("sends nothing for the 11th (synthetic)", async () => {
+    expect(await run([...sentryLaunches(10, serial), next])).toEqual([])
+  })
+
+  it("writes 1 launch and 3 launches with no bonded count (synthetic)", async () => {
+    const [first] = await newRows([next])
+    expect(first!.at(-1)).toEqual(["dev", "1 launch"])
+    const [third] = await newRows([...sentryLaunches(1, serial), sentryLaunch({ creator: serial })])
+    expect(third!.at(-1)).toEqual(["dev", "3 launches"])
+  })
+
+  it("counts every launchpad in the dev row but only Sentry launches toward the rule (synthetic)", async () => {
+    const hookit = Array.from({ length: 10 }, (_, i) =>
+      launch({ token: addr(0x500 + i), creator: serial, launchpad: "hookit", startsInPool: true }),
+    )
+    const [rows] = await newRows([...hookit, next])
+    expect(rows!.at(-1)).toEqual(["dev", "11 launches"])
+  })
+
+  it("keeps sending a Hookit Master launch after 11 of them (synthetic)", async () => {
+    const master = (i: number) =>
+      launch({
+        token: addr(0x500 + i),
+        creator: serial,
+        launchpad: "hookit",
+        targetRaise: null,
+        startsInPool: true,
+        poolId: hash(9),
+      })
+    const [rows] = await newRows(Array.from({ length: 12 }, (_, i) => master(i)))
+    expect(rows!.find(([k]) => k === "dev")).toEqual(["dev", "12 launches | 0 bonded"])
+  })
+
+  describe("the 11th token's trading alerts", () => {
+    const before = [...sentryLaunches(10, serial), next]
+    const buy = () => swap({ token: T, quoteAmount: eth(1), quoteLiquidity: eth(4) })
+
+    it("sends BIG BUY (synthetic)", async () => {
+      expect(pick(await run([...before, buy()]), "big")).toMatchObject({ target: T })
+    })
+
+    it("sends DEV SELL (synthetic)", async () => {
+      const sell = swap({ token: T, trader: serial, side: "sell" })
+      expect(pick(await run([...before, sell]), "devsell")).toMatchObject({ target: T })
+    })
+
+    it("sends MCAP TARGET to a watcher (synthetic)", async () => {
+      const [u] = await sql<{ id: string }[]>`
+        insert into bot.users (platform_user_id, settings) values (501, '{}') returning id::text`
+      await sql`
+        insert into bot.subscriptions (user_id, kind, target, target_usd, target_up, target_set_usd, target_set_at)
+        values (${u!.id}, 'watch', ${T}, 100000, true, 20000, to_timestamp(${T0}))`
+      const s = swap({ token: T, marketCap: eth(204.8), blockTimestamp: T0 + 60 })
+      await insertEvents(sql, [...before, s])
+      const ev = (await eventsAfter(sql, "0")).at(-1)!
+      const cs = await rulesFor(ev, { ...ctx(sql), now: () => T0 + 60 })
+      expect(pick(cs, "mcap")).toMatchObject({ target: T, recipient: { user: u!.id } })
+    })
   })
 })

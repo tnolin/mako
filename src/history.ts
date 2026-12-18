@@ -9,6 +9,8 @@ import type {
 import type { Sql } from "./db"
 import type { LaunchMark } from "./delivery/flood"
 import { current } from "./events"
+import { SENTRY } from "./launchpads"
+import { SERIAL_LAUNCHER_MIN_LAUNCHES } from "./rules/new-token"
 
 /** An indexer event and its table id (a decimal string). */
 export type Row<T> = { id: string; p: T }
@@ -233,18 +235,23 @@ export async function tokenLaunchpads(sql: Sql): Promise<[string, string][]> {
   return rows.map((r) => [r.token, r.launchpad])
 }
 
-/** Launches by a creator up to an id, and how many of them bonded. Uses events_launch_creator. */
+/**
+ * Launches by a creator up to an id, how many of them bonded and how many were on `launchpad`. Uses
+ * events_launch_creator.
+ */
 export async function creatorStats(
   sql: Sql,
   creator: string,
   uptoId: string,
-): Promise<{ launches: number; bonded: number }> {
-  const [r] = await sql<{ launches: number; bonded: number }[]>`
+  launchpad: string,
+): Promise<{ launches: number; bonded: number; onLaunchpad: number }> {
+  const [r] = await sql<{ launches: number; bonded: number; onLaunchpad: number }[]>`
     with l as (
-      select entity from indexer.events
+      select entity, payload->>'launchpad' as launchpad from indexer.events
       where type = 'launchpad.launch' and payload->>'creator' = ${creator} and id <= ${uptoId}
     )
     select (select count(*) from l)::int as launches,
+           (select count(*) from l where launchpad = ${launchpad})::int as "onLaunchpad",
            (select count(*) from indexer.events b
              where b.entity in (select entity from l) and b.type = 'launchpad.bond' and b.id <= ${uptoId})::int as bonded`
   return r!
@@ -322,7 +329,8 @@ export async function justBonded(sql: Sql): Promise<Row<BondEvent>[]> {
  * Confirmed launches from `fromTs` (blockTimestamp) up to event `toId`, in id order, for flood detection.
  * Narrowed by block first so it uses events_block: Ink makes about one block per second, so blocks within
  * 10× the time span are a safe superset. With `maxWriteLagS`, launches written more than that many seconds after
- * their block (a backfill) are left out.
+ * their block (a backfill) are left out. So are Sentry launches by a serial launcher: they send no NEW TOKEN, so
+ * they neither start a flood nor appear on a NEW TOKENS card.
  */
 export async function launchesAround(
   sql: Sql,
@@ -343,6 +351,14 @@ export async function launchesAround(
       and (payload->>'blockTimestamp')::bigint >= ${fromTs}
       and (${maxWriteLagS ?? null}::float8 is null
         or extract(epoch from created_at)::int - (payload->>'blockTimestamp')::float8 <= ${maxWriteLagS ?? null}::float8)
+      -- The limit stops the count of a wallet with thousands of launches at the number that matters.
+      and not (payload->>'launchpad' = ${SENTRY} and (
+        select count(*) from (
+          select 1 from indexer.events p
+          where p.type = 'launchpad.launch' and p.payload->>'creator' = events.payload->>'creator'
+            and p.payload->>'launchpad' = ${SENTRY} and p.id < events.id
+          limit ${SERIAL_LAUNCHER_MIN_LAUNCHES}
+        ) earlier) >= ${SERIAL_LAUNCHER_MIN_LAUNCHES})
     order by events.id`
 }
 

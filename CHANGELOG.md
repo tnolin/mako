@@ -2,6 +2,18 @@
 
 Notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.11.0] - 2026-12-19
+
+### Added
+
+- NEW TOKEN and trading alerts for tokens launched on Sentry (V4 and V5), whatever they are paired with.
+
+### Changed
+
+- A wallet that already has 10 Sentry launches sends no NEW TOKEN for its next ones. Their trading alerts, watches and `/t` still work.
+- Those launches no longer count toward a launch flood.
+- The `dev` row of a Sentry card shows the wallet's launches without a bonded count.
+
 ## [0.10.0] - 2026-12-18
 
 ### Added

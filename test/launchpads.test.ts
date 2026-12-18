@@ -193,5 +193,7 @@ it("unknown token falls back to InkyPump", () => {
 })
 
 it("names launchpads from config only", () => {
-  expect(launchpadNames(two)).toBe("InkyPump, ink.fun, Tsunami, Hookit, Chimera, Sentry or Otherpad")
+  expect(launchpadNames(two)).toBe(
+    "InkyPump, ink.fun, Tsunami, Hookit, Chimera, Sentry or Otherpad",
+  )
 })

@@ -62,6 +62,9 @@ export const LAUNCHPADS = {
 
 export type LaunchpadKey = keyof typeof LAUNCHPADS
 
+/** Sentry (sentry.trading). The key `sentry` is not used: in this code it means the error monitor. */
+export const SENTRY = "sentrylauncher" satisfies LaunchpadKey
+
 /**
  * Each token's launchpad key, held in memory so the Trade redirect never reads the database. Loaded once at start
  * and kept current by the poller from the launches it reads.

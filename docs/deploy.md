@@ -211,7 +211,7 @@ sudo -u postgres psql ink -c "select id, source, kind, mode, from_block, to_bloc
 
 What a paused source stops:
 
-- a launchpad source (`inkypump`, `inkfun`, `tsunami`, `hookit`): that launchpad's launches and curve trades. Pool swaps of its bonded tokens continue through `v4` for pools already registered.
+- a launchpad source (`inkypump`, `inkfun`, `tsunami`, `hookit`, `sentrylauncher`): that launchpad's launches and curve trades. Pool swaps of its bonded tokens continue through `v4` for pools already registered.
 - `v4`: pool swaps and burns for every launchpad. Launches and curve trades continue.
 - `nft`: chain mints, burns, sales and Chimera launches. The OpenSea services keep running.
 - `nftx`: NFTX collections, prices, sales, listings and auctions, and the floor stops combining NFTX prices.
@@ -249,7 +249,7 @@ journalctl -u ink-backfill --since "$since" -f
 
 **A skip** of `inkypump`, `v4` or `nft` is replayed beside the service, with no stop and no clear: run the backfill with `--from <from_block> --to <to_block> --sources <replay_sources>`. For `inkypump` also run it with `--from <from_block> --to` a block at or below the cursor and `--sources v4-swaps`.
 
-**A skip** of `inkfun`, `tsunami`, `hookit` or `nftx` replays to the cursor, because these sources follow only the curves or collections they loaded, so a launch from the skipped span would lose its later events. Run the backfill with `--from <from_block> --to` a block at or below the cursor and `--sources <replay_sources>` beside the service. Then stop the service, read the cursor, run it again with `--from` set to that `--to` plus 1, `--to` set to the cursor block and the same sources, and start the service. There is no `quarantine clear`.
+**A skip** of `inkfun`, `tsunami`, `hookit`, `sentrylauncher` or `nftx` replays to the cursor, because these sources follow only the curves or collections they loaded, so a launch from the skipped span would lose its later events. Run the backfill with `--from <from_block> --to` a block at or below the cursor and `--sources <replay_sources>` beside the service. Then stop the service, read the cursor, run it again with `--from` set to that `--to` plus 1, `--to` set to the cursor block and the same sources, and start the service. There is no `quarantine clear`.
 
 **A backfill row** (`mode` is `backfill`) is a resume note for a backfill run, and never paused the service. Run the `resume with` command from its log line or report; it needs no clear.
 

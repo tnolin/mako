@@ -35,6 +35,7 @@ MAKO currently works with:
 - **Tsunami:** memecoin launches, bonding progress, and trading in each token's Calamari pool after it graduates.
 - **Hookit:** tokens launched on Hookit.fun, the Uniswap v4 launchpad with programmable hook combinations.
 - **Chimera:** new Chimera-404 collections, and trades of each collection's token from launch. Trade buttons open Chimera's home page.
+- **Sentry:** tokens launched on Sentry (V4 and V5), against ETH or a tokenized stock, and their trades from launch.
 - **OpenSea:** NFT collection details, floors, listings, rarity ranks and mint schedules. View and Buy buttons open OpenSea.
 - **NFTX:** collections with an NFTX market on Ink: pool price, sales, listings and auctions. View and Buy buttons open NFTX for these.
 
@@ -44,12 +45,12 @@ MAKO currently works with:
 
 | Alert | When it fires |
 | --- | --- |
-| NEW TOKEN | A token launches, unless its creator has 10 or more launches and none bonded. When more than 10 launch on one launchpad within 5 minutes, they are grouped into one message per minute until it slows down. Chimera launches are announced by NEW COLLECTION instead. |
+| NEW TOKEN | A token launches, unless its creator has 10 or more launches and none bonded. A Sentry token is not announced when its creator has 10 or more earlier Sentry launches. When more than 10 launch on one launchpad within 5 minutes, they are grouped into one message per minute until it slows down. Chimera launches are announced by NEW COLLECTION instead. |
 | BONDING | A token's bonding curve passes 80% or 90%. A 50% mark can be turned on in My alerts. |
-| PUMPING | On the curve: the curve rises 15 points or more within 10 minutes, at most once an hour per token in each chat. In a pool (after bonding, or from launch for Hookit and Chimera tokens): the market cap rises 20% or more over its lowest point in the last 10 minutes (15%, 30% or 50% can be chosen), once until the rise falls back under 5%. Feeds get it from a $50K market cap (adjustable); watched tokens always do. |
+| PUMPING | On the curve: the curve rises 15 points or more within 10 minutes, at most once an hour per token in each chat. In a pool (after bonding, or from launch for Hookit, Chimera and Sentry tokens): the market cap rises 20% or more over its lowest point in the last 10 minutes (15%, 30% or 50% can be chosen), once until the rise falls back under 5%. Feeds get it from a $50K market cap (adjustable); watched tokens always do. |
 | BONDED | A token fills its curve and its liquidity moves to a Uniswap pool. |
 | DEV SELL | The wallet that created a token sells some of it, on the curve or in its pool. |
-| BIG BUY / BIG SELL | One trade of 5% or more of the token's bond target, or, in a pool (after bonding, or from launch for Hookit and Chimera tokens), of its pool's liquidity and worth at least $1,000. 2.5% or 10% can be chosen in My alerts. |
+| BIG BUY / BIG SELL | One trade of 5% or more of the token's bond target, or, in a pool (after bonding, or from launch for Hookit, Chimera and Sentry tokens), of its pool's liquidity and worth at least $1,000. 2.5% or 10% can be chosen in My alerts. |
 | MCAP TARGET | A watched token's market cap reaches the target set with `/watch <token> <amount>`. Sent once, then the target is cleared. |
 
 ### NFT alerts

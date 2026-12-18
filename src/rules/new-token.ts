@@ -2,6 +2,7 @@ import type { LaunchEvent, SwapEvent, TradeEvent } from "@ink-indexer/events"
 import { quoteText } from "../cards/money"
 import { count, pct1 } from "../format"
 import type { Row } from "../history"
+import { SENTRY } from "../launchpads"
 import type { Prices } from "../prices"
 import { PRIORITY } from "../settings"
 import { creatorLinks, makeCard } from "./card"
@@ -9,20 +10,23 @@ import { withHooks } from "./hooks-row"
 import { launchTxTrades } from "./stats"
 import type { Candidate } from "./types"
 
-/** A creator with at least this many launches and none bonded is a serial launcher: their launches send no NEW TOKEN. */
+/** The launch count at which a creator can be a serial launcher, whose launches send no NEW TOKEN. */
 export const SERIAL_LAUNCHER_MIN_LAUNCHES = 10
 
 /**
- * A token that starts in a pool never bonds, so its creator's bonded count says nothing about how their launches
- * did: those launches always send.
+ * On Sentry, a creator with that many earlier Sentry launches. Elsewhere, a creator with that many launches and
+ * none bonded; a token that starts in a pool never bonds, so those launches always send.
  */
 export const isSerialLauncher = (
-  launch: Pick<LaunchEvent, "startsInPool">,
-  stats: { launches: number; bonded: number },
+  launch: Pick<LaunchEvent, "startsInPool" | "launchpad">,
+  stats: { launches: number; bonded: number; onLaunchpad: number },
 ): boolean =>
-  launch.startsInPool !== true &&
-  stats.launches >= SERIAL_LAUNCHER_MIN_LAUNCHES &&
-  stats.bonded === 0
+  launch.launchpad === SENTRY
+    ? // The count includes this launch.
+      stats.onLaunchpad > SERIAL_LAUNCHER_MIN_LAUNCHES
+    : launch.startsInPool !== true &&
+      stats.launches >= SERIAL_LAUNCHER_MIN_LAUNCHES &&
+      stats.bonded === 0
 
 export function newToken(
   ev: Row<LaunchEvent>,
@@ -52,9 +56,11 @@ export function newToken(
     const share = Number((tokens * 1_000_000n) / BigInt(l.totalSupply)) / 10_000
     rows.push(["dev buy", `${quoteText(quote, l.quoteAsset, prices, false)} (${pct1(share)})`])
   }
+  const launches = `${count(stats.launches)} launch${stats.launches === 1 ? "" : "es"}`
+  // Sentry tokens can't bond, so their card has no bonded count.
   rows.push([
     "dev",
-    `${count(stats.launches)} launch${stats.launches === 1 ? "" : "es"} | ${count(stats.bonded)} bonded`,
+    l.launchpad === SENTRY ? launches : `${launches} | ${count(stats.bonded)} bonded`,
   ])
   return {
     alert: "new",

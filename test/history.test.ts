@@ -11,6 +11,7 @@ import {
   justBonded,
   lastMarketOf,
   latestSwapPerPool,
+  launchesAround,
   launchesOf,
   launchOf,
   maxEventId,
@@ -23,6 +24,7 @@ import { insertEvents, resetDb, setCursorBlock } from "./helpers/db"
 import { addr, bond, launch, launchV1, swap, T0, trade, tradeV1 } from "./helpers/events"
 import { loadFixture } from "./helpers/fixtures"
 import { HMU, HMU_SPLIT_WAMZNX, HMU_SPLIT_WNVDAX } from "./helpers/hookit"
+import { sentryLaunch, sentryLaunches } from "./helpers/sentrylauncher"
 
 let sql: Sql
 beforeAll(async () => {
@@ -87,8 +89,16 @@ describe("synthetic events", () => {
   })
 
   it("counts a creator's launches and bonds up to an id", async () => {
-    expect(await creatorStats(sql, C, ids[3]!)).toEqual({ launches: 2, bonded: 1 })
-    expect(await creatorStats(sql, C, ids[0]!)).toEqual({ launches: 1, bonded: 0 })
+    expect(await creatorStats(sql, C, ids[3]!, "inkypump")).toEqual({
+      launches: 2,
+      bonded: 1,
+      onLaunchpad: 2,
+    })
+    expect(await creatorStats(sql, C, ids[0]!, "sentrylauncher")).toEqual({
+      launches: 1,
+      bonded: 0,
+      onLaunchpad: 0,
+    })
   })
 
   it("lists hot, near-bonding and bonded tokens", async () => {
@@ -369,5 +379,40 @@ describe("latestSwapPerPool", () => {
     expect(upto.map((r) => r.id).sort()).toEqual([ids[1], ids[2]].sort())
     expect(upto.find((r) => r.id === ids[1])!.p.poolId).toBe(HMU_SPLIT_WNVDAX.poolId)
     expect(await latestSwapPerPool(sql, addr(0xef))).toEqual([])
+  })
+})
+
+describe("launches around a Sentry serial launcher", () => {
+  const C = addr(0x5e)
+  const around = async (events: Parameters<typeof insertEvents>[1]) => {
+    const db = await resetDb(inject("databaseUrl"))
+    try {
+      const ids = await insertEvents(db, events)
+      const marks = await launchesAround(db, T0, ids.at(-1)!)
+      return { ids, seen: marks.map((m) => m.id) }
+    } finally {
+      await db.end()
+    }
+  }
+
+  it("keeps a wallet's first 10 Sentry launches and leaves out the rest (synthetic)", async () => {
+    const { ids, seen } = await around(sentryLaunches(13, C))
+    expect(seen).toEqual(ids.slice(0, 10))
+  })
+
+  it("counts only Sentry launches toward the 10 (synthetic)", async () => {
+    const hookit = Array.from({ length: 10 }, (_, i) =>
+      launch({ token: addr(0x500 + i), creator: C, launchpad: "hookit" }),
+    )
+    const { ids, seen } = await around([...hookit, sentryLaunch({ creator: C })])
+    expect(seen).toEqual(ids)
+  })
+
+  it("keeps other launchpads' launches by a Sentry serial launcher (synthetic)", async () => {
+    const { ids, seen } = await around([
+      ...sentryLaunches(10, C),
+      launch({ token: addr(0x500), creator: C, launchpad: "hookit" }),
+    ])
+    expect(seen).toEqual(ids)
   })
 })

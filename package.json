@@ -1,6 +1,6 @@
 {
   "name": "mako",
-  "version": "0.10.0",
+  "version": "0.11.0",
   "private": true,
   "description": "Real-time Telegram alerts for Ink memecoins",
   "license": "MIT",
@@ -19,7 +19,7 @@
     "smoke": "tsx --env-file-if-exists=.env scripts/smoke.ts"
   },
   "dependencies": {
-    "@ink-indexer/events": "github:tnolin/ink-indexer#events-v5&path:/packages/events",
+    "@ink-indexer/events": "github:tnolin/ink-indexer#events-v6&path:/packages/events",
     "@sentry/node": "11.21.0",
     "grammy": "1.46.0",
     "postgres": "^3.4.9",

@@ -27,6 +27,7 @@ import {
 } from "./helpers/events"
 import { HKT } from "./helpers/hookit"
 import { connectAsBotRole } from "./helpers/roles"
+import { sentryLaunches } from "./helpers/sentrylauncher"
 
 const prices: Prices = { usd: () => 2500, symbol: (q) => (q === NATIVE ? "ETH" : "xStock") }
 const eth = (n: number) => String(BigInt(Math.round(n * 1000)) * 10n ** 15n)
@@ -1610,5 +1611,48 @@ describe("MCAP TARGET", () => {
         .map((r) => r.alert)
         .sort(),
     ).toEqual(["big", "mcap"])
+  })
+})
+
+describe("floods and Sentry serial launchers", () => {
+  const serial = addr(0x5e)
+  const inMinute = (i: number) => ({ blockTimestamp: MIN0 + i, blockNumber: String(3000 + i) })
+  /** 10 launches a day before the flood window, already behind the cursor. */
+  async function earlier() {
+    const ids = await insertEvents(
+      sql,
+      sentryLaunches(10, serial, 0x8_0000, { blockTimestamp: MIN0 - 86_400 }),
+    )
+    await sql`update bot.state set value = ${ids.at(-1)!} where key = 'events_cursor'`
+  }
+  const spam = (n: number) =>
+    sentryLaunches(n, serial, 0x9_0000).map((l, i) => ({ ...l, ...inMinute(i) }))
+  const others = (n: number) =>
+    Array.from({ length: n }, (_, i) => ({
+      ...sentryLaunches(1, addr(0x6000 + i), 0xa_0000 + i)[0]!,
+      ticker: `F${i + 1}`,
+      ...inMinute(30 + i),
+    }))
+
+  it("starts no flood from a serial launcher's 20 launches in a minute (synthetic)", async () => {
+    await addUser(sql, 501)
+    await earlier()
+    await insertEvents(sql, [...spam(20), ...others(1)])
+    await pollOnce(deps())
+    expect(await rowsBy("flood:")).toHaveLength(0)
+    expect(await rowsBy("newtokens:")).toHaveLength(0)
+    expect((await rowsBy("new:")).map((r) => r.dedupe_key)).toEqual([`new:${addr(0xa_0000)}`])
+  })
+
+  it("leaves a serial launcher off the NEW TOKENS card of a flood (synthetic)", async () => {
+    await addUser(sql, 501)
+    await earlier()
+    await insertEvents(sql, [...spam(5), ...others(11)])
+    await pollOnce(deps())
+    expect(await rowsBy("new:")).toHaveLength(10)
+    const cards = await rowsBy("newtokens:")
+    expect(cards.flatMap((r) => r.card.entries.map((e: { ticker: string }) => e.ticker))).toEqual([
+      "F11",
+    ])
   })
 })

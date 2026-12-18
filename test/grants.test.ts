@@ -7,6 +7,7 @@ import {
   eventsAfter,
   hotNow,
   justBonded,
+  launchesAround,
   launchesOf,
   launchOf,
   maxEventId,
@@ -38,7 +39,8 @@ it("runs every indexer read as the bot role", async () => {
   await launchOf(bot, T)
   await tradesOf(bot, T, "99")
   await bondOf(bot, T)
-  await creatorStats(bot, addr(0xc1), "99")
+  await creatorStats(bot, addr(0xc1), "99", "sentrylauncher")
+  await launchesAround(bot, 0, "99")
   await cursorBlock(bot)
   await hotNow(bot)
   await nearBonding(bot)

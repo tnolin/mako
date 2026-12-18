@@ -131,7 +131,7 @@ export async function rulesFor(
     if (p.launchpad === "chimera") return []
     const [trades, stats, swaps] = await Promise.all([
       tradesOf(ctx.sql, p.token),
-      creatorStats(ctx.sql, p.creator, ev.id),
+      creatorStats(ctx.sql, p.creator, ev.id, p.launchpad),
       // A token that starts in a pool makes its dev buy as a swap in the launch transaction.
       p.startsInPool ? swapsInTx(ctx.sql, p.token, p.txHash, p.blockNumber) : [],
     ])

@@ -2,6 +2,19 @@
 
 Notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.13.0] - 2026-12-19
+
+### Added
+
+- Sentry NEW TOKEN cards show the starting market cap, a trade fee above 1%, and the best market cap of the creator's earlier tokens.
+- Sentry NEW TOKEN cards warn about a creator's 3rd and later launches and about names used by earlier tokens.
+- A logo or links that Sentry lists after the launch are added to NEW TOKEN cards already sent, and show on `/t`.
+
+### Changed
+
+- The shared-link notice is a bold `⚠ SAME NAME AS`, `⚠ SAME X AS` or `⚠ SAME WEBSITE AS` line above the address.
+- Needs ink-indexer 0.13.0. The bot adds its new columns when it starts.
+
 ## [0.12.0] - 2026-12-19
 
 ### Added

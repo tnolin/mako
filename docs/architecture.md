@@ -105,7 +105,9 @@ Alert settings are edited in the user's DM, for the user and for each group or c
 
 **Creator sell:** a sell by the launch's creator wallet, on the curve or in the pool, fires DEV SELL, with realized PnL from the creator's curve trades and pool swaps and the creator's current share of supply.
 
-**Shared links:** a NEW TOKEN, UPCOMING MINT, MINT STARTING, NEW COLLECTION or NOW ON NFTX card gets one `⚠ shared` row when an earlier token or collection uses the same X account, else the same website, else the same name as an NFT collection, and the row names it. A handle, host or name used by 3 or more other projects, a launchpad or marketplace site, and a collection the quality checks filtered are never matched. The card still sends, and the creator's links stay on it.
+**Sentry cards:** NEW TOKEN shows the starting market cap, a trade fee above 1% and the best market cap of the creator's earlier tokens. It warns from the creator's 3rd launch and counts earlier launches with the same name. A logo or links listed after the launch are edited into the cards already sent (ADR 0031).
+
+**Shared links:** a NEW TOKEN, UPCOMING MINT, MINT STARTING, NEW COLLECTION or NOW ON NFTX card gets one bold `⚠ SAME X AS`, `⚠ SAME WEBSITE AS` or `⚠ SAME NAME AS` line when an earlier token or collection uses the same X account, else the same website, else the same name as an NFT collection, and the line names it. A handle, host or name used by 3 or more other projects, a launchpad or marketplace site, and a collection the quality checks filtered are never matched. The card still sends, and the creator's links stay on it.
 
 **USD prices** of a quote currency come from the first source in this table that applies:
 

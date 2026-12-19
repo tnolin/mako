@@ -8,21 +8,24 @@ import type {
   TradeEvent,
 } from "@ink-indexer/events"
 import {
+  athOfEarlier,
   bondOf,
   creatorStats,
   devTradesOf,
   latestSwapPerPool,
   launchOf,
   type Row,
+  sameNameCount,
   swapsInTx,
   swapsOf,
   tradesOf,
 } from "../history"
+import { SENTRY } from "../launchpads"
 import { auctionRules } from "../nft/rules/auction"
 import { marketRules } from "../nft/rules/market"
 import { mintRules } from "../nft/rules/mint"
 import { deepestPool } from "../pool"
-import { SHARED_ROW_LABEL, sharedLinkRow } from "../shared-link"
+import { sharedLinkWarning, withSharedWarning } from "../shared-link"
 import { big, bigSwap } from "./big"
 import { bonded } from "./bonded"
 import { bonding } from "./bonding"
@@ -65,7 +68,7 @@ export async function swapCtx(ev: Row<SwapEvent>, ctx: RuleCtx): Promise<SwapCtx
 const FIRST_APPEARANCE: ReadonlySet<string> = new Set(["new", "upcoming", "mintstart", "launch"])
 
 /**
- * Adds the shared-link row to the first-appearance cards among `cs`. One lookup serves the event's cards, whatever
+ * Adds the shared-link warning to the first-appearance cards among `cs`. One lookup serves the event's cards, whatever
  * the number of chats that later get them.
  */
 async function withSharedLink(
@@ -75,15 +78,21 @@ async function withSharedLink(
   ctx: RuleCtx,
 ): Promise<Candidate[]> {
   if (!cs.some((c) => FIRST_APPEARANCE.has(c.alert))) return cs
-  // The shared-link row is optional: a failed lookup must not stop the alert.
-  const row = await sharedLinkRow(ctx.sql, entity, ev.id).catch((e: unknown) => {
+  // The shared-link warning is optional: a failed lookup must not stop the alert.
+  const shared = await sharedLinkWarning(ctx.sql, entity, ev.id).catch((e: unknown) => {
     ctx.log("warn", "shared link lookup failed", { id: ev.id, error: String(e) })
     return null
   })
-  if (!row) return cs
+  if (!shared) return cs
   return cs.map((c) =>
-    FIRST_APPEARANCE.has(c.alert) && !c.card.rows.some(([l]) => l === SHARED_ROW_LABEL)
-      ? { ...c, card: { ...c.card, rows: [...c.card.rows, row] } as Candidate["card"] }
+    FIRST_APPEARANCE.has(c.alert)
+      ? {
+          ...c,
+          card: {
+            ...c.card,
+            warnings: withSharedWarning(c.card.warnings ?? [], shared),
+          } as Candidate["card"],
+        }
       : c,
   )
 }
@@ -129,15 +138,22 @@ export async function rulesFor(
   if (p.type === "launchpad.launch") {
     // NEW COLLECTION announces a Chimera launch from the same campaign.
     if (p.launchpad === "chimera") return []
-    const [trades, stats, swaps] = await Promise.all([
+    const sentry = p.launchpad === SENTRY
+    const [trades, stats, swaps, best, sameName] = await Promise.all([
       tradesOf(ctx.sql, p.token),
       creatorStats(ctx.sql, p.creator, ev.id, p.launchpad),
       // A token that starts in a pool makes its dev buy as a swap in the launch transaction.
       p.startsInPool ? swapsInTx(ctx.sql, p.token, p.txHash, p.blockNumber) : [],
+      sentry ? athOfEarlier(ctx.sql, p.creator, ev.id) : [],
+      sentry ? sameNameCount(ctx.sql, p.name, ev.id) : 0,
     ])
     if (isSerialLauncher(p, stats)) return []
     return withSharedLink(
-      forLaunch(p, [newToken(ev as Row<LaunchEvent>, trades, swaps, stats, ctx.prices)], ctx),
+      forLaunch(
+        p,
+        [newToken(ev as Row<LaunchEvent>, trades, swaps, { ...stats, best, sameName }, ctx.prices)],
+        ctx,
+      ),
       ev,
       p.token,
       ctx,

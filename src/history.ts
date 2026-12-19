@@ -1,6 +1,7 @@
 import type {
   BondEvent,
   IndexerEvent,
+  LaunchDetailsEvent,
   LaunchEvent,
   StoredEvent,
   SwapEvent,
@@ -48,13 +49,54 @@ export async function maxEventId(sql: Sql): Promise<string> {
   return r!.id
 }
 
+/** A token's launch, with the logo and links its launchpad listed after it. */
 export async function launchOf(sql: Sql, token: string): Promise<Row<LaunchEvent> | null> {
-  const [r] = upgrade<LaunchEvent>(
-    await sql<Row<StoredEvent>[]>`
-      select id::text, payload as p from indexer.events
-      where entity = ${token} and type = 'launchpad.launch' order by events.id limit 1`,
-  )
-  return r ?? null
+  const [r] = await sql<(Row<StoredEvent> & { d: LaunchDetailsEvent | null })[]>`
+    select l.id::text, l.payload as p, d.payload as d
+    from indexer.events l
+    left join indexer.events d
+      on d.entity = l.entity and d.type = 'launchpad.details' and d.confirmed
+    where l.entity = ${token} and l.type = 'launchpad.launch' order by l.id limit 1`
+  if (!r) return null
+  const p = current(r.p) as LaunchEvent
+  return {
+    id: r.id,
+    p: r.d ? { ...p, links: r.d.links, imageUrl: r.d.imageUrl ?? p.imageUrl } : p,
+  }
+}
+
+/** The highest market cap, per quote asset, of each token a creator launched before event `beforeId`. */
+export function athOfEarlier(
+  sql: Sql,
+  creator: string,
+  beforeId: string,
+): Promise<{ quote: string; ath: string }[]> {
+  // A version 1 trade carries no ath: its market cap stands in.
+  return sql`
+    select payload->>'quoteAsset' as quote,
+      max(coalesce(payload->>'athMarketCap', payload->>'marketCap')::numeric)::text as ath
+    from indexer.events
+    where type in ('launchpad.trade', 'launchpad.swap') and id < ${beforeId}
+      and entity in (select entity from indexer.events
+        where type = 'launchpad.launch' and payload->>'creator' = ${creator} and id < ${beforeId})
+    group by entity, 1`
+}
+
+/**
+ * Launches before event `beforeId` whose name is `name`, ignoring case and outer spaces.
+ * shortcut: compares every launch's name; add an expression index past ~100K launches.
+ */
+export async function sameNameCount(
+  sql: Sql,
+  name: string | null,
+  beforeId: string,
+): Promise<number> {
+  const [r] = await sql<{ n: number }[]>`
+    select count(*)::int as n from indexer.events
+    where type = 'launchpad.launch' and confirmed and id < ${beforeId}
+      and lower(btrim(payload->>'name')) = lower(btrim(${name ?? ""}))
+      and btrim(payload->>'name') <> ''`
+  return r!.n
 }
 
 /** A token's curve trades in id order, up to and including `uptoId` when given. */
@@ -373,9 +415,20 @@ export type LinkProject = {
   firstId: string
 }
 
-const projectCols = (sql: Sql) => sql`
+/** Each token's and collection's newest snapshot up to `uptoId`. */
+const snapshots = (sql: Sql, uptoId: string, where: ReturnType<Sql>) => sql`
   select distinct on (entity) entity, type, payload->>'name' as name, payload->'links' as links,
-    payload->>'verdict' as verdict, (min(id) over (partition by entity))::text as "firstId"`
+    payload->>'verdict' as verdict, (min(id) over (partition by entity))::text as "firstId"
+  from indexer.events
+  where ${where} and type in ('launchpad.launch', 'nft.collection') and confirmed and id <= ${uptoId}
+  order by entity, id desc`
+
+/** The snapshots with the links a launchpad listed after a launch, which replace the launch's. */
+const projects = (sql: Sql, uptoId: string, where: ReturnType<Sql>) => sql`
+  select p.entity, p.type, p.name, coalesce(d.payload->'links', p.links) as links, p.verdict, p."firstId"
+  from (${snapshots(sql, uptoId, where)}) p
+  left join indexer.events d
+    on d.entity = p.entity and d.type = 'launchpad.details' and d.confirmed and d.id <= ${uptoId}`
 
 /** A token's or collection's newest snapshot up to `uptoId`, or null. Uses events_entity_id. */
 export async function linkProjectOf(
@@ -383,11 +436,7 @@ export async function linkProjectOf(
   entity: string,
   uptoId: string,
 ): Promise<LinkProject | null> {
-  const [r] = await sql<LinkProject[]>`
-    ${projectCols(sql)} from indexer.events
-    where entity = ${entity} and type in ('launchpad.launch', 'nft.collection') and confirmed
-      and id <= ${uptoId}
-    order by entity, id desc`
+  const [r] = await sql<LinkProject[]>`${projects(sql, uptoId, sql`entity = ${entity}`)}`
   return r ?? null
 }
 
@@ -406,12 +455,7 @@ export function linkProjectsLike(
   name: string,
 ): Promise<LinkProject[]> {
   return sql<LinkProject[]>`
-    select * from (
-      ${projectCols(sql)} from indexer.events
-      where type in ('launchpad.launch', 'nft.collection') and confirmed
-        and id <= ${uptoId} and entity <> ${entity}
-      order by entity, id desc
-    ) p
+    select * from (${projects(sql, uptoId, sql`entity <> ${entity}`)}) p
     where verdict is distinct from 'filtered'
       and (links::text ilike any(${patterns}::text[])
         or (${name} <> '' and lower(btrim(name)) = ${name}))`

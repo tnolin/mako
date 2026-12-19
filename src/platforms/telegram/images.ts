@@ -74,10 +74,30 @@ export type CardMessage = {
   reply_markup: InlineKeyboardMarkup
 }
 
+/** The message a card went out as, and whether it carries a photo. */
+export type Sent = { messageId?: number; photo: boolean }
+
 export type Images = {
   /** Sends the card as a padded photo with the HTML as caption, or as text when there is no usable image. */
-  send(api: Pick<Api, "sendMessage" | "sendPhoto">, m: CardMessage): Promise<void>
+  send(api: Pick<Api, "sendMessage" | "sendPhoto">, m: CardMessage): Promise<Sent>
+  /**
+   * Edits a sent card to `m`. A photo message gets a new caption; a text message gets the photo when there is one
+   * to add. `later`: the image is still being fetched, so nothing was edited.
+   */
+  edit(
+    api: Pick<Api, "editMessageText" | "editMessageCaption" | "editMessageMedia">,
+    m: CardMessage & { messageId: number; photo: boolean },
+  ): Promise<{ photo: boolean; later?: true }>
 }
+
+/** What a photo call answers with. An edit can answer `true` instead of the message. */
+type PhotoMessage =
+  | { message_id?: number; photo?: { file_id: string; width?: number; height?: number }[] }
+  | true
+/** Sends or edits a message with this photo. */
+type Post = (photo: string | InputFile) => Promise<PhotoMessage>
+/** The posted photo message; null for text instead; "late" when the image is not fetched yet. */
+type Posted = { message: PhotoMessage } | null | "late"
 
 /** A host's IP addresses. */
 export type Lookup = (host: string) => Promise<string[]>
@@ -261,15 +281,10 @@ export function createImages(deps: ImagesDeps): Images {
     reply_markup: m.reply_markup,
   })
 
-  /** Sends a stored file_id. A stale id is forgotten; media and rights failures return false (text). */
-  async function sendCached(
-    api: Pick<Api, "sendPhoto">,
-    m: CardMessage,
-    fileId: string,
-  ): Promise<boolean> {
+  /** Posts a stored file_id. A stale id is forgotten; media and rights failures return null (text). */
+  async function sendCached(post: Post, m: CardMessage, fileId: string): Promise<Posted> {
     try {
-      await api.sendPhoto(m.chat, fileId, photoOpts(m))
-      return true
+      return { message: await post(fileId) }
     } catch (err) {
       const kind = classify(err).kind
       if (kind === "media") {
@@ -278,26 +293,22 @@ export function createImages(deps: ImagesDeps): Images {
           .forget(m.imageKey)
           .catch((e) => deps.log("warn", "image cache delete failed", { error: String(e) }))
       } else if (kind !== "rights") throw err
-      return false
+      return null
     }
   }
 
   /** Uploads fetched bytes and stores the file_id. A media rejection is remembered like a failed fetch. */
-  async function upload(
-    api: Pick<Api, "sendPhoto">,
-    m: CardMessage,
-    bytes: Uint8Array,
-  ): Promise<boolean> {
+  async function upload(post: Post, m: CardMessage, bytes: Uint8Array): Promise<Posted> {
     try {
-      const sent = await api.sendPhoto(m.chat, new InputFile(bytes, "image.jpg"), photoOpts(m))
-      await remember(m.imageKey, sent.photo)
-      return true
+      const message = await post(new InputFile(bytes, "image.jpg"))
+      if (message !== true) await remember(m.imageKey, message.photo)
+      return { message }
     } catch (err) {
       // A chat may allow text but not media, so rights falls back too; the text send decides.
       const kind = classify(err).kind
       if (kind === "media") failedUntil.set(m.imageKey, now() + FAILURE_MEMORY_MS)
       else if (kind !== "rights") throw err
-      return false
+      return null
     }
   }
 
@@ -314,27 +325,27 @@ export function createImages(deps: ImagesDeps): Images {
   const inFlight = new Map<string, Promise<Uint8Array | null>>()
 
   /**
-   * True when the photo went out. A media or rights failure, or an image not fetched within `waitMs`,
-   * returns false so the caller sends text. A slow fetch goes on, and its image waits for the next send.
+   * Posts the card's photo. A media or rights failure returns null so the caller uses text, and an image not
+   * fetched within `waitMs` returns "late". A slow fetch goes on, and its image waits for the next send.
    */
-  async function sendPhoto(api: Pick<Api, "sendPhoto">, m: CardMessage): Promise<boolean> {
+  async function sendPhoto(post: Post, m: CardMessage): Promise<Posted> {
     const cached = await cachedId(m.imageKey)
-    if (cached) return sendCached(api, m, cached)
+    if (cached) return sendCached(post, m, cached)
     const early = ready.get(m.imageKey)
     if (early) {
       ready.delete(m.imageKey)
-      return upload(api, m, early)
+      return upload(post, m, early)
     }
     const pending = inFlight.get(m.imageKey)
     if (pending) {
       const bytes = await within(pending)
-      if (bytes === TOO_SLOW) return false
+      if (bytes === TOO_SLOW) return "late"
       const stored = await cachedId(m.imageKey)
-      if (stored) return sendCached(api, m, stored)
-      if (!bytes || recentlyFailed(m.imageKey)) return false
-      return upload(api, m, bytes)
+      if (stored) return sendCached(post, m, stored)
+      if (!bytes || recentlyFailed(m.imageKey)) return null
+      return upload(post, m, bytes)
     }
-    if (recentlyFailed(m.imageKey)) return false
+    if (recentlyFailed(m.imageKey)) return null
     let settle!: (b: Uint8Array | null) => void
     inFlight.set(
       m.imageKey,
@@ -355,26 +366,63 @@ export function createImages(deps: ImagesDeps): Images {
         if (late) keep(m.imageKey, late)
         done(late)
       })
-      return false
+      return "late"
     }
     try {
-      return bytes ? await upload(api, m, bytes) : false
+      return bytes ? await upload(post, m, bytes) : null
     } finally {
       done(bytes)
     }
   }
 
+  /** Whether the card has an image that a caption can go with. */
+  const wantsPhoto = (m: CardMessage) =>
+    !!m.imageUrl?.startsWith("https://") && captionLength(m.html) <= CAPTION_MAX
+
   return {
     async send(api, m) {
-      if (m.imageUrl?.startsWith("https://") && captionLength(m.html) <= CAPTION_MAX) {
-        if (await sendPhoto(api, m)) return
+      if (wantsPhoto(m)) {
+        const posted = await sendPhoto((photo) => api.sendPhoto(m.chat, photo, photoOpts(m)), m)
+        if (posted && posted !== "late")
+          return {
+            messageId: posted.message === true ? undefined : posted.message.message_id,
+            photo: true,
+          }
       }
-      await api.sendMessage(m.chat, m.html, {
+      const message = await api.sendMessage(m.chat, m.html, {
         parse_mode: "HTML",
         message_thread_id: m.thread,
         reply_markup: m.reply_markup,
         link_preview_options: { is_disabled: true },
       })
+      return { messageId: message?.message_id, photo: false }
+    },
+
+    async edit(api, m) {
+      const opts = { parse_mode: "HTML" as const, reply_markup: m.reply_markup }
+      if (m.photo) {
+        await api.editMessageCaption(m.chat, m.messageId, { ...opts, caption: m.html })
+        return { photo: true }
+      }
+      if (wantsPhoto(m)) {
+        const posted = await sendPhoto(
+          (media) =>
+            api.editMessageMedia(
+              m.chat,
+              m.messageId,
+              { type: "photo", media, caption: m.html, parse_mode: "HTML" },
+              { reply_markup: m.reply_markup },
+            ),
+          m,
+        )
+        if (posted === "late") return { photo: false, later: true }
+        if (posted) return { photo: true }
+      }
+      await api.editMessageText(m.chat, m.messageId, m.html, {
+        ...opts,
+        link_preview_options: { is_disabled: true },
+      })
+      return { photo: false }
     },
   }
 }

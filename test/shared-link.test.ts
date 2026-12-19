@@ -5,7 +5,7 @@ import { eventsAfter } from "../src/history"
 import type { NftAlertCard } from "../src/nft/card"
 import { createNftState } from "../src/nft/state"
 import { type Candidate, rulesFor } from "../src/rules/index"
-import { SHARED_LINK_COMMON_MIN, sharedLinkRow, siteHost, xHandle } from "../src/shared-link"
+import { SHARED_LINK_COMMON_MIN, sharedLinkWarning, siteHost, xHandle } from "../src/shared-link"
 import { insertEvents, resetDb } from "./helpers/db"
 import { addr, launch, nftCollection, nftDrop, T0 } from "./helpers/events"
 
@@ -93,7 +93,7 @@ describe("link reading", () => {
   })
 })
 
-describe("shared link row", () => {
+describe("shared link warning", () => {
   it("names the origin collection by its X on a NEW TOKEN card, not the filtered collection that uses the same X", async () => {
     const ids = await put(
       laterCol({ verdict: "real" }),
@@ -102,34 +102,32 @@ describe("shared link row", () => {
       originCol(),
       tokenLaunch(),
     )
-    expect(await sharedLinkRow(sql, TOKEN, ids[4]!)).toEqual([
-      "⚠ shared",
-      "X also used by ORIGIN_ (NFT, 0x0000…aa02)",
-    ])
+    expect(await sharedLinkWarning(sql, TOKEN, ids[4]!)).toEqual(
+      "⚠ SAME X AS: ORIGIN_ (NFT, 0x0000…aa02)",
+    )
   })
 
   it("gives the origin collection no row when the only other project sharing its X is filtered", async () => {
     const ids = await put(laterCol({ verdict: "filtered" }), originCol())
-    expect(await sharedLinkRow(sql, ORIGIN, ids[1]!)).toBeNull()
+    expect(await sharedLinkWarning(sql, ORIGIN, ids[1]!)).toBeNull()
   })
 
-  // Only earlier projects are compared, so the first project seen keeps no shared-link row even when a later one shares its X.
+  // Only earlier projects are compared, so the first project seen keeps no shared-link warning even when a later one shares its X.
   it("gives the project seen first no row, though a later one shares its X: a project is compared only with earlier ones", async () => {
     const ids = await put(laterCol({ verdict: "real" }), originCol())
-    expect(await sharedLinkRow(sql, LATER, ids[0]!)).toBeNull()
+    expect(await sharedLinkWarning(sql, LATER, ids[0]!)).toBeNull()
   })
 
   it("never names a filtered collection", async () => {
     const ids = await put(laterCol({ verdict: "filtered" }), tokenLaunch())
-    expect(await sharedLinkRow(sql, TOKEN, ids[1]!)).toBeNull()
+    expect(await sharedLinkWarning(sql, TOKEN, ids[1]!)).toBeNull()
   })
 
   it("names the earlier collection sharing the X", async () => {
     const ids = await put(originCol(), laterCol({ verdict: "real" }))
-    expect(await sharedLinkRow(sql, LATER, ids[1]!)).toEqual([
-      "⚠ shared",
-      "X also used by ORIGIN_ (NFT, 0x0000…aa02)",
-    ])
+    expect(await sharedLinkWarning(sql, LATER, ids[1]!)).toEqual(
+      "⚠ SAME X AS: ORIGIN_ (NFT, 0x0000…aa02)",
+    )
   })
 
   it("names a token that shares the X", async () => {
@@ -149,10 +147,9 @@ describe("shared link row", () => {
         links: { telegram: null, twitter: X, website: null },
       }),
     )
-    expect(await sharedLinkRow(sql, TOKEN, ids[1]!)).toEqual([
-      "⚠ shared",
-      "X also used by Earlier (token, 0x0000…00e1)",
-    ])
+    expect(await sharedLinkWarning(sql, TOKEN, ids[1]!)).toEqual(
+      "⚠ SAME X AS: Earlier (token, 0x0000…00e1)",
+    )
   })
 
   it("matches the X across twitter.com URLs, @handles and status URLs", async () => {
@@ -164,16 +161,15 @@ describe("shared link row", () => {
       await sql.end()
       sql = await resetDb(inject("databaseUrl"))
       const ids = await put(originCol(), tokenLaunch({ twitter, website: null }))
-      expect(await sharedLinkRow(sql, TOKEN, ids[1]!)).toEqual([
-        "⚠ shared",
-        "X also used by ORIGIN_ (NFT, 0x0000…aa02)",
-      ])
+      expect(await sharedLinkWarning(sql, TOKEN, ids[1]!)).toEqual(
+        "⚠ SAME X AS: ORIGIN_ (NFT, 0x0000…aa02)",
+      )
     }
   })
 
   it("matches an X URL in the website field", async () => {
     const ids = await put(originCol(), tokenLaunch({ twitter: null, website: X }))
-    expect((await sharedLinkRow(sql, TOKEN, ids[1]!))?.[1]).toMatch(/^X also used by/)
+    expect(await sharedLinkWarning(sql, TOKEN, ids[1]!)).toMatch(/^⚠ SAME X AS:/)
   })
 
   it("makes no row for a handle already used by 3 other projects", async () => {
@@ -190,11 +186,11 @@ describe("shared link row", () => {
       links: { telegram: null, twitter: "https://x.com/InkChain", website: null },
     })
     const ids = await put(common(1), common(2), token)
-    expect(await sharedLinkRow(sql, TOKEN, ids[2]!)).not.toBeNull()
+    expect(await sharedLinkWarning(sql, TOKEN, ids[2]!)).not.toBeNull()
     await sql.end()
     sql = await resetDb(inject("databaseUrl"))
     const ids3 = await put(common(1), common(2), common(3), token)
-    expect(await sharedLinkRow(sql, TOKEN, ids3[3]!)).toBeNull()
+    expect(await sharedLinkWarning(sql, TOKEN, ids3[3]!)).toBeNull()
   })
 
   it("matches by website host, without www and in any case", async () => {
@@ -202,10 +198,9 @@ describe("shared link row", () => {
       originCol({ links: { ...none, website: "https://origin.club" } }),
       tokenLaunch({ twitter: null, website: "http://WWW.Origin.Club/mint" }),
     )
-    expect(await sharedLinkRow(sql, TOKEN, ids[1]!)).toEqual([
-      "⚠ shared",
-      "website also used by ORIGIN_ (NFT, 0x0000…aa02)",
-    ])
+    expect(await sharedLinkWarning(sql, TOKEN, ids[1]!)).toEqual(
+      "⚠ SAME WEBSITE AS: ORIGIN_ (NFT, 0x0000…aa02)",
+    )
   })
 
   it("makes no row for a host used by 3 other projects", async () => {
@@ -221,7 +216,7 @@ describe("shared link row", () => {
       site(3),
       tokenLaunch({ twitter: null, website: "https://links.example/y" }),
     )
-    expect(await sharedLinkRow(sql, TOKEN, ids[3]!)).toBeNull()
+    expect(await sharedLinkWarning(sql, TOKEN, ids[3]!)).toBeNull()
   })
 
   it("never counts a launchpad's own site", async () => {
@@ -233,7 +228,7 @@ describe("shared link row", () => {
         links: { telegram: null, twitter: null, website: "https://tsunami.trade" },
       }),
     )
-    expect(await sharedLinkRow(sql, TOKEN, ids[1]!)).toBeNull()
+    expect(await sharedLinkWarning(sql, TOKEN, ids[1]!)).toBeNull()
   })
 
   it("matches a token's name against an NFT collection's, case-insensitively and trimmed", async () => {
@@ -245,10 +240,9 @@ describe("shared link row", () => {
         links: { telegram: null, twitter: null, website: null },
       }),
     )
-    expect(await sharedLinkRow(sql, TOKEN, ids[1]!)).toEqual([
-      "⚠ shared",
-      "name also used by ORIGIN_ (NFT, 0x0000…aa02)",
-    ])
+    expect(await sharedLinkWarning(sql, TOKEN, ids[1]!)).toEqual(
+      "⚠ SAME NAME AS: ORIGIN_ (NFT, 0x0000…aa02)",
+    )
   })
 
   it("makes no row when a token's name matches another token's", async () => {
@@ -257,7 +251,7 @@ describe("shared link row", () => {
       launch({ token: addr(0xe1), name: "ORIGIN_", links: none3 }),
       launch({ token: TOKEN, name: "origin_", links: none3 }),
     )
-    expect(await sharedLinkRow(sql, TOKEN, ids[1]!)).toBeNull()
+    expect(await sharedLinkWarning(sql, TOKEN, ids[1]!)).toBeNull()
   })
 
   it("makes no row for a name used by 3 other collections", async () => {
@@ -269,7 +263,7 @@ describe("shared link row", () => {
       col(3),
       nftCollection({ contract: addr(0xc9), name: "ink cats", links: none }),
     )
-    expect(await sharedLinkRow(sql, addr(0xc9), ids[3]!)).toBeNull()
+    expect(await sharedLinkWarning(sql, addr(0xc9), ids[3]!)).toBeNull()
   })
 
   it("prefers the X over the website over the name", async () => {
@@ -295,14 +289,14 @@ describe("shared link row", () => {
         links: { twitter: "samex", website: "https://same.example", discord: null },
       }),
     )
-    expect((await sharedLinkRow(sql, addr(0xd3), ids[3]!))?.[1]).toBe(
-      "X also used by Other (NFT, 0x0000…00d0)",
+    expect(await sharedLinkWarning(sql, addr(0xd3), ids[3]!)).toBe(
+      "⚠ SAME X AS: Other (NFT, 0x0000…00d0)",
     )
-    expect((await sharedLinkRow(sql, addr(0xd1), ids[1]!))?.[1]).toBe(
-      "website also used by Other (NFT, 0x0000…00d0)",
+    expect(await sharedLinkWarning(sql, addr(0xd1), ids[1]!)).toBe(
+      "⚠ SAME WEBSITE AS: Other (NFT, 0x0000…00d0)",
     )
-    expect((await sharedLinkRow(sql, addr(0xd2), ids[2]!))?.[1]).toBe(
-      "name also used by Named (NFT, 0x0000…00d1)",
+    expect(await sharedLinkWarning(sql, addr(0xd2), ids[2]!)).toBe(
+      "⚠ SAME NAME AS: Named (NFT, 0x0000…00d1)",
     )
   })
 
@@ -312,8 +306,8 @@ describe("shared link row", () => {
       nftCollection({ contract: addr(0xd1), name: "Second", links: { ...none, twitter: "samex" } }),
       nftCollection({ contract: addr(0xd5), name: "Third", links: { ...none, twitter: "samex" } }),
     )
-    expect((await sharedLinkRow(sql, addr(0xd5), ids[2]!))?.[1]).toBe(
-      "X also used by First (NFT, 0x0000…00d9)",
+    expect(await sharedLinkWarning(sql, addr(0xd5), ids[2]!)).toBe(
+      "⚠ SAME X AS: First (NFT, 0x0000…00d9)",
     )
   })
 
@@ -333,24 +327,24 @@ describe("shared link row", () => {
           links: { telegram: null, twitter: null, website: site },
         }),
       )
-      expect(await sharedLinkRow(sql, TOKEN, ids[1]!)).toBeNull()
+      expect(await sharedLinkWarning(sql, TOKEN, ids[1]!)).toBeNull()
     }
   })
 
   it("ignores unconfirmed events", async () => {
     await insertEvents(sql, [originCol()], { confirmed: false })
     const ids = await put(tokenLaunch())
-    expect(await sharedLinkRow(sql, TOKEN, ids[0]!)).toBeNull()
+    expect(await sharedLinkWarning(sql, TOKEN, ids[0]!)).toBeNull()
   })
 
   it("gives the project seen first no row on a later event of its own either (accepted limit)", async () => {
     const ids = await put(laterCol({ verdict: "real" }), originCol(), laterCol({ verdict: "real" }))
-    expect(await sharedLinkRow(sql, LATER, ids[2]!)).toBeNull()
+    expect(await sharedLinkWarning(sql, LATER, ids[2]!)).toBeNull()
   })
 
   it("ignores events after the card's own", async () => {
     const ids = await put(tokenLaunch(), originCol())
-    expect(await sharedLinkRow(sql, TOKEN, ids[0]!)).toBeNull()
+    expect(await sharedLinkWarning(sql, TOKEN, ids[0]!)).toBeNull()
   })
 })
 
@@ -362,20 +356,20 @@ describe("on the cards", () => {
     nft,
     now: () => T0,
   })
-  const rowsOf = (c: Candidate) => (c.card as { rows: [string, string][] }).rows
+  const warningsOf = (c: Candidate) => (c.card as { warnings?: string[] }).warnings
 
-  it("adds the row to NEW TOKEN and keeps the creator's X link", async () => {
+  it("adds the warning to NEW TOKEN and keeps the creator's X link", async () => {
     await put(originCol(), tokenLaunch())
     const evs = await eventsAfter(sql, "0")
     const [c] = await rulesFor(evs.at(-1)!, ctx())
     expect(c!.alert).toBe("new")
-    expect(rowsOf(c!).at(-1)).toEqual(["⚠ shared", "X also used by ORIGIN_ (NFT, 0x0000…aa02)"])
+    expect(warningsOf(c!)?.at(-1)).toEqual("⚠ SAME X AS: ORIGIN_ (NFT, 0x0000…aa02)")
     expect((c!.card as { links: { label: string; url: string }[] }).links).toEqual([
       { label: "X", url: X },
     ])
   })
 
-  it("adds the row to UPCOMING MINT of a collection that uses an earlier project's X", async () => {
+  it("adds the warning to UPCOMING MINT of a collection that uses an earlier project's X", async () => {
     const copy = addr(0xee)
     await put(
       originCol(),
@@ -389,15 +383,14 @@ describe("on the cards", () => {
       out = await rulesFor(ev, ctx(nft), prev as never)
     }
     const up = out.find((c) => c.alert === "upcoming")!
-    expect((up.card as NftAlertCard).rows.at(-1)).toEqual([
-      "⚠ shared",
-      "X also used by ORIGIN_ (NFT, 0x0000…aa02)",
-    ])
+    expect((up.card as NftAlertCard).warnings?.at(-1)).toEqual(
+      "⚠ SAME X AS: ORIGIN_ (NFT, 0x0000…aa02)",
+    )
   })
 
-  it("adds no row to a card with no match", async () => {
+  it("adds no warning to a card with no match", async () => {
     await put(tokenLaunch())
     const [c] = await rulesFor((await eventsAfter(sql, "0")).at(-1)!, ctx())
-    expect(rowsOf(c!).some(([l]) => l === "⚠ shared")).toBe(false)
+    expect(warningsOf(c!)).toBeUndefined()
   })
 })

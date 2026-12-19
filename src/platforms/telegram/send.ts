@@ -22,13 +22,25 @@ export type PendingRow = {
   token: string | null
   card: Payload
   attempts: number
+  /** Set on a sent delivery whose card changed: the message to edit. */
+  message_id?: string | null
+  /** Whether that message carries a photo. */
+  sent_photo?: boolean | null
 }
 
-export type SendResult = { ok: true } | ({ ok: false } & Failure)
+export type SendResult =
+  | { ok: true; messageId?: number | undefined; photo?: boolean }
+  | ({ ok: false } & Failure)
 
-/** Sends one delivery, as a photo with the alert as caption or as plain text. Never throws. */
+/**
+ * Sends one delivery, as a photo with the alert as caption or as plain text, or edits its message when the row has
+ * one. Never throws.
+ */
 export function createSend(
-  api: Pick<Api, "sendMessage" | "sendPhoto">,
+  api: Pick<
+    Api,
+    "sendMessage" | "sendPhoto" | "editMessageText" | "editMessageCaption" | "editMessageMedia"
+  >,
   opts: {
     linksBase: string
     botUsername: string
@@ -80,7 +92,7 @@ export function createSend(
         return { ok: true }
       }
       const state = await mine?.token(chat, p.card.token).catch(() => undefined)
-      await opts.images.send(api, {
+      const message = {
         chat,
         thread,
         imageKey: p.card.token,
@@ -93,8 +105,16 @@ export function createSend(
           deliveryId: row.id,
           ...(state ? { state } : {}),
         }),
+      }
+      if (row.message_id == null) return { ok: true, ...(await opts.images.send(api, message)) }
+      const edit = await opts.images.edit(api, {
+        ...message,
+        messageId: Number(row.message_id),
+        photo: row.sent_photo === true,
       })
-      return { ok: true }
+      return edit.later
+        ? { ok: false, kind: "transient", description: "image not fetched yet" }
+        : { ok: true, photo: edit.photo }
     } catch (err) {
       return { ok: false, ...classify(err) }
     }

@@ -1,0 +1,271 @@
+import type { Api } from "grammy"
+import { afterAll, beforeEach, expect, inject, it, vi } from "vitest"
+import type { Card } from "../src/cards/card"
+import type { Sql } from "../src/db"
+import { pollOnce } from "../src/delivery/poller"
+import { createSender } from "../src/delivery/sender"
+import { createViewer } from "../src/delivery/viewer"
+import { createSend } from "../src/platforms/telegram/send"
+import type { Prices } from "../src/prices"
+import { allOff, basicPreset } from "../src/settings"
+import { addChat, addUser, listDeliveries, subscribe } from "./helpers/bot"
+import { insertEvents, resetDb } from "./helpers/db"
+import { addr, NATIVE, T0 } from "./helpers/events"
+import { okFetch, photoResult, testImages } from "./helpers/images"
+import { sentryLaunch } from "./helpers/sentrylauncher"
+
+const prices: Prices = { usd: () => 2500, symbol: (q) => (q === NATIVE ? "ETH" : "xStock") }
+const TOKEN = addr(0xd1)
+const L = sentryLaunch({ imageUrl: null })
+const details = (o: Record<string, unknown> = {}) =>
+  ({
+    v: 2,
+    type: "launchpad.details",
+    chainId: 57073,
+    launchpad: "sentrylauncher",
+    token: TOKEN,
+    txHash: `launchpad:details:${TOKEN}`,
+    logIndex: 0,
+    blockNumber: "5000",
+    blockTimestamp: T0 + 60,
+    imageUrl: "https://img.example/rekt.png",
+    links: { twitter: "https://x.com/rektink", website: null, telegram: null },
+    ...o,
+  }) as never
+
+let sql: Sql
+let t = 0
+const logs: string[] = []
+let message = 100
+const api = {
+  sendMessage: vi.fn(async () => ({ message_id: ++message })),
+  sendPhoto: vi.fn(async () => ({ ...photoResult(), message_id: ++message })),
+  editMessageText: vi.fn(async () => true),
+  editMessageCaption: vi.fn(async () => true),
+  editMessageMedia: vi.fn(async () => ({ ...photoResult("EDITED"), message_id: 1 })),
+}
+beforeEach(async () => {
+  await sql?.end()
+  sql = await resetDb(inject("databaseUrl"))
+  vi.clearAllMocks()
+  logs.length = 0
+  t = 1_000_000
+})
+afterAll(() => sql.end())
+
+const poll = () =>
+  pollOnce({
+    sql,
+    prices,
+    log: () => {},
+    report: () => {},
+    readHolds: async () => ({ pct: 0, now: false }),
+  })
+function sender() {
+  const { images } = testImages(okFetch() as unknown as typeof fetch)
+  const send = createSend(api as unknown as Api, {
+    linksBase: "https://go.test",
+    botUsername: "bot",
+    images,
+    viewer: createViewer(sql),
+  })
+  const s = createSender({
+    sql,
+    send,
+    notify: async () => {},
+    log: (_l, msg) => void logs.push(msg),
+    report: () => {},
+    now: () => t,
+  })
+  return async () => {
+    t += 5000
+    await s.tick()
+  }
+}
+/** A DM user (1) and a forum (-1001) with the NEW TOKEN feed; `images` sets the forum's setting. */
+async function chats(images = true) {
+  const feed = (kind: "private" | "supergroup", image: boolean) => {
+    const s = basicPreset(kind)
+    s.alerts.new = { on: true, image }
+    return s
+  }
+  const user = await addUser(sql, 1, feed("private", true))
+  await addChat(sql, -1001, "supergroup", feed("supergroup", images))
+  await sql`insert into bot.state (key, value) values ('events_cursor', '0')`
+  return user
+}
+const launchNow = async () => {
+  await insertEvents(sql, [{ ...L, blockTimestamp: Math.floor(Date.now() / 1000) }], {
+    writtenAt: Math.floor(Date.now() / 1000),
+  })
+  await poll()
+}
+const pending = async () =>
+  (await sql<{ n: number }[]>`select count(*)::int as n from bot.deliveries where edit_due`)[0]!.n
+
+type EditText = [
+  number,
+  number,
+  string,
+  { reply_markup: { inline_keyboard: { text: string }[][] } },
+]
+
+it("adds the logo and links to sent cards, keeping the rows and the button state (synthetic)", async () => {
+  const user = await chats()
+  await launchNow()
+  const tick = sender()
+  await tick()
+  expect(api.sendMessage).toHaveBeenCalledTimes(2)
+  await subscribe(sql, user, "watch", TOKEN)
+  const before = (api.sendMessage.mock.calls[0] as unknown as [number, string])[1]
+
+  await insertEvents(sql, [details()])
+  await poll()
+  await tick()
+
+  expect(api.editMessageMedia).toHaveBeenCalledTimes(2)
+  const calls = api.editMessageMedia.mock.calls as unknown as [
+    number,
+    number,
+    { type: string; caption: string },
+    { reply_markup: { inline_keyboard: { text: string }[][] } },
+  ][]
+  const dm = calls.find((c) => c[0] === 1)!
+  expect(dm[1]).toBeGreaterThan(100)
+  expect(dm[2].type).toBe("photo")
+  expect(dm[2].caption).toBe(`${before}\n<a href="https://x.com/rektink">X</a>`)
+  expect(dm[3].reply_markup.inline_keyboard[0]!.map((b) => b.text)).toEqual([
+    "Trade",
+    "Watching",
+    "Mute",
+  ])
+  expect(api.sendMessage).toHaveBeenCalledTimes(2)
+  expect(await pending()).toBe(0)
+})
+
+it("edits the links only in a chat with images off (synthetic)", async () => {
+  await chats(false)
+  await launchNow()
+  const tick = sender()
+  await tick()
+  await insertEvents(sql, [details()])
+  await poll()
+  await tick()
+  expect(api.editMessageMedia).toHaveBeenCalledTimes(1)
+  expect((api.editMessageMedia.mock.calls[0] as unknown as [number])[0]).toBe(1)
+  expect(api.editMessageText).toHaveBeenCalledTimes(1)
+  const [chat, , text] = api.editMessageText.mock.calls[0] as unknown as EditText
+  expect(chat).toBe(-1001)
+  expect(text).toContain(">X</a>")
+})
+
+it("edits the caption of a card already sent as a photo (synthetic)", async () => {
+  await chats()
+  await insertEvents(
+    sql,
+    [
+      {
+        ...L,
+        imageUrl: "https://img.example/old.png",
+        blockTimestamp: Math.floor(Date.now() / 1000),
+      },
+    ],
+    { writtenAt: Math.floor(Date.now() / 1000) },
+  )
+  await poll()
+  const tick = sender()
+  await tick()
+  await insertEvents(sql, [details({ imageUrl: null })])
+  await poll()
+  await tick()
+  expect(api.editMessageCaption).toHaveBeenCalledTimes(2)
+  expect(api.editMessageMedia).not.toHaveBeenCalled()
+  expect(api.editMessageText).not.toHaveBeenCalled()
+})
+
+it("updates a queued card before it is sent, with no edit (synthetic)", async () => {
+  await chats()
+  await launchNow()
+  await insertEvents(sql, [details()])
+  await poll()
+  await sender()()
+  expect(api.sendPhoto).toHaveBeenCalledTimes(2)
+  expect(api.sendMessage).not.toHaveBeenCalled()
+  expect(await pending()).toBe(0)
+})
+
+it("updates the card when launch and details are read in one batch (synthetic)", async () => {
+  await chats()
+  await insertEvents(sql, [{ ...L, blockTimestamp: Math.floor(Date.now() / 1000) }], {
+    writtenAt: Math.floor(Date.now() / 1000),
+  })
+  await insertEvents(sql, [details()])
+  await poll()
+  const rows = await listDeliveries(sql)
+  expect(rows.map((r) => (r.card as { card: Card }).card.imageUrl)).toEqual([
+    "https://img.example/rekt.png",
+    "https://img.example/rekt.png",
+  ])
+})
+
+it("edits a card that changed while it was being sent (synthetic)", async () => {
+  await chats()
+  await launchNow()
+  await insertEvents(sql, [details()])
+  api.sendMessage.mockImplementation(async () => {
+    await poll()
+    return { message_id: ++message }
+  })
+  const tick = sender()
+  await tick()
+  api.sendMessage.mockImplementation(async () => ({ message_id: ++message }))
+  expect(await pending()).toBe(2)
+  await tick()
+  expect(api.editMessageMedia).toHaveBeenCalledTimes(2)
+})
+
+it("sends new alerts before edits in the same chat (synthetic)", async () => {
+  await chats()
+  await launchNow()
+  const tick = sender()
+  await tick()
+  await insertEvents(sql, [details()])
+  await poll()
+  await sql`
+    insert into bot.deliveries (chat_id, chat_type, alert, dedupe_key, priority, event_ts, card)
+    values (1, 'private', 'devsell', 'x', 0, now(), ${sql.json({ type: "text", html: "sell" })})`
+  await tick()
+  expect((api.editMessageMedia.mock.calls as unknown as [number][]).map((c) => c[0])).toEqual([
+    -1001,
+  ])
+  await tick()
+  expect(api.editMessageMedia).toHaveBeenCalledTimes(2)
+})
+
+it("logs a failed edit and sends nothing new (synthetic)", async () => {
+  await chats()
+  await launchNow()
+  const tick = sender()
+  await tick()
+  await insertEvents(sql, [details({ imageUrl: null })])
+  await poll()
+  api.editMessageText.mockRejectedValue(new Error("message to edit not found"))
+  await tick()
+  expect(logs).toContain("card edit failed")
+  expect(await pending()).toBe(0)
+  await tick()
+  expect(api.editMessageText).toHaveBeenCalledTimes(2)
+  expect(api.sendMessage).toHaveBeenCalledTimes(2)
+  expect((await listDeliveries(sql)).map((r) => r.status)).toEqual(["sent", "sent"])
+})
+
+it("does nothing for a token with no card (synthetic)", async () => {
+  await addUser(sql, 1, allOff(basicPreset("private")))
+  await sql`insert into bot.state (key, value) values ('events_cursor', '0')`
+  await launchNow()
+  await insertEvents(sql, [details()])
+  await poll()
+  await sender()()
+  for (const f of Object.values(api)) expect(f).not.toHaveBeenCalled()
+  expect(await listDeliveries(sql)).toEqual([])
+})

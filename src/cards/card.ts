@@ -12,6 +12,8 @@ export type Card = {
   launchpadKey: LaunchpadKey
   rows: [label: string, value: string][]
   links: { label: "X" | "Telegram" | "Website"; url: string }[]
+  /** Lines in bold under the rows, each starting with ⚠. Absent on cards without one. */
+  warnings?: string[]
   token: string
   imageUrl: string | null
   /** Set by BIG BUY/SELL: who traded and in which transaction, for the explorer links under the rows. */

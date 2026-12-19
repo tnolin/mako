@@ -114,10 +114,50 @@ export function createSender(deps: SenderDeps) {
     await notify(r.chat_id, `topic:${r.alert}`, { alert: r.alert as AlertKind })
   }
 
-  async function settle(r: PendingRow, res: SendResult) {
+  /** A card that changed since this copy of it was read still needs an edit. */
+  const changed = (r: PendingRow) =>
+    sql`card <> ${sql.json(r.card as unknown as postgres.JSONValue)}`
+
+  /** A failed edit is logged and given up; the message stays as it was. Chats are not paused for it. */
+  async function settleEdit(r: PendingRow, res: SendResult) {
     const gap = r.chat_type === "private" ? 1000 : 3000
     if (res.ok || res.kind === "not_modified") {
-      await sql`update bot.deliveries set status = 'sent', sent_at = now() where id = ${r.id}`
+      const photo = res.ok && res.photo !== undefined ? res.photo : (r.sent_photo ?? false)
+      await sql`
+        update bot.deliveries set edit_due = ${changed(r)}, sent_photo = ${photo}, attempts = 0
+        where id = ${r.id}`
+      nextAt.set(r.chat_id, now() + gap)
+      return
+    }
+    if (res.kind === "retry_after") {
+      nextAt.set(r.chat_id, now() + (res.retryAfter ?? 5) * 1000)
+      return
+    }
+    const attempts = r.attempts + 1
+    const retry = res.kind === "transient" && attempts < MAX_ATTEMPTS
+    await sql`
+      update bot.deliveries set edit_due = ${retry}, attempts = ${attempts}, error = ${res.description}
+      where id = ${r.id}`
+    if (!retry)
+      deps.log("warn", "card edit failed", {
+        chatId: r.chat_id,
+        alert: r.alert,
+        error: res.description,
+      })
+    nextAt.set(r.chat_id, now() + (retry ? 5000 : gap))
+  }
+
+  async function settle(r: PendingRow, res: SendResult) {
+    if (r.message_id != null) return settleEdit(r, res)
+    const gap = r.chat_type === "private" ? 1000 : 3000
+    if (res.ok || res.kind === "not_modified") {
+      const message = res.ok ? res.messageId : undefined
+      // Only a token card can be edited. A NEW TOKENS card can gain entries while it is sent; it stays as sent.
+      await sql`
+        update bot.deliveries set status = 'sent', sent_at = now(), message_id = ${message ?? null},
+          sent_photo = ${res.ok ? (res.photo ?? false) : false}, attempts = 0,
+          edit_due = ${message !== undefined && r.card.type === "card"} and ${changed(r)}
+        where id = ${r.id}`
       nextAt.set(r.chat_id, now() + gap)
       return
     }
@@ -218,6 +258,20 @@ export function createSender(deps: SenderDeps) {
         .filter((r) => (nextAt.get(r.chat_id) ?? 0) <= t)
         .sort((a, b) => a.priority - b.priority || a.created_at.getTime() - b.created_at.getTime())
         .slice(0, budget)
+      // Edits take what new alerts leave: none in a chat with an alert ready.
+      if (ready.length < budget) {
+        const busy = new Set(heads.map((r) => r.chat_id))
+        const edits = await sql<(PendingRow & { priority: number; created_at: Date })[]>`
+          select distinct on (chat_id) id::text, chat_id::text, chat_type, thread_id, alert, token, card,
+                 attempts, priority, created_at, message_id::text, sent_photo
+          from bot.deliveries where edit_due
+          order by chat_id, sent_at`
+        ready.push(
+          ...edits
+            .filter((r) => !busy.has(r.chat_id) && (nextAt.get(r.chat_id) ?? 0) <= t)
+            .slice(0, budget - ready.length),
+        )
+      }
       let settleFailed = false
       await Promise.all(
         ready.map(async (r) => {

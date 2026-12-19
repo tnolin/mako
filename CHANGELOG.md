@@ -2,6 +2,13 @@
 
 Notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.12.0] - 2026-12-19
+
+### Added
+
+- Cards name the HKT and wANTx pairs.
+- Dollar values and dollar-based alerts for pairs InkyPump doesn't list, such as HKT, wANTx, wGOOGLx and kBTC, priced from Hookit's API.
+
 ## [0.11.0] - 2026-12-19
 
 ### Added

@@ -13,6 +13,10 @@ export function renderRows(rows: Card["rows"]): string[] {
   return rows.map(([l, v]) => `<code>${escapeHtml(l.padEnd(width))}${escapeHtml(v)}</code>`)
 }
 
+/** Warnings in bold, with a blank line before them. The caller's next block starts with its own blank line. */
+const renderWarnings = (warnings: string[] | undefined): string[] =>
+  warnings?.length ? ["", ...warnings.map((w) => `<b>${escapeHtml(w)}</b>`)] : []
+
 const EXPLORER = "https://explorer.inkonchain.com"
 const ADDRESS = /^0x[0-9a-fA-F]{40}$/
 const TX_HASH = /^0x[0-9a-fA-F]{64}$/
@@ -39,6 +43,7 @@ export function renderCard(card: Card): string {
     "",
     ...rows,
     ...(trade ? [trade] : []),
+    ...renderWarnings(card.warnings),
     "",
     `CA   <code>${escapeHtml(card.token)}</code>`,
   ]
@@ -64,6 +69,7 @@ export function renderNftAlert(card: NftAlertCard): string {
     `${escapeHtml(card.name)}${card.verified ? " ✓" : ""} · ${escapeHtml(card.marketplace)}`,
     "",
     ...renderRows(card.rows),
+    ...renderWarnings(card.warnings),
   ]
   if (addrs.length > 0) {
     lines.push(

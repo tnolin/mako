@@ -37,7 +37,7 @@ export function makeCard(
   }
 }
 
-export function creatorLinks(l: LaunchEvent): Card["links"] {
+export function creatorLinks(l: Pick<LaunchEvent, "links">): Card["links"] {
   const out: Card["links"] = []
   const x = safeUrl(l.links.twitter)
   const tg = safeUrl(l.links.telegram)

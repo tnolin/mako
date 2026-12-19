@@ -31,11 +31,16 @@ const row = (over: Partial<PendingRow> = {}): PendingRow => ({
 })
 const tgError = (description: string, method = "sendPhoto") =>
   new GrammyError("x", { ok: false, error_code: 400, description }, method, {})
+const PHOTO = { ok: true, messageId: 1, photo: true }
+const TEXT = { ok: true, messageId: undefined, photo: false }
 const media = tgError("Bad Request: failed to get HTTP URL content")
 function api() {
   return {
     sendMessage: vi.fn(async () => ({}) as never),
     sendPhoto: vi.fn(async () => photoResult() as never),
+    editMessageText: vi.fn(async () => true as never),
+    editMessageCaption: vi.fn(async () => true as never),
+    editMessageMedia: vi.fn(async () => true as never),
   }
 }
 function setup(cached: Record<string, string> = {}, fetchFn = okFetch()) {
@@ -59,7 +64,7 @@ const textCall = (a: ReturnType<typeof api>, i = 0) =>
 it("sends a cached file_id as a photo with the alert as caption, in the topic, without fetching", async () => {
   const a = api()
   const s = setup({ [card.token]: "CACHED" })
-  expect(await createSend(a, s.opts)(row())).toEqual({ ok: true })
+  expect(await createSend(a, s.opts)(row())).toEqual(PHOTO)
   const [chat, photo, o] = photoCall(a)
   expect(chat).toBe(-1001)
   expect(photo).toBe("CACHED")
@@ -75,7 +80,7 @@ it("sends a cached file_id as a photo with the alert as caption, in the topic, w
 it("fetches the image once, uploads it padded and stores the largest file_id", async () => {
   const a = api()
   const s = setup()
-  expect(await createSend(a, s.opts)(row())).toEqual({ ok: true })
+  expect(await createSend(a, s.opts)(row())).toEqual(PHOTO)
   expect(s.fetchFn).toHaveBeenCalledOnce()
   const [url, init] = s.fetchFn.mock.calls[0] as unknown as [string, { signal: AbortSignal }]
   expect(url).toBe(card.imageUrl)
@@ -110,7 +115,7 @@ it("sends text with the preview disabled and does not fetch again for an hour af
   const a = api()
   const fetchFn = vi.fn(async (_url: unknown, _init?: unknown) => imageResponse({ status: 404 }))
   const s = setup({}, fetchFn)
-  expect(await createSend(a, s.opts)(row())).toEqual({ ok: true })
+  expect(await createSend(a, s.opts)(row())).toEqual(TEXT)
   expect(a.sendPhoto).not.toHaveBeenCalled()
   expect(textCall(a)[2]).toMatchObject({
     parse_mode: "HTML",
@@ -132,7 +137,7 @@ it("falls back to text when the fetch throws", async () => {
     {},
     vi.fn(async () => Promise.reject(new TypeError("fetch failed"))),
   )
-  expect(await createSend(a, s.opts)(row())).toEqual({ ok: true })
+  expect(await createSend(a, s.opts)(row())).toEqual(TEXT)
   expect(a.sendMessage).toHaveBeenCalledOnce()
 })
 
@@ -142,7 +147,7 @@ it("deletes a cached file_id Telegram rejects and sends the alert as text", asyn
     tgError("Bad Request: wrong file identifier/HTTP URL specified"),
   )
   const s = setup({ [card.token]: "STALE" })
-  expect(await createSend(a, s.opts)(row())).toEqual({ ok: true })
+  expect(await createSend(a, s.opts)(row())).toEqual(TEXT)
   expect(s.rows.has(card.token)).toBe(false)
   expect(a.sendMessage).toHaveBeenCalledOnce()
   // The next alert re-uploads and stores a fresh id.
@@ -155,7 +160,7 @@ it("falls back to text on a media error after uploading, and stores nothing", as
   const a = api()
   a.sendPhoto.mockRejectedValueOnce(media)
   const s = setup()
-  expect(await createSend(a, s.opts)(row())).toEqual({ ok: true })
+  expect(await createSend(a, s.opts)(row())).toEqual(TEXT)
   expect(a.sendMessage).toHaveBeenCalledOnce()
   expect(s.rows.size).toBe(0)
 })
@@ -166,7 +171,7 @@ it("falls back to text, keeping the cached id, when the chat allows text but not
     tgError("Bad Request: not enough rights to send photos to the chat"),
   )
   const s = setup({ [card.token]: "CACHED" })
-  expect(await createSend(a, s.opts)(row())).toEqual({ ok: true })
+  expect(await createSend(a, s.opts)(row())).toEqual(TEXT)
   expect(a.sendMessage).toHaveBeenCalledOnce()
   expect(s.rows.get(card.token)).toBe("CACHED")
 })
@@ -182,7 +187,7 @@ it("still reports success when the cache write fails after the photo went out", 
   const a = api()
   const s = setup()
   vi.mocked(s.cache.put).mockRejectedValueOnce(new Error("db down"))
-  expect(await createSend(a, s.opts)(row())).toEqual({ ok: true })
+  expect(await createSend(a, s.opts)(row())).toEqual(PHOTO)
 })
 
 it("sends text when the caption would pass 1,024 characters", async () => {
@@ -191,7 +196,7 @@ it("sends text when the caption would pass 1,024 characters", async () => {
   const long = { ...card, rows: [["note", "x".repeat(1100)]] as Card["rows"] }
   expect(
     await createSend(a, s.opts)(row({ card: { type: "card", card: long, image: true } })),
-  ).toEqual({ ok: true })
+  ).toEqual(TEXT)
   expect(a.sendPhoto).not.toHaveBeenCalled()
   expect(a.sendMessage).toHaveBeenCalledOnce()
   expect(s.fetchFn).not.toHaveBeenCalled()
@@ -357,7 +362,7 @@ it("sends the alert with inactive buttons when the state lookup fails, and never
   }
   expect(
     await createSend(a, { ...s.opts, viewer })(row({ chat_id: "100", chat_type: "private" })),
-  ).toEqual({ ok: true })
+  ).toEqual(PHOTO)
   expect(photoCall(a)[2]!.reply_markup).toMatchObject({
     inline_keyboard: [[{ text: "Trade" }, { text: "Watch" }, { text: "Mute" }]],
   })

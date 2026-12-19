@@ -195,8 +195,8 @@ importers:
   .:
     dependencies:
       '@ink-indexer/events':
-        specifier: github:tnolin/ink-indexer#events-v6&path:/packages/events
-        version: https://codeload.github.com/tnolin/ink-indexer/tar.gz/4f311fba4e2f2a57a9811cae37f3042f84b075a5#path:/packages/events
+        specifier: github:tnolin/ink-indexer#events-v7&path:/packages/events
+        version: https://codeload.github.com/tnolin/ink-indexer/tar.gz/2660586956e78fdfbc4eef26f1478fff0063c216#path:/packages/events
       '@sentry/node':
         specifier: 11.21.0
         version: 11.21.0
@@ -660,8 +660,8 @@ packages:
     cpu: [x64]
     os: [win32]
 
-  '@ink-indexer/events@https://codeload.github.com/tnolin/ink-indexer/tar.gz/4f311fba4e2f2a57a9811cae37f3042f84b075a5#path:/packages/events':
-    resolution: {gitHosted: true, integrity: sha512-umL3ByQ1vc9G8y7It7g5Efm5qMMZLPJ2YrVKRFI2ih8rnWH4lLnw9Y5nOhysmVDAxoP/KnELmX4xxwxRv5hNwA==, path: /packages/events, tarball: https://codeload.github.com/tnolin/ink-indexer/tar.gz/4f311fba4e2f2a57a9811cae37f3042f84b075a5}
+  '@ink-indexer/events@https://codeload.github.com/tnolin/ink-indexer/tar.gz/2660586956e78fdfbc4eef26f1478fff0063c216#path:/packages/events':
+    resolution: {gitHosted: true, integrity: sha512-/osFujcqR8OaruIbbe0MH3axKLbe8fGd26BMD+8xWpvuVXW1y3i3Py3LANeKCmbwXEbud1Wwk2DBzSzndguDfg==, path: /packages/events, tarball: https://codeload.github.com/tnolin/ink-indexer/tar.gz/2660586956e78fdfbc4eef26f1478fff0063c216}
     version: 0.0.0
 
   '@isaacs/nonrecursive-glob-match@1.1.0':
@@ -1797,7 +1797,7 @@ snapshots:
   '@img/sharp-win32-x64@0.35.5':
     optional: true
 
-  '@ink-indexer/events@https://codeload.github.com/tnolin/ink-indexer/tar.gz/4f311fba4e2f2a57a9811cae37f3042f84b075a5#path:/packages/events': {}
+  '@ink-indexer/events@https://codeload.github.com/tnolin/ink-indexer/tar.gz/2660586956e78fdfbc4eef26f1478fff0063c216#path:/packages/events': {}
 
   '@isaacs/nonrecursive-glob-match@1.1.0': {}
 

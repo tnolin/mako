@@ -1,5 +1,6 @@
 import type {
   IndexerEvent,
+  LaunchDetailsEvent,
   LaunchEvent,
   NftCollectionEvent,
   NftDropEvent,
@@ -16,6 +17,7 @@ import type { DevHolds, HoldsReq } from "../rpc"
 import { type Candidate, rulesFor, withDevHolds } from "../rules/index"
 import { PumpArm } from "../rules/pump-arm"
 import { PRIORITY } from "../settings"
+import { applyPatch, type CardPatch, cardPatch } from "./details"
 import {
   FLOOD_WINDOW_S,
   type FloodRow,
@@ -143,6 +145,7 @@ async function write(
   all: Delivery[],
   cursor: string,
   floods: FloodRow[] = [],
+  patches: CardPatch[] = [],
 ): Promise<void> {
   await sql.begin(async (tx) => {
     // The audience was read before this write (DEV SELL waits on RPC), so a user may have deleted their
@@ -219,6 +222,8 @@ async function write(
             ), '[]'::jsonb))
           where bot.deliveries.status = 'pending'`
     }
+    // After the inserts: a launch and its details can be read in one batch.
+    for (const p of patches) await applyPatch(tx, p)
     for (const r of rows.filter((r) => r.supersedesBonding)) {
       await tx`
         update bot.deliveries set status = 'superseded'
@@ -314,6 +319,11 @@ async function processBatch(
     }
   }
   if (skipped === 0) limiter.ok("rule")
+  const patches: CardPatch[] = []
+  for (const ev of events) {
+    if (ev.p.type === "launchpad.details")
+      patches.push(await cardPatch(sql, ev as Row<LaunchDetailsEvent>, log))
+  }
   const flooded = launches.filter((l) => starts.has(l.id))
   const aud = await loadAudience(sql, [...new Set(cands.map((c) => c.target))], now())
   const pumps = (deps.pumpArm ?? new PumpArm()).draft()
@@ -336,7 +346,7 @@ async function processBatch(
     return m === null || id < m ? id : m
   }, null)
   const firstCursor = firstDev === null ? lastId : String(firstDev - 1n)
-  await write(sql, rest, firstCursor, floods)
+  await write(sql, rest, firstCursor, floods, patches)
   // The re-arm state takes the changes of the events the cursor has passed, so a failed second write is routed
   // again from the state the events before it left.
   pumps.commit(firstCursor)

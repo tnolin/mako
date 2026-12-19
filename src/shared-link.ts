@@ -10,8 +10,15 @@ import { shortAddr } from "./nft/card"
  */
 export const SHARED_LINK_COMMON_MIN = 3
 
-/** The row's label on a NEW TOKEN or first-appearance NFT card. */
-export const SHARED_ROW_LABEL = "⚠ shared"
+/**
+ * `warnings` with `shared` in place of any earlier shared-link warning: after the serial creator warning, before the
+ * others.
+ */
+export function withSharedWarning(warnings: string[], shared: string): string[] {
+  const out = warnings.filter((w) => !w.startsWith("⚠ SAME "))
+  out.splice(out[0]?.startsWith("⚠ SERIAL ") ? 1 : 0, 0, shared)
+  return out
+}
 
 const X_HOSTS = new Set(["x.com", "twitter.com"])
 /** X paths whose first segment is not an account. */
@@ -120,16 +127,16 @@ function sharedBy(self: Keys, p: LinkProject): { x: boolean; site: boolean; name
 }
 
 /**
- * The shared-link row for the token or collection `entity` as of event `uptoId`, or null. It names the earliest
+ * The shared-link warning for the token or collection `entity` as of event `uptoId`, or null. It names the earliest
  * project, first seen before this one, that goes by the same X account, else the same website, else (for an NFT
  * collection) the same name. A link used by SHARED_LINK_COMMON_MIN other projects or more is not an identity.
  * A project the gate marked filtered is never named. This states what the links show; it does not hide anything.
  */
-export async function sharedLinkRow(
+export async function sharedLinkWarning(
   sql: Sql,
   entity: string,
   uptoId: string,
-): Promise<[string, string] | null> {
+): Promise<string | null> {
   const me = await linkProjectOf(sql, entity, uptoId)
   if (!me) return null
   const mine = keysOf(me)
@@ -141,8 +148,8 @@ export async function sharedLinkRow(
   }))
   for (const [what, field] of [
     ["X", "x"],
-    ["website", "site"],
-    ["name", "name"],
+    ["WEBSITE", "site"],
+    ["NAME", "name"],
   ] as const) {
     const hits = others.filter((o) => o.by[field])
     if (hits.length === 0 || hits.length >= SHARED_LINK_COMMON_MIN) continue
@@ -151,10 +158,7 @@ export async function sharedLinkRow(
       .sort((a, b) => (BigInt(a.p.firstId) < BigInt(b.p.firstId) ? -1 : 1))[0]
     if (!first) continue
     const name = clean(first.p.name, 32) || shortAddr(first.p.entity)
-    return [
-      SHARED_ROW_LABEL,
-      `${what} also used by ${name} (${kindOf(first.p)}, ${shortAddr(first.p.entity)})`,
-    ]
+    return `⚠ SAME ${what} AS: ${name} (${kindOf(first.p)}, ${shortAddr(first.p.entity)})`
   }
   return null
 }

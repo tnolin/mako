@@ -24,6 +24,8 @@ export type NftAlertCard = {
   /** The collection's name in NFTX's URLs, validated; null when there is none. */
   nftxSlug: string | null
   rows: [label: string, value: string][]
+  /** Lines in bold under the rows, each starting with ⚠. Absent on cards without one. */
+  warnings?: string[]
   contract: string
   /** More tap-to-copy address lines under CA (NEW COLLECTION: the token). */
   extra: [label: string, address: string][]

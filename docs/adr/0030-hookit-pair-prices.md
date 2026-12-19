@@ -15,7 +15,7 @@ A quote currency other than ETH, WETH and the stablecoins, with no fresh InkyPum
 
 The response is untrusted:
 
-- the body is read up to 2 MB, and a redirect is refused;
+- the body is read up to 4 MB, and a redirect is refused;
 - only a finite number above zero counts as a price;
 - a currency whose pools differ by more than 5% has no price.
 

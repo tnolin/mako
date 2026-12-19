@@ -3,6 +3,8 @@
 Date: 2026-11-01
 Status: Accepted
 
+Amended by ADR 0030: pairs InkyPump does not price use Hookit's price.
+
 ## Context
 
 Graduated tokens trade in Uniswap v4 pools held by more than one PoolManager: Uniswap's and Calamari's. Each PoolManager has its own StateView, and a token's pool can move to a new pool id after it graduates. Quote currencies are no longer all 18 decimals: USDC, USDG and USD₮0 have 6, kBTC and uniBTC have 8.

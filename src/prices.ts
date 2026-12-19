@@ -4,8 +4,11 @@ import { QUOTE_ASSETS, shortAddress } from "./quotes"
 export const NATIVE = "0x0000000000000000000000000000000000000000"
 const KRAKEN = "https://api.kraken.com/0/public/Ticker?pair=XETHZUSD"
 const INKY = "https://inkypump.com/api/xstocks/quote-assets?chainId=57073&pageSize=100"
+const HOOKIT = "https://www.hookit.fun/api/launches"
+const HOOKIT_MAX_BYTES = 4 * 1024 * 1024
 const ETH_FRESH_MS = 10 * 60_000
-const XSTOCK_FRESH_MS = 30 * 60_000
+/** Freshness of InkyPump's and Hookit's prices. */
+const PAIR_FRESH_MS = 30 * 60_000
 const OUTAGE_MS = 30 * 60_000
 
 const WETH = "0x4200000000000000000000000000000000000006"
@@ -58,6 +61,36 @@ export function parseXstocks(json: unknown): Map<string, { usd: number | null; s
   return out
 }
 
+/** USD per quote currency from Hookit's launch list, which repeats the quote's price on every pool. */
+export function parseHookit(json: unknown): Map<string, number> {
+  const range = new Map<string, { min: number; max: number }>()
+  const pools = (json as { pools?: unknown })?.pools
+  for (const p of Array.isArray(pools) ? pools : []) {
+    const { quoteAddress: quote, quoteUsd: usd } = (p ?? {}) as Record<string, unknown>
+    if (typeof quote !== "string" || typeof usd !== "number") continue
+    if (!Number.isFinite(usd) || usd <= 0) continue
+    const key = quote.toLowerCase()
+    const r = range.get(key)
+    range.set(key, { min: Math.min(usd, r?.min ?? usd), max: Math.max(usd, r?.max ?? usd) })
+  }
+  const out = new Map<string, number>()
+  // Pools that differ by more than 5% leave no way to tell which price is right.
+  for (const [quote, { min, max }] of range) if (max <= min * 1.05) out.set(quote, min)
+  return out
+}
+
+/** The body as JSON, read no further than `limit` bytes. */
+async function cappedJson(res: Response, limit: number): Promise<unknown> {
+  const chunks: Uint8Array[] = []
+  let size = 0
+  for await (const chunk of res.body ?? []) {
+    size += chunk.byteLength
+    if (size > limit) throw new Error(`response over ${limit} bytes`)
+    chunks.push(chunk)
+  }
+  return JSON.parse(Buffer.concat(chunks).toString("utf8"))
+}
+
 export type Prices = {
   /** USD per whole quote token, or null when no fresh price exists. */
   usd(quote: string): number | null
@@ -74,9 +107,14 @@ export function createPrices(deps: {
   const { fetch: f = fetch, now = Date.now, log, report = () => {} } = deps
   let eth: { usd: number; at: number } | undefined
   let xs: { map: Map<string, { usd: number | null; symbol: string }>; at: number } | undefined
-  const outage = { eth: { since: 0, reported: false }, xs: { since: 0, reported: false } }
+  let hk: { map: Map<string, number>; at: number } | undefined
+  const outage = {
+    eth: { since: 0, reported: false },
+    xs: { since: 0, reported: false },
+    hk: { since: 0, reported: false },
+  }
 
-  const health = (key: "eth" | "xs", ok: boolean, label: string) => {
+  const health = (key: keyof typeof outage, ok: boolean, label: string) => {
     const o = outage[key]
     if (ok) {
       o.since = 0
@@ -90,11 +128,12 @@ export function createPrices(deps: {
     }
   }
 
-  const get = async (url: string) => {
-    const res = await f(url, { signal: AbortSignal.timeout(10_000) })
+  const request = async (url: string, init?: RequestInit) => {
+    const res = await f(url, { ...init, signal: AbortSignal.timeout(10_000) })
     if (!res.ok) throw new Error(`HTTP ${res.status}`)
-    return res.json()
+    return res
   }
+  const get = async (url: string) => (await request(url)).json()
 
   const refreshEth = async () => {
     try {
@@ -115,7 +154,19 @@ export function createPrices(deps: {
     } catch (err) {
       log("warn", "xStock prices fetch failed", { error: String(err) })
     }
-    health("xs", xs !== undefined && now() - xs.at < XSTOCK_FRESH_MS, "xStock/USD")
+    health("xs", xs !== undefined && now() - xs.at < PAIR_FRESH_MS, "xStock/USD")
+  }
+
+  const refreshHookit = async () => {
+    try {
+      const res = await request(HOOKIT, { redirect: "error" })
+      const map = parseHookit(await cappedJson(res, HOOKIT_MAX_BYTES))
+      if (map.size === 0) throw new Error("no prices in response")
+      hk = { map, at: now() }
+    } catch (err) {
+      log("warn", "Hookit pair prices fetch failed", { error: String(err) })
+    }
+    health("hk", hk !== undefined && now() - hk.at < PAIR_FRESH_MS, "Hookit pair/USD")
   }
 
   return {
@@ -123,8 +174,9 @@ export function createPrices(deps: {
       const q = quote.toLowerCase()
       if (q === NATIVE || q === WETH) return eth && now() - eth.at < ETH_FRESH_MS ? eth.usd : null
       if (DOLLAR_QUOTES.has(q)) return 1
-      if (!xs || now() - xs.at >= XSTOCK_FRESH_MS) return null
-      return xs.map.get(q)?.usd ?? null
+      const fresh = <T extends { at: number }>(feed: T | undefined) =>
+        feed && now() - feed.at < PAIR_FRESH_MS ? feed : undefined
+      return fresh(xs)?.map.get(q)?.usd ?? fresh(hk)?.map.get(q) ?? null
     },
     symbol(quote) {
       const q = quote.toLowerCase()
@@ -132,13 +184,17 @@ export function createPrices(deps: {
       return xs?.map.get(q)?.symbol ?? SEED_SYMBOLS[q] ?? QUOTE_ASSETS[q]?.symbol ?? shortAddress(q)
     },
     async refresh() {
-      await Promise.all([refreshEth(), refreshXstocks()])
+      await Promise.all([refreshEth(), refreshXstocks(), refreshHookit()])
     },
     start() {
       void refreshEth()
       void refreshXstocks()
+      void refreshHookit()
       const a = setInterval(() => void refreshEth(), 60_000)
-      const b = setInterval(() => void refreshXstocks(), 5 * 60_000)
+      const b = setInterval(() => {
+        void refreshXstocks()
+        void refreshHookit()
+      }, 5 * 60_000)
       return () => {
         clearInterval(a)
         clearInterval(b)

@@ -107,6 +107,17 @@ Alert settings are edited in the user's DM, for the user and for each group or c
 
 **Shared links:** a NEW TOKEN, UPCOMING MINT, MINT STARTING, NEW COLLECTION or NOW ON NFTX card gets one `⚠ shared` row when an earlier token or collection uses the same X account, else the same website, else the same name as an NFT collection, and the row names it. A handle, host or name used by 3 or more other projects, a launchpad or marketplace site, and a collection the quality checks filtered are never matched. The card still sends, and the creator's links stay on it.
 
+**USD prices** of a quote currency come from the first source in this table that applies:
+
+| Quote | Source | Read every | Fresh for |
+| --- | --- | --- | --- |
+| ETH, WETH | Kraken's ETH/USD ticker | 1 minute | 10 minutes |
+| USDG, USDC, USD₮0 | Fixed at $1 | | |
+| Pairs InkyPump lists | InkyPump's quote asset list | 5 minutes | 30 minutes |
+| Other pairs | Hookit's launch list (ADR 0030) | 5 minutes | 30 minutes |
+
+A currency with no fresh price shows no dollar value.
+
 **USD gates:** the PUMPING feed minimum, the $1,000 pool BIG minimum and MCAP TARGET need a current USD price for the quote asset (ADR 0022). Without one, bonded PUMPING reaches watchers only, and pool BIG BUY/SELL and MCAP TARGET send nothing to anyone, watchers included.
 
 ## Interaction design

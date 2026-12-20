@@ -12,6 +12,7 @@ import {
   bondOf,
   creatorStats,
   devTradesOf,
+  duplicateLaunches,
   latestSwapPerPool,
   launchOf,
   type Row,
@@ -142,6 +143,7 @@ export async function rulesFor(
     const stats = await creatorStats(ctx.sql, p.creator, ev.id, p.launchpad)
     // Checked before the other queries: the creator's best market cap is slowest for the creators dropped here.
     if (isSerialLauncher(p, stats)) return []
+    if (sentry && (await duplicateLaunches(ctx.sql, [ev.id])).has(ev.id)) return []
     const [trades, swaps, best, sameName] = await Promise.all([
       tradesOf(ctx.sql, p.token),
       // A token that starts in a pool makes its dev buy as a swap in the launch transaction.

@@ -2,6 +2,14 @@
 
 Notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.13.2] - 2026-12-20
+
+### Changed
+
+- Sentry launches using a name that 10 or more earlier tokens have are not announced.
+- A creator's 3rd and later Sentry launches within 24 hours are not announced.
+- Sentry launches repeating the creator's earlier name or ticker are not announced.
+
 ## [0.13.1] - 2026-12-20
 
 ### Fixed

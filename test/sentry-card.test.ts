@@ -50,7 +50,9 @@ async function newCard(...events: Parameters<typeof insertEvents>[1]): Promise<C
 
 /** A token of the creator's and one swap on it at market cap `mcap` ETH (synthetic). */
 const traded = (n: number, mcap: number) => {
-  const l = sentryLaunch({ creator: C, token: addr(0x900 + n), name: `T${n}` })
+  // More than a day before the card's launch.
+  const blockTimestamp = T0 - 90_000
+  const l = sentryLaunch({ creator: C, token: addr(0x900 + n), name: `T${n}`, blockTimestamp })
   return [l, swap({ token: l.token, poolId: l.poolId!, athMarketCap: eth(mcap) })]
 }
 
@@ -108,7 +110,7 @@ describe("warnings", () => {
   it.each([
     [0, undefined],
     [1, "⚠ 1 earlier token named Rekt Ink"],
-    [13, "⚠ 13 earlier tokens named Rekt Ink"],
+    [9, "⚠ 9 earlier tokens named Rekt Ink"],
   ])(
     "counts %s earlier tokens with the same name on any launchpad (synthetic)",
     async (n, line) => {

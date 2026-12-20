@@ -45,7 +45,7 @@ MAKO currently works with:
 
 | Alert | When it fires |
 | --- | --- |
-| NEW TOKEN | A token launches, unless its creator has 10 or more launches and none bonded. A Sentry token is not announced when its creator has 10 or more earlier Sentry launches. When more than 10 launch on one launchpad within 5 minutes, they are grouped into one message per minute until it slows down. Chimera launches are announced by NEW COLLECTION instead. |
+| NEW TOKEN | A token launches, unless its creator has 10 or more launches and none bonded. A Sentry token is not announced when its creator has 10 or more earlier Sentry launches. It is also not announced when it is the creator's 3rd or later Sentry launch in 24 hours, when the creator launched the same name or ticker before, or when 10 or more earlier tokens have the name. When more than 10 launch on one launchpad within 5 minutes, they are grouped into one message per minute until it slows down. Chimera launches are announced by NEW COLLECTION instead. |
 | BONDING | A token's bonding curve passes 80% or 90%. A 50% mark can be turned on in My alerts. |
 | PUMPING | On the curve: the curve rises 15 points or more within 10 minutes, at most once an hour per token in each chat. In a pool (after bonding, or from launch for Hookit, Chimera and Sentry tokens): the market cap rises 20% or more over its lowest point in the last 10 minutes (15%, 30% or 50% can be chosen), once until the rise falls back under 5%. Feeds get it from a $50K market cap (adjustable); watched tokens always do. |
 | BONDED | A token fills its curve and its liquidity moves to a Uniswap pool. |

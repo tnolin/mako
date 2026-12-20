@@ -291,7 +291,7 @@ const SAME_X = "⚠ SAME X AS: Other (token, 0x0000…0700)"
 async function sharedX() {
   await chats()
   const links = { twitter: "https://x.com/other", website: null, telegram: null }
-  await insertEvents(sql, [launch({ token: addr(0x700), name: "Other", links })])
+  await insertEvents(sql, [launch({ token: addr(0x700), name: "Other", ticker: "OTHER", links })])
   const now = Math.floor(Date.now() / 1000)
   await insertEvents(sql, [{ ...L, links, blockTimestamp: now }], { writtenAt: now })
   await poll()

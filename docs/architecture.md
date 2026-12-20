@@ -55,7 +55,7 @@ Alert settings are edited in the user's DM, for the user and for each group or c
 
 | Alert | Fires when |
 | --- | --- |
-| NEW TOKEN | A token is created, unless its creator has 10 or more launches and none bonded |
+| NEW TOKEN | A token is created, unless its creator has 10 or more launches and none bonded. Sentry tokens have their own rules, below |
 | BONDING | A token's curve passes 80% or 90% (50% is optional) |
 | PUMPING | A token's curve rises 15 points within 10 minutes; in a pool (after bonding, or from launch for a Hookit, Chimera or Sentry token), its market cap rises a chat's threshold (+15%, +20%, +30% or +50%) over the 10-minute low (ADR 0021, ADR 0024) |
 | BONDED | A token bonds and its liquidity moves to a pool |
@@ -104,6 +104,15 @@ Alert settings are edited in the user's DM, for the user and for each group or c
 **Dedupe:** one alert per token per threshold. Curve PUMPING has a per-token cooldown; bonded PUMPING re-arms when the 10-minute gain falls under +5%. A bond alert replaces any pending progress alert for that token. NFT alerts dedupe on the sale or stage they describe.
 
 **Creator sell:** a sell by the launch's creator wallet, on the curve or in the pool, fires DEV SELL, with realized PnL from the creator's curve trades and pool swaps and the creator's current share of supply.
+
+**Sentry launches without a NEW TOKEN** (ADRs 0029 and 0032):
+
+- The creator has 10 or more earlier Sentry launches.
+- It is the creator's 3rd or later Sentry launch within 24 hours, by block time.
+- The creator launched the same name or ticker before, on any launchpad.
+- 10 or more earlier tokens on any launchpad have the same name.
+
+Names and tickers ignore case and outer spaces, and empty ones match nothing. These launches also stay out of flood detection and NEW TOKENS cards. Every other alert, watches and `/t` work for them.
 
 **Sentry cards:** NEW TOKEN shows the starting market cap, a trade fee above 1% and the best market cap of the creator's earlier tokens. It warns from the creator's 3rd launch and counts earlier launches with the same name. A logo or links listed after the launch are edited into the cards already sent (ADR 0031).
 

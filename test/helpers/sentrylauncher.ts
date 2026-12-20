@@ -1,6 +1,6 @@
 import type { Address, LaunchEvent, SwapEvent } from "@ink-indexer/events"
 import { UNISWAP_V4_POOL_MANAGER } from "../../src/pool"
-import { addr, hash, launch } from "./events"
+import { addr, hash, launch, T0 } from "./events"
 
 /** The PoolManager of Sentry V5 pools. V4 pools use Uniswap's. */
 export const CALAMARI_POOL_MANAGER: Address = "0x6e4723a612831afb9f5b2a5ae22723c37aab9560"
@@ -18,7 +18,10 @@ export function sentryLaunch(o: Partial<LaunchEvent> = {}): LaunchEvent {
   })
 }
 
-/** `n` earlier Sentry launches by `creator`, on tokens from addr(from), alternating V4 and V5 (synthetic). */
+/**
+ * `n` earlier Sentry launches by `creator`, on tokens from addr(from), alternating V4 and V5. Each has its own name
+ * and ticker and is more than a day before the next, so none counts as a duplicate (synthetic).
+ */
 export function sentryLaunches(
   n: number,
   creator: Address,
@@ -29,6 +32,9 @@ export function sentryLaunches(
     sentryLaunch({
       creator,
       token: addr(from + i),
+      name: `Sentry ${from + i}`,
+      ticker: `S${from + i}`,
+      blockTimestamp: T0 - (n - i) * 90_000,
       ...(i % 2 ? { poolManager: CALAMARI_POOL_MANAGER } : {}),
       ...o,
     }),

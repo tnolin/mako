@@ -65,7 +65,7 @@ const pumpGainOk = (s: Settings, c: Candidate): boolean =>
 
 export function feedAccepts(s: Settings, c: Candidate): boolean {
   // A custom hook can do anything with a trade, so only the people who watch the token receive it.
-  if (c.customHook) return false
+  if (c.customHook || c.feedBlocked) return false
   if (!s.alerts[c.alert].on) return false
   // Without a USD price the floor can't be checked, so the feed doesn't get it.
   if (c.pump)
@@ -172,13 +172,14 @@ export function route(
   const out: Delivery[] = []
   // Curve PUMPING waits an hour per chat and token. A candidate's own earlier row (crash re-run, reorg
   // re-insert) and later pumps never cool it. Bonded PUMPING re-arms instead: once per gain, per recipient.
+  const sentThisHour = (chatId: string, c: Candidate) =>
+    (aud.lastPump.get(`${chatId}:${c.target}`) ?? []).some(
+      (p) => p.key !== c.dedupeKey && p.ts <= c.eventTs && p.ts > c.eventTs - 3600,
+    )
   const cooling = (chatId: string, c: Candidate) =>
     c.pump
-      ? pumps.fired(c.pump.token, chatId)
-      : c.alert === "pumping" &&
-        (aud.lastPump.get(`${chatId}:${c.target}`) ?? []).some(
-          (p) => p.key !== c.dedupeKey && p.ts <= c.eventTs && p.ts > c.eventTs - 3600,
-        )
+      ? pumps.fired(c.pump.token, chatId) || (c.hourlyPump === true && sentThisHour(chatId, c))
+      : c.alert === "pumping" && sentThisHour(chatId, c)
   const push = (
     c: Candidate,
     chatId: string,

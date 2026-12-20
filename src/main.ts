@@ -1,5 +1,6 @@
 import { buildDeps } from "./app"
 import { connect, migrate } from "./db"
+import { startDexChecks } from "./delivery/dex-checks"
 import { createNotify } from "./delivery/notices"
 import { initCursor, nftCutoff, startPoller } from "./delivery/poller"
 import { startRetention } from "./delivery/retention"
@@ -100,6 +101,10 @@ const stopSender = startSender({
   report,
 })
 
+const stopDexChecks = deps.dex
+  ? startDexChecks({ sql, dex: deps.dex, log, report: (m) => reporter.message(m) })
+  : () => {}
+
 const server = createLinkServer({
   target: tradeTarget(launchpads),
   join: () => referralLink("inkypump"),
@@ -155,6 +160,7 @@ const shutdown = async () => {
   stopping = true
   log("info", "shutting down")
   stopPoller()
+  stopDexChecks()
   stopReminders()
   stopSender()
   stopPrices()

@@ -1,5 +1,6 @@
 import type { LaunchEvent, SwapEvent, TradeEvent } from "@ink-indexer/events"
 import { quoteUnits, valueText } from "../cards/money"
+import type { Sql } from "../db"
 import { age, bar, usd } from "../format"
 import { type Row, swapsOf, tradesOf } from "../history"
 import { PRIORITY } from "../settings"
@@ -16,7 +17,30 @@ const FRESH_S = 1800
 const HOUR_S = 3600
 
 /** `setAt` is target_set_at as exact epoch seconds (a decimal string), which tells two settings of one amount apart. */
-type TargetRow = { kind: "u" | "c"; id: string; usd: number; setUsd: number; setAt: string }
+export type TargetRow = { kind: "u" | "c"; id: string; usd: number; setUsd: number; setAt: string }
+
+/** The targets on `token` that a market cap of `mcapUsd` at `ts` (unix seconds) reaches. */
+export async function targetHits(
+  sql: Sql,
+  token: string,
+  ts: number,
+  mcapUsd: number,
+): Promise<TargetRow[]> {
+  return sql<TargetRow[]>`
+    select 'u' as kind, user_id::text as id, target_usd::float8 as usd, target_set_usd::float8 as "setUsd",
+      extract(epoch from target_set_at)::text as "setAt"
+    from bot.subscriptions
+    where kind = 'watch' and target = ${token} and target_usd is not null
+      and target_set_at <= to_timestamp(${ts})
+      and ((target_up and ${mcapUsd}::numeric >= target_usd) or (not target_up and ${mcapUsd}::numeric <= target_usd))
+    union all
+    select 'c', chat_id::text, target_usd::float8, target_set_usd::float8,
+      extract(epoch from target_set_at)::text
+    from bot.chat_token_watches
+    where target = ${token} and target_usd is not null
+      and target_set_at <= to_timestamp(${ts})
+      and ((target_up and ${mcapUsd}::numeric >= target_usd) or (not target_up and ${mcapUsd}::numeric <= target_usd))`
+}
 
 /**
  * MCAP TARGET: one candidate per watch whose target this trade or swap reached, bound to that user or chat. A target
@@ -34,20 +58,7 @@ export async function mcapTargets(
   const price = ctx.prices.usd(p.quoteAsset)
   if (price === null) return []
   const mcapUsd = quoteUnits(p.marketCap, p.quoteAsset) * price
-  const rows = await ctx.sql<TargetRow[]>`
-    select 'u' as kind, user_id::text as id, target_usd::float8 as usd, target_set_usd::float8 as "setUsd",
-      extract(epoch from target_set_at)::text as "setAt"
-    from bot.subscriptions
-    where kind = 'watch' and target = ${p.token} and target_usd is not null
-      and target_set_at <= to_timestamp(${p.blockTimestamp})
-      and ((target_up and ${mcapUsd}::numeric >= target_usd) or (not target_up and ${mcapUsd}::numeric <= target_usd))
-    union all
-    select 'c', chat_id::text, target_usd::float8, target_set_usd::float8,
-      extract(epoch from target_set_at)::text
-    from bot.chat_token_watches
-    where target = ${p.token} and target_usd is not null
-      and target_set_at <= to_timestamp(${p.blockTimestamp})
-      and ((target_up and ${mcapUsd}::numeric >= target_usd) or (not target_up and ${mcapUsd}::numeric <= target_usd))`
+  const rows = await targetHits(ctx.sql, p.token, p.blockTimestamp, mcapUsd)
   if (rows.length === 0) return []
   const from = p.blockTimestamp - HOUR_S
   const [curve, swaps] = await Promise.all([

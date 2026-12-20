@@ -139,11 +139,14 @@ async function clearTarget(
   return hit.length > 0
 }
 
-/** Inserts deliveries and moves the cursor in one short transaction. No network calls inside. */
-async function write(
+/**
+ * Inserts deliveries and moves the event cursor in one short transaction; a null cursor leaves it, for alerts
+ * that come from no indexer event. No network calls inside.
+ */
+export async function write(
   sql: Sql,
   all: Delivery[],
-  cursor: string,
+  cursor: string | null,
   floods: FloodRow[] = [],
   patches: CardPatch[] = [],
 ): Promise<void> {
@@ -229,6 +232,7 @@ async function write(
         update bot.deliveries set status = 'superseded'
         where chat_id = ${r.chatId} and token = ${r.token} and alert = 'bonding' and status = 'pending'`
     }
+    if (cursor === null) return
     await tx`
       insert into bot.state (key, value) values ('events_cursor', ${cursor})
       on conflict (key) do update set value = excluded.value`

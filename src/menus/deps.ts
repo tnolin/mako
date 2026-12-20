@@ -1,4 +1,5 @@
 import type { Sql } from "../db"
+import type { DexScreener } from "../dexscreener"
 import type { Logger } from "../log"
 import type { ItemReader } from "../nft/opensea"
 import type { NftState } from "../nft/state"
@@ -15,6 +16,8 @@ export type BotDeps = {
   images: Images
   /** Bonded token cards read the live pool price through this. Absent: cards use the bonded-at row. */
   readSqrtPrice?: ReadSqrtPrice
+  /** Tokens outside the supported launchpads are looked up here. Absent: they are not found. */
+  dex?: DexScreener
   /** Public base URL of the Trade redirect. */
   linksBase: string
   /** The poller's NFT collection state; undefined until it is loaded. Absent: no NFT screens. */

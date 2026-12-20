@@ -1,4 +1,5 @@
 import type { Sql } from "./db"
+import { createDexScreener } from "./dexscreener"
 import { log } from "./log"
 import type { BotDeps } from "./menus/deps"
 import { createItemReader } from "./nft/opensea"
@@ -43,6 +44,7 @@ export function buildDeps(
     images,
     readSqrtPrice: rpcSqrtPrice(env.INK_RPC_URL || DEFAULT_RPC),
     nft: o.nft,
+    dex: createDexScreener(),
     ...(items ? { items } : {}),
   }
   // DEV SELL and bonded PUMPING cards show the creator's balance, read over RPC.

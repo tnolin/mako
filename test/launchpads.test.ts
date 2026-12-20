@@ -48,6 +48,12 @@ it("tradeTarget routes an ink.fun token to ink.fun", () => {
   )
 })
 
+it("tradeTarget sends a token it doesn't know to its DexScreener page", () => {
+  expect(tradeTarget(new TokenLaunchpads(), { INKYPUMP_REF_CODE: "MAKO" })(CA)).toBe(
+    `https://dexscreener.com/ink/${CA}`,
+  )
+})
+
 it("names every launchpad from config", () => {
   expect(launchpadNames()).toBe("InkyPump, ink.fun, Tsunami, Hookit, Chimera or Sentry")
 })

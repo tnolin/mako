@@ -1,6 +1,6 @@
 # Architecture
 
-MAKO sends real-time alerts for tokens and NFTs on Ink to Telegram. It reads normalized events from [ink-indexer](https://github.com/tnolin/ink-indexer) and turns them into alerts, cards and menus. The protocols it covers are listed in ink-indexer's [event sources](https://github.com/tnolin/ink-indexer/blob/main/docs/architecture.md#event-sources).
+MAKO sends real-time alerts for tokens and NFTs on Ink to Telegram. It reads normalized events from [ink-indexer](https://github.com/tnolin/ink-indexer) and turns them into alerts, cards and menus. Tokens with no launch event are read from DexScreener (ADR 0033). The protocols it covers are listed in ink-indexer's [event sources](https://github.com/tnolin/ink-indexer/blob/main/docs/architecture.md#event-sources).
 
 ## Users
 
@@ -45,6 +45,8 @@ MAKO sends real-time alerts for tokens and NFTs on Ink to Telegram. It reads nor
 
 Rules and delivery don't depend on the chat platform. The Telegram adapter renders the payload.
 
+Tokens with no launch event have a loop of their own (`src/delivery/dex-checks`, every 60 seconds). It reads DexScreener and writes to the same queue without moving the event cursor.
+
 NFT events are applied to the collection state before anything else, so history from the indexer's backfill still builds the state. Rules skip NFT events older than the alerts start time (`NFT_ALERTS_SINCE`, or the time the bot first ran with NFT rules), so backfilled history sends nothing.
 
 ## Alerts
@@ -62,6 +64,8 @@ Alert settings are edited in the user's DM, for the user and for each group or c
 | DEV SELL | The launch's creator wallet sells its token |
 | BIG BUY / BIG SELL | One trade of 5% (2.5% or 10%) or more of the bond target, or in a pool (after bonding, or from launch for a Hookit, Chimera or Sentry token) of the pool's quote side before the trade, worth at least $1,000 |
 | MCAP TARGET | A watched token's market cap reaches the user's or chat's target (ADR 0020) |
+
+**Tokens with no launch event** (ADR 0033) have PUMPING and MCAP TARGET, from their market cap over the last 10 minutes. A check sends nothing when the pool changed or liquidity is under $1,000. PUMPING is sent at most once an hour per token in each chat. Watchers always get it; a feed also needs $25,000 of 24-hour volume, $5,000 of 1-hour volume, $10,000 of liquidity and its market cap minimum. The tokens checked are the watched ones and those in DexScreener's WETH and ETH pools, read every 2 minutes.
 
 **NFT alerts, All collections**
 
@@ -133,7 +137,7 @@ A currency with no fresh price shows no dollar value.
 
 ## Interaction design
 
-Buttons are the main interface, and slash commands open the same screens. Pasting a token or collection address, or an OpenSea link, opens its card.
+Buttons are the main interface, and slash commands open the same screens. Pasting a token or collection address, or an OpenSea link, opens its card. An address is tried as a launch event, then an NFT collection, then on DexScreener.
 
 **Main menu** (`/start`, `/menu`)
 
@@ -149,7 +153,7 @@ Tokens and NFTs list the discovery screens: Hot now, Near bonding and Recently b
 
 **Buttons:** an active state is green and reads Watching, Muted or Reminder set; tapping it undoes it. Alert switches are green when on and grey when off. Group buttons never change state: Watch and Remind me open the user's DM.
 
-**Token card buttons:** Trade, Watch, Refresh, Explorer.
+**Token card buttons:** Trade, Watch, Refresh, Explorer. A token with no launch event has Chart, which opens DexScreener, in place of Trade.
 **NFT collection card buttons:** the 1h, 24h, 7d and 30d windows, Watch, Recent sales, View.
 **Group settings** open in the admin's DM from `/setup`'s Open settings button: Token alerts, NFT alerts, Watched tokens, Watched NFTs, Pause, Remove MAKO.
 
@@ -157,7 +161,7 @@ Tokens and NFTs list the discovery screens: Hot now, Near bonding and Recently b
 
 | Group | Commands |
 | --- | --- |
-| Lookup | `/t <address>` token card · `/nft <collection> [1h\|24h\|7d\|30d]` collection card · `/nft <collection> <id>` one NFT |
+| Lookup | `/t <token>` token card · `/nft <collection> [1h\|24h\|7d\|30d]` collection card · `/nft <collection> <id>` one NFT |
 | Watching | `/watch <token or collection> [mcap]` · `/alerts` |
 | Group admin | `/setup` · `/route` |
 | Utility | `/start` · `/menu` · `/help` · `/deletedata` |
@@ -169,6 +173,8 @@ In a group `/watch` is for admins and watches for the chat. A token is found by 
 1. Header: ticker, name, launchpad, phase (curve or bonded).
 2. Rows: market cap, volume and trades, age, and the creator's trades. A bonded token shows when it bonded.
 3. Button rows.
+
+A token with no launch event shows market cap, liquidity, 24-hour volume and trades, and pool age.
 
 When the token has an image, the card is the caption of a square photo. A bonded token's card shows its current market cap, read from the token's Uniswap v4 pool.
 
@@ -194,6 +200,7 @@ The bot owns the `bot` schema in the same Postgres as the indexer. It reads `ind
 | `commands_daily` | Daily command counts |
 | `user_actions` | Button and command events with no user column, for product metrics |
 | `notices` | Admin notices already sent to a chat, one per reason |
+| `dex_tokens` | Name, ticker, image and links of watched or muted tokens with no launch event |
 | `token_images` | The Telegram file id of each uploaded token image |
 | `state` | Key-value state such as the poller cursor and the NFT alerts start time |
 
@@ -205,13 +212,14 @@ The bot owns the `bot` schema in the same Postgres as the indexer. It reads `ind
 - Launch floods: when a launchpad has more than 10 launches in 5 minutes, its individual NEW TOKEN alerts stop. Every chat with NEW TOKEN on gets one notice per flood, then one NEW TOKENS card per minute listing that minute's launches, until it slows down. Floods are worked out from the launch events alone, so a restart or replay gives the same result.
 - The NFT state is rebuilt from the cursor after a failed pass, so a collection turning real is seen once.
 - Group and channel settings are admin-only, with a live admin check on every tap.
+- DexScreener requests run apart from the event poller and the sender. A failed one skips its tokens until the next minute, and 30 minutes of failures are reported once. Lookups are capped at 20 a minute.
 - Secrets live in env vars. A secret scanner runs in CI.
 
 ## Links and referrals
 
-Outbound trade and marketplace links carry referral codes where the platform offers one (InkyPump). ink.fun, Tsunami, Hookit and Sentry links are plain. Chimera links are plain too and open its home page, since it has no public token pages.
+Outbound trade and marketplace links carry referral codes where the platform offers one (InkyPump). ink.fun, Tsunami, Hookit and Sentry links are plain. Chimera links are plain too and open its home page, since it has no public token pages. DexScreener has no referral code.
 
-- Trade buttons open `go.makobot.xyz/t/<address>`, which redirects to the token on its launchpad with `?ref=<code>`. InkyPump tags a visitor who arrives with `?ref=`.
+- Trade buttons open `go.makobot.xyz/t/<address>`, which redirects to the token on its launchpad with `?ref=<code>`, or to its DexScreener page when it has no launch event (the Chart button uses the same link). InkyPump tags a visitor who arrives with `?ref=`.
 - The Tokens screen links the launchpad through `go.makobot.xyz/inkypump`, which redirects to the launchpad's referral join page.
 - NFT buttons (View, Recent sales, the NFT card) open OpenSea through `go.makobot.xyz/n/…`. OpenSea links carry no referral code. NFTX cards open the NFTX page through `go.makobot.xyz/n/x/<slug>` and `go.makobot.xyz/n/xi/<slug>/<id>`, or `go.makobot.xyz/p/nftx` when a card has no slug. The NFTs screen links OpenSea and NFTX through `go.makobot.xyz/p/…`.
 - The redirects log a click with no user data. Clicks on the join link have no token and kind `join`.

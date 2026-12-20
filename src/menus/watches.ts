@@ -2,6 +2,8 @@ import type { Bot, Context } from "grammy"
 import type { InlineKeyboardButton } from "grammy/types"
 import { logAction } from "../actions"
 import { quoteUnits } from "../cards/money"
+import { storeDexToken } from "../dex-tokens"
+import type { DexToken } from "../dexscreener"
 import { clean, escapeHtml } from "../format"
 import { lastMarketOf, latestSwapPerPool, launchOf } from "../history"
 import { stateName } from "../nft/card"
@@ -22,16 +24,16 @@ import {
 import { classify } from "../platforms/telegram/errors"
 import { btn, btnOn, findAddress, isAdmin, type Kb, show, stateBtn } from "../platforms/telegram/ui"
 import { deepestPool } from "../pool"
-import { findTokens } from "../tokens"
+import { searchTokens } from "../tokens"
 import { chatKind, chatTitle, NOT_ADMIN } from "./alerts"
 import { chatCode } from "./chat-code"
 import {
   dm,
+  LOOKUP_UNAVAILABLE,
   NOT_FOUND,
   popup,
   TARGET_BAD_AMOUNT,
   TARGET_NO_PRICE,
-  TARGET_PICK,
   TARGET_REPLACED,
   TARGET_SET,
   TARGET_TOKENS_ONLY,
@@ -40,6 +42,7 @@ import {
 } from "./copy"
 import type { BotDeps } from "./deps"
 import { COPY, openMatch } from "./nft"
+import { pickToken } from "./pick"
 import { ensureUser, findUser, NO_USER, type User } from "./users"
 import {
   addChatWatch,
@@ -262,9 +265,8 @@ export function parseWatchArgs(text: string): {
 }
 
 /** A collection whose slug or whole name is the query, not one that only contains it. */
-const exactCollection = (state: NftState, q: string) => state.matches(q).some((m) => m.tier <= 2)
-
-const shortCa = (ca: string) => `${ca.slice(0, 6)}…${ca.slice(-4)}`
+export const exactCollection = (state: NftState, q: string) =>
+  state.matches(q).some((m) => m.tier <= 2)
 
 /**
  * Watches a token with a market cap target, for the user in a DM or for the chat in a group, and sends one reply.
@@ -277,19 +279,31 @@ async function watchWithTarget(
   targetUsd: number,
   fresh: boolean,
 ): Promise<void> {
-  const l = (await launchOf(deps.sql, ca))!
-  const name = clean(l.p.name, 64) || `$${clean(l.p.ticker, 32) || "?"}`
-  // A multi-pair token's market cap is its deepest pool's, so a target is measured there.
-  const deep =
-    (l.p.markets?.length ?? 0) > 1
-      ? deepestPool(await latestSwapPerPool(deps.sql, ca), deps.prices)
-      : null
-  const market = deep
-    ? { marketCap: BigInt(deep.p.marketCap), quote: deep.p.quoteAsset }
-    : await lastMarketOf(deps.sql, ca)
-  const price = market ? deps.prices.usd(market.quote) : null
-  if (!market || price === null) return void (await replyHere(ctx, TARGET_NO_PRICE(name), false))
-  const nowUsd = quoteUnits(market.marketCap, market.quote) * price
+  const l = await launchOf(deps.sql, ca)
+  let name: string
+  let nowUsd: number | null = null
+  let dex: DexToken | null = null
+  if (l) {
+    name = clean(l.p.name, 64) || `$${clean(l.p.ticker, 32) || "?"}`
+    // A multi-pair token's market cap is its deepest pool's, so a target is measured there.
+    const deep =
+      (l.p.markets?.length ?? 0) > 1
+        ? deepestPool(await latestSwapPerPool(deps.sql, ca), deps.prices)
+        : null
+    const market = deep
+      ? { marketCap: BigInt(deep.p.marketCap), quote: deep.p.quoteAsset }
+      : await lastMarketOf(deps.sql, ca)
+    const price = market ? deps.prices.usd(market.quote) : null
+    if (market && price !== null) nowUsd = quoteUnits(market.marketCap, market.quote) * price
+  } else {
+    const t = (await deps.dex?.lookup(ca)) ?? null
+    if (t === null || t === "unavailable")
+      return void (await replyHere(ctx, t ? LOOKUP_UNAVAILABLE : NOT_FOUND, false))
+    name = t.name
+    nowUsd = t.mcap
+    dex = t
+  }
+  if (nowUsd === null) return void (await replyHere(ctx, TARGET_NO_PRICE(name), false))
   if (ctx.chat?.type === "private") {
     const found = fresh
       ? await ensureUser(deps.sql, ctx.from!.id)
@@ -297,6 +311,7 @@ async function watchWithTarget(
     if (!found.user) return void (await ctx.reply(NO_USER))
     if ((await addWatch(deps, found.user, ca)) === "limit")
       return void (await ctx.reply(WATCH_LIMIT))
+    if (dex) await storeDexToken(deps.sql, dex)
     const old = await setTarget(deps, { userId: found.user.id }, ca, targetUsd, nowUsd)
     await ctx.reply(
       old === null
@@ -310,6 +325,7 @@ async function watchWithTarget(
   const chatId = String(ctx.chat!.id)
   if ((await addChatWatch(deps, chatId, ca)) === "limit")
     return void (await replyHere(ctx, WATCH_LIMIT))
+  if (dex) await storeDexToken(deps.sql, dex)
   const old = await setTarget(deps, { chatId }, ca, targetUsd, nowUsd)
   await replyHere(
     ctx,
@@ -355,32 +371,25 @@ async function watchCommand(ctx: Context, deps: BotDeps, raw: string): Promise<v
   const { query, targetUsd, badAmount } = parsed
   if (badAmount) return void (await replyHere(ctx, TARGET_BAD_AMOUNT, false))
   const ca = findAddress(query)
-  if (ca && (await launchOf(deps.sql, ca))) return watchOne(ctx, deps, ca, targetUsd, true)
+  // A supported token, or any address that is not a collection's, which DexScreener may know.
+  if (ca && ((await launchOf(deps.sql, ca)) || (deps.dex && !state?.get(ca))))
+    return watchOne(ctx, deps, ca, targetUsd, true)
   // A plain name (no `$`, no amount) that is exactly a collection's name or slug watches the collection, as
   // /watch did before tokens could be named; `$TICKER` or an address picks the token.
   const plainName = !ca && targetUsd === null && !query.startsWith("$")
   const collectionFirst = plainName && state !== undefined && exactCollection(state, query)
-  const hits = ca || collectionFirst ? [] : await findTokens(deps.sql, query)
+  const found = ca || collectionFirst ? null : await searchTokens(deps.sql, deps.dex, query)
+  const hits = found?.hits ?? []
   if (hits.length === 1) return watchOne(ctx, deps, hits[0]!.token, targetUsd, true)
   if (hits.length > 1) {
-    const bare = query.replace(/^\$/, "").toLowerCase()
-    const byTicker = hits.find((t) => t.ticker?.toLowerCase() === bare)
-    const called = byTicker ? `$${clean(byTicker.ticker, 32)}` : query
-    const kb: Kb = hits.map((t) => [
-      btn(
-        `${clean(t.name, 20) || `$${clean(t.ticker, 20) || "?"}`} · ${shortCa(t.token)}`,
-        `wt:${t.token}:${targetUsd === null ? 0 : Math.round(targetUsd)}`,
-      ),
-    ])
     // The typed command may create the user, so the tap that follows finds one; taps never create users.
     const fresh = isDm ? await ensureUser(deps.sql, ctx.from!.id) : null
-    await ctx.reply(TARGET_PICK(called), {
-      reply_markup: { inline_keyboard: kb },
-      message_thread_id:
-        ctx.msg && "is_topic_message" in ctx.msg && ctx.msg.is_topic_message
-          ? ctx.msg.message_thread_id
-          : undefined,
-    })
+    await pickToken(
+      ctx,
+      query,
+      hits,
+      (token) => `wt:${token}:${targetUsd === null ? 0 : Math.round(targetUsd)}`,
+    )
     // Action first, then the welcome card, as /start does for deep links.
     if (fresh?.created) await sendWelcome(ctx, fresh.user.settings)
     return
@@ -390,6 +399,8 @@ async function watchCommand(ctx: Context, deps: BotDeps, raw: string): Promise<v
   // A market cap target is for tokens: a collection named with an amount is refused, not watched.
   if (targetUsd !== null && (m.kind === "one" || matchCollection(state, query).kind === "one"))
     return void (await replyHere(ctx, TARGET_TOKENS_ONLY, false))
+  if (m.kind === "none" && found?.unavailable)
+    return void (await replyHere(ctx, LOOKUP_UNAVAILABLE, false))
   if (m.kind !== "one") return openMatch(ctx, deps, state, m, text, "24h")
   const contract = m.contract
   const name = collectionName(deps, contract)
@@ -539,7 +550,7 @@ export function registerWatches(bot: Bot, deps: BotDeps): void {
       return void (await ctx.answerCallbackQuery({ text: NOT_ADMIN, show_alert: true }))
     await ctx.answerCallbackQuery().catch(() => {})
     const ca = ctx.match[1]!
-    if (!(await launchOf(deps.sql, ca))) return void (await ctx.reply(NOT_FOUND))
+    if (!deps.dex && !(await launchOf(deps.sql, ca))) return void (await ctx.reply(NOT_FOUND))
     const usd = Number(ctx.match[2])
     await watchOne(ctx, deps, ca, usd > 0 ? usd : null, false)
   })

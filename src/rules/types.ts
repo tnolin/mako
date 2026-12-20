@@ -31,6 +31,10 @@ export type Candidate = {
   supersedesBonding?: boolean
   /** The token's launch uses a custom hook, so no feed carries it; watchers still do. */
   customHook?: boolean
+  /** PUMPING only reaches watchers: the token is below the feed minimums. */
+  feedBlocked?: true
+  /** PUMPING of a token with no launch event: at most once an hour per token in each chat, beside the re-arm. */
+  hourlyPump?: true
   /** NFT: the collection passes the quality checks, so the All collections feed may carry it. */
   feedEligible?: boolean
   /**

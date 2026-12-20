@@ -80,7 +80,7 @@ export function parseHookit(json: unknown): Map<string, number> {
 }
 
 /** The body as JSON, read no further than `limit` bytes. */
-async function cappedJson(res: Response, limit: number): Promise<unknown> {
+export async function cappedJson(res: Response, limit: number): Promise<unknown> {
   const chunks: Uint8Array[] = []
   let size = 0
   for await (const chunk of res.body ?? []) {

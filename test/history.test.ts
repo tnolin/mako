@@ -388,7 +388,7 @@ describe("launches around a Sentry serial launcher", () => {
     const db = await resetDb(inject("databaseUrl"))
     try {
       const ids = await insertEvents(db, events)
-      const marks = await launchesAround(db, T0, ids.at(-1)!)
+      const marks = await launchesAround(db, 0, ids.at(-1)!)
       return { ids, seen: marks.map((m) => m.id) }
     } finally {
       await db.end()
@@ -402,7 +402,13 @@ describe("launches around a Sentry serial launcher", () => {
 
   it("counts only Sentry launches toward the 10 (synthetic)", async () => {
     const hookit = Array.from({ length: 10 }, (_, i) =>
-      launch({ token: addr(0x500 + i), creator: C, launchpad: "hookit" }),
+      launch({
+        token: addr(0x500 + i),
+        creator: C,
+        launchpad: "hookit",
+        name: `H${i}`,
+        ticker: `H${i}`,
+      }),
     )
     const { ids, seen } = await around([...hookit, sentryLaunch({ creator: C })])
     expect(seen).toEqual(ids)
@@ -415,4 +421,23 @@ describe("launches around a Sentry serial launcher", () => {
     ])
     expect(seen).toEqual(ids)
   })
+})
+
+it("leaves duplicate Sentry launches out of the launches around an event (synthetic)", async () => {
+  const db = await resetDb(inject("databaseUrl"))
+  try {
+    const l = (n: number, o = {}) =>
+      sentryLaunch({
+        token: addr(0x700 + n),
+        creator: addr(0x7c),
+        name: "Dup",
+        ticker: `D${n}`,
+        ...o,
+      })
+    const ids = await insertEvents(db, [l(1), l(2), l(3, { creator: addr(0x7d) })])
+    const marks = await launchesAround(db, T0, ids.at(-1)!)
+    expect(marks.map((m) => m.id)).toEqual([ids[0], ids[2]])
+  } finally {
+    await db.end()
+  }
 })

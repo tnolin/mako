@@ -29,6 +29,12 @@ export type NewTokenStats = {
 /** The launch count at which a creator can be a serial launcher, whose launches send no NEW TOKEN. */
 export const SERIAL_LAUNCHER_MIN_LAUNCHES = 10
 
+/** A Sentry launch with this many earlier tokens of its name, on any launchpad, sends no NEW TOKEN. */
+export const COPIED_NAME_MIN = 10
+
+/** A creator's Sentry launches within 24 hours from which they send no NEW TOKEN. */
+export const DAILY_LAUNCH_LIMIT = 3
+
 /**
  * On Sentry, a creator with that many earlier Sentry launches. Elsewhere, a creator with that many launches and
  * none bonded; a token that starts in a pool never bonds, so those launches always send.

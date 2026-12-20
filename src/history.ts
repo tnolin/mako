@@ -11,7 +11,11 @@ import type { Sql } from "./db"
 import type { LaunchMark } from "./delivery/flood"
 import { current } from "./events"
 import { SENTRY } from "./launchpads"
-import { SERIAL_LAUNCHER_MIN_LAUNCHES } from "./rules/new-token"
+import {
+  COPIED_NAME_MIN,
+  DAILY_LAUNCH_LIMIT,
+  SERIAL_LAUNCHER_MIN_LAUNCHES,
+} from "./rules/new-token"
 
 /** An indexer event and its table id (a decimal string). */
 export type Row<T> = { id: string; p: T }
@@ -97,6 +101,48 @@ export async function sameNameCount(
       and lower(btrim(payload->>'name')) = lower(btrim(${name ?? ""}))
       and btrim(payload->>'name') <> ''`
   return r!.n
+}
+
+/**
+ * The ids among `ids` of Sentry launches that send no NEW TOKEN as duplicates: a name COPIED_NAME_MIN earlier tokens
+ * have, the creator's DAILY_LAUNCH_LIMITth or later Sentry launch within 24 hours of block time, or a name or ticker
+ * the creator launched before. Names and tickers ignore case and outer spaces, and empty ones match nothing.
+ * shortcut: reads every launch's name once per call; add an expression index past ~100K launches.
+ */
+export async function duplicateLaunches(sql: Sql, ids: string[]): Promise<Set<string>> {
+  if (ids.length === 0) return new Set()
+  const rows = await sql<{ id: string }[]>`
+    with t as materialized (
+      select id, payload->>'creator' as creator, (payload->>'blockTimestamp')::bigint as ts,
+        lower(btrim(coalesce(payload->>'name', ''))) as name,
+        lower(btrim(coalesce(payload->>'ticker', ''))) as ticker
+      from indexer.events
+      where id = any(${ids}::bigint[]) and type = 'launchpad.launch' and payload->>'launchpad' = ${SENTRY}
+    ),
+    -- Every launch with one of those names, read once however many launches are checked.
+    named as materialized (
+      select id, lower(btrim(payload->>'name')) as name from indexer.events
+      where type = 'launchpad.launch' and confirmed and id < (select max(id) from t)
+        -- An array, not a join: with a join the planner reads every launch once per name.
+        and lower(btrim(payload->>'name')) = any(array(select name from t where name <> ''))
+    )
+    select t.id::text from t
+    where (select count(*) from (
+        select 1 from named n where n.name = t.name and n.id < t.id limit ${COPIED_NAME_MIN}
+      ) c) >= ${COPIED_NAME_MIN}
+      or (select count(*) from (
+        select 1 from indexer.events p
+        where p.type = 'launchpad.launch' and p.payload->>'creator' = t.creator and p.id < t.id
+          and p.payload->>'launchpad' = ${SENTRY} and (p.payload->>'blockTimestamp')::bigint >= t.ts - ${DAY_S}
+        limit ${DAILY_LAUNCH_LIMIT - 1}
+      ) d) >= ${DAILY_LAUNCH_LIMIT - 1}
+      or exists (
+        select 1 from indexer.events p
+        where p.type = 'launchpad.launch' and p.payload->>'creator' = t.creator and p.id < t.id
+          and (lower(btrim(p.payload->>'name')) = nullif(t.name, '')
+            or lower(btrim(p.payload->>'ticker')) = nullif(t.ticker, ''))
+      )`
+  return new Set(rows.map((r) => r.id))
 }
 
 /** A token's curve trades in id order, up to and including `uptoId` when given. */
@@ -317,6 +363,8 @@ export async function cursorBlock(sql: Sql): Promise<string | null> {
   return r?.block ?? null
 }
 
+const DAY_S = 86_400
+
 // shortcut: Ink makes one block per second, so the last day is the last 86,400 blocks.
 // Switch to blockTimestamp ranges if the block time changes.
 export const DAY_BLOCKS = 86_400
@@ -371,8 +419,8 @@ export async function justBonded(sql: Sql): Promise<Row<BondEvent>[]> {
  * Confirmed launches from `fromTs` (blockTimestamp) up to event `toId`, in id order, for flood detection.
  * Narrowed by block first so it uses events_block: Ink makes about one block per second, so blocks within
  * 10× the time span are a safe superset. With `maxWriteLagS`, launches written more than that many seconds after
- * their block (a backfill) are left out. So are Sentry launches by a serial launcher: they send no NEW TOKEN, so
- * they neither start a flood nor appear on a NEW TOKENS card.
+ * their block (a backfill) are left out. So are Sentry launches by a serial launcher and duplicate Sentry launches:
+ * they send no NEW TOKEN, so they neither start a flood nor appear on a NEW TOKENS card.
  */
 export async function launchesAround(
   sql: Sql,
@@ -384,7 +432,7 @@ export async function launchesAround(
     select block::text, (payload->>'blockTimestamp')::float8 as ts from indexer.events where id = ${toId}`
   if (!to) return []
   const span = Math.max(0, to.ts - fromTs)
-  return sql<LaunchMark[]>`
+  const marks = await sql<LaunchMark[]>`
     select id::text, payload->>'launchpad' as launchpad, (payload->>'blockTimestamp')::float8 as ts
     from indexer.events
     where type = 'launchpad.launch' and confirmed
@@ -402,6 +450,11 @@ export async function launchesAround(
           limit ${SERIAL_LAUNCHER_MIN_LAUNCHES}
         ) earlier) >= ${SERIAL_LAUNCHER_MIN_LAUNCHES})
     order by events.id`
+  const duplicates = await duplicateLaunches(
+    sql,
+    marks.filter((m) => m.launchpad === SENTRY).map((m) => m.id),
+  )
+  return marks.filter((m) => !duplicates.has(m.id))
 }
 
 /** A launched token or an NFT collection, as the shared-link lookup reads it. */

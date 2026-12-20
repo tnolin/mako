@@ -1824,13 +1824,21 @@ describe("Sentry serial launchers", () => {
   it("writes 1 launch and 3 launches with no bonded count (synthetic)", async () => {
     const [first] = await newRows([next])
     expect(first!.at(-1)).toEqual(["dev", "1 launch"])
-    const [third] = await newRows([...sentryLaunches(1, serial), sentryLaunch({ creator: serial })])
+    const another = sentryLaunch({ creator: serial, name: "Third", ticker: "THIRD" })
+    const [third] = await newRows([...sentryLaunches(1, serial), another])
     expect(third!.at(-1)).toEqual(["dev", "3 launches"])
   })
 
   it("counts every launchpad in the dev row but only Sentry launches toward the rule (synthetic)", async () => {
     const hookit = Array.from({ length: 10 }, (_, i) =>
-      launch({ token: addr(0x500 + i), creator: serial, launchpad: "hookit", startsInPool: true }),
+      launch({
+        token: addr(0x500 + i),
+        creator: serial,
+        launchpad: "hookit",
+        startsInPool: true,
+        name: `H${i}`,
+        ticker: `H${i}`,
+      }),
     )
     const [rows] = await newRows([...hookit, next])
     expect(rows!.at(-1)).toEqual(["dev", "11 launches"])

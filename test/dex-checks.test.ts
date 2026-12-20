@@ -1,6 +1,7 @@
 import { afterAll, beforeEach, describe, expect, inject, it, vi } from "vitest"
 import type { Sql } from "../src/db"
-import { createDexChecks } from "../src/delivery/dex-checks"
+import { createDexChecks, startDexChecks } from "../src/delivery/dex-checks"
+import { pollOnce } from "../src/delivery/poller"
 import { QUOTE_ASSETS } from "../src/quotes"
 import { basicPreset } from "../src/settings"
 import { addChat, addUser, listDeliveries, subscribe, watchToken } from "./helpers/bot"
@@ -345,5 +346,31 @@ describe("the PUMPING feed", () => {
     fake.fetch.mockClear()
     await check(undefined, 61)
     expect(asked()).toEqual([addr(1)])
+  })
+})
+
+describe("with DexScreener not answering", () => {
+  it("leaves the event poller's alerts on time", async () => {
+    await addUser(sql, 101)
+    const never = () => new Promise<never>(() => {})
+    const dex = { ...fake.dex, tokens: never, pairedWith: never }
+    const stop = startDexChecks({ sql, dex, log: () => {}, report })
+    try {
+      await insertEvents(sql, [launch()])
+      await sql`insert into bot.state (key, value) values ('events_cursor', '0')`
+      const started = Date.now()
+      const deps = {
+        sql,
+        prices: { usd: () => 2500, symbol: () => "ETH" },
+        log: () => {},
+        report,
+        readHolds: async () => ({ pct: 0, now: false }),
+      }
+      expect(await pollOnce(deps)).toBe(1)
+      expect(Date.now() - started).toBeLessThan(2000)
+      expect(await sent()).toEqual(["101 new"])
+    } finally {
+      stop()
+    }
   })
 })

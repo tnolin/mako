@@ -1,12 +1,20 @@
 import { afterAll, beforeEach, describe, expect, inject, it, vi } from "vitest"
 import type { Sql } from "../src/db"
 import { createDexChecks } from "../src/delivery/dex-checks"
+import { QUOTE_ASSETS } from "../src/quotes"
 import { basicPreset } from "../src/settings"
 import { addChat, addUser, listDeliveries, subscribe, watchToken } from "./helpers/bot"
 import { insertEvents, resetDb } from "./helpers/db"
 import { dexFixture, fakeDex, type Raw } from "./helpers/dex"
 import { addr, launch } from "./helpers/events"
 
+const WETH = "0x4200000000000000000000000000000000000006"
+const NATIVE = "0x0000000000000000000000000000000000000000"
+const off = () => {
+  const s = basicPreset("supergroup")
+  s.alerts.pumping.on = false
+  return s
+}
 const INKU = "0x2473fbb6c037948f3d02ca65d6308d97fad826a1"
 const [inku] = dexFixture("inku") as Raw[]
 const CHAT = -1001
@@ -103,10 +111,10 @@ describe("PUMPING for a watched token", () => {
     expect(await sent()).toHaveLength(1)
   })
 
-  it("reaches a watching group and no muted or non-watching chat", async () => {
-    await addChat(sql, CHAT, "supergroup")
+  it("reaches a watching group, no muted user and no chat with PUMPING off", async () => {
+    await addChat(sql, CHAT, "supergroup", off())
     await watchToken(sql, CHAT, INKU)
-    await addChat(sql, -1002, "supergroup", basicPreset("supergroup"))
+    await addChat(sql, -1002, "supergroup", off())
     const muted = await addUser(sql, 101)
     await subscribe(sql, muted, "mute", INKU)
     await check(at(500_000))
@@ -191,7 +199,10 @@ describe("MCAP TARGET", () => {
 
 describe("the check loop", () => {
   const tokensAsked = () =>
-    fake.fetch.mock.calls.map((c) => new URL(String(c[0])).pathname.split("/").at(-1)!.split(","))
+    fake.fetch.mock.calls
+      .map((c) => new URL(String(c[0])).pathname)
+      .filter((p) => p.startsWith("/tokens/"))
+      .map((p) => p.split("/").at(-1)!.split(","))
   const manyWatched = async (n: number) => {
     const id = await addUser(sql, 100)
     await sql`insert into bot.subscriptions (user_id, kind, target)
@@ -208,7 +219,7 @@ describe("the check loop", () => {
   it("makes at most 35 requests a minute, and reaches the rest next", async () => {
     await manyWatched(1060)
     await check()
-    expect(fake.fetch).toHaveBeenCalledTimes(35)
+    expect(tokensAsked()).toHaveLength(35)
     const first = new Set(tokensAsked().flat())
     fake.fetch.mockClear()
     await check()
@@ -225,7 +236,7 @@ describe("the check loop", () => {
     await insertEvents(sql, [launch({ token: INKU })])
     fake.fetch.mockClear()
     await check(at(900_000))
-    expect(fake.fetch).not.toHaveBeenCalled()
+    expect(tokensAsked()).toEqual([])
     expect(await sent()).toEqual([])
   })
 
@@ -250,5 +261,89 @@ describe("the check loop", () => {
     await check(at(500_000))
     await check(at(600_000))
     expect(await sent()).toEqual(["100 pumping"])
+  })
+})
+
+describe("the PUMPING feed", () => {
+  const listed = () => {
+    fake = fakeDex({ pairs: { [WETH]: "pairs-weth", [NATIVE]: "pairs-eth" } })
+    checks = start()
+  }
+  const asked = () =>
+    fake.fetch.mock.calls
+      .map((c) => new URL(String(c[0])).pathname)
+      .filter((p) => p.startsWith("/tokens/"))
+      .flatMap((p) => p.split("/").at(-1)!.split(","))
+  const pairLists = () =>
+    fake.fetch.mock.calls.filter((c) => String(c[0]).includes("/token-pairs/")).length
+  const rising = (o: Raw = {}) => at(600_000, { priceChange: { m5: 25 }, ...o })
+
+  it("asks for both pool lists every 2 minutes and checks the other tokens", async () => {
+    listed()
+    await check()
+    expect(pairLists()).toBe(2)
+    expect(asked()).toContain(INKU)
+    await check()
+    expect(pairLists()).toBe(2)
+    await check()
+    expect(pairLists()).toBe(4)
+  })
+
+  it("never adds a quote asset or a supported token from the lists", async () => {
+    await insertEvents(sql, [launch({ token: INKU })])
+    listed()
+    await check()
+    const all = asked()
+    expect(all).not.toContain(INKU)
+    expect(all).not.toContain(NATIVE)
+    for (const quote of Object.keys(QUOTE_ASSETS)) expect(all).not.toContain(quote)
+  })
+
+  it("alerts feeds on a busy token's first check", async () => {
+    await addChat(sql, CHAT, "supergroup")
+    await addChat(sql, -1002, "supergroup", off())
+    await addUser(sql, 100)
+    listed()
+    await check(rising())
+    expect((await sent()).sort()).toEqual(["-1001 pumping", "100 pumping"])
+    expect((await card()).rows[0]).toEqual(["pumped", "+25% (5m)"])
+    checks = start()
+    await check(rising())
+    expect(await sent()).toHaveLength(2)
+  })
+
+  it.each([
+    ["the feed's market cap minimum", { marketCap: 49_999 }],
+    ["$25,000 of 24-hour volume", { volume: { h24: 24_999, h1: 9_000 } }],
+    ["$5,000 of 1-hour volume", { volume: { h24: 90_000, h1: 4_999 } }],
+    ["$10,000 of liquidity", { liquidity: { usd: 9_999 } }],
+  ])("keeps a token under %s out of feeds, and still tells its watchers", async (_, under) => {
+    await addUser(sql, 100)
+    await watcher(101)
+    listed()
+    await check(rising(under))
+    expect(await sent()).toEqual(["101 pumping"])
+  })
+
+  it("lets a token at each minimum into feeds", async () => {
+    await addUser(sql, 100)
+    listed()
+    await check(
+      rising({ marketCap: 50_000, volume: { h24: 25_000, h1: 5_000 }, liquidity: { usd: 10_000 } }),
+    )
+    expect(await sent()).toEqual(["100 pumping"])
+  })
+
+  it("keeps the last list for an hour when the pool lists fail, and still checks watched tokens", async () => {
+    await watcher(100, addr(1))
+    listed()
+    await check()
+    fake.state.pairsDown = true
+    fake.fetch.mockClear()
+    await check(undefined, 3600)
+    expect(asked()).toContain(INKU)
+    fake.fetch.mockClear()
+    await check(undefined, 61)
+    expect(asked()).toEqual([addr(1)])
   })
 })

@@ -68,6 +68,13 @@ const poolAge = (t: DexToken, now: number): Card["rows"] =>
 const hourVolume = (t: DexToken): Card["rows"] =>
   t.volume1h === null ? [] : [["volume", `${usd(t.volume1h)} (1h)`]]
 
+/** What a token needs for feeds to get its PUMPING, beside each chat's own market cap minimum. */
+const FEED_MIN = { volume24h: 25_000, volume1h: 5_000, liquidity: 10_000 }
+const busy = (t: DexToken): boolean =>
+  (t.volume24h ?? 0) >= FEED_MIN.volume24h &&
+  (t.volume1h ?? 0) >= FEED_MIN.volume1h &&
+  (t.liquidity ?? 0) >= FEED_MIN.liquidity
+
 /** PUMPING for one check. A rise under the alert's smallest threshold is only recorded by the re-arm state. */
 export function dexPumping(t: DexToken, r: Reading, now: number, eventId: string): Candidate {
   const observeOnly = r.gainBps < PUMP_BPS
@@ -94,8 +101,7 @@ export function dexPumping(t: DexToken, r: Reading, now: number, eventId: string
     mcapUsd: t.mcap,
     pump: { token: t.address, gainBps: r.gainBps, ...(observeOnly ? { observeOnly } : {}) },
     hourlyPump: true,
-    // Only watchers: no feed carries a token on no supported launchpad.
-    feedBlocked: true,
+    ...(busy(t) ? {} : { feedBlocked: true }),
     card: dexCard("pumping", "PUMPING", t, rows),
   }
 }

@@ -1,6 +1,8 @@
 import type { Sql } from "../db"
 import { BATCH_SIZE, type DexScreener, type DexToken } from "../dexscreener"
 import type { Logger } from "../log"
+import { NATIVE } from "../prices"
+import { QUOTE_ASSETS } from "../quotes"
 import { dexPumping, dexTarget, type History, readCheck } from "../rules/dex"
 import { targetHits } from "../rules/mcap"
 import { PumpArm } from "../rules/pump-arm"
@@ -9,6 +11,13 @@ import { write } from "./poller"
 import { loadAudience, route } from "./recipients"
 
 const EVERY_MS = 60_000
+/** The pool lists are read every other tick. */
+const FIND_EVERY_S = 110
+/** A token leaves the checks after this long off the pool lists, unless someone watches it. */
+const LISTED_S = 3600
+const WETH = "0x4200000000000000000000000000000000000006"
+/** The pools holding these two cover Ink's busy tokens. */
+const PAIRED_WITH = [WETH, NATIVE]
 /** DexScreener allows 60 requests a minute; lookups people ask for take up to 20 of them. */
 const REQUESTS_PER_TICK = 35
 const OUTAGE_S = 30 * 60
@@ -35,6 +44,19 @@ const watchedTokens = async (sql: Sql): Promise<string[]> =>
         select 1 from indexer.events e where e.entity = w.target and e.type = 'launchpad.launch')`
   ).map((r) => r.target)
 
+/** The tokens among `found` that have no launch event. */
+const unlaunched = async (sql: Sql, found: string[]): Promise<string[]> => {
+  if (found.length === 0) return []
+  const launched = new Set(
+    (
+      await sql<{ entity: string }[]>`
+        select entity from indexer.events
+        where entity = any(${found}) and type = 'launchpad.launch'`
+    ).map((r) => r.entity),
+  )
+  return found.filter((a) => !launched.has(a))
+}
+
 /**
  * PUMPING and MCAP TARGET for tokens with no launch event, from DexScreener. `tick` checks them once. The histories
  * and the re-arm state are in memory; the hourly limit is read from the sent alerts, so a restart repeats none.
@@ -47,6 +69,9 @@ export function createDexChecks(deps: DexCheckDeps) {
   const pumps = new PumpArm()
   let seq = 0
   const outage = { since: 0, reported: false }
+  /** Token → when it was last on a pool list. */
+  const listed = new Map<string, number>()
+  let foundAt = 0
 
   function health(ok: boolean) {
     if (ok) {
@@ -92,14 +117,36 @@ export function createDexChecks(deps: DexCheckDeps) {
     draft.commit()
   }
 
+  /** Refreshes the tokens on the pool lists. A list that fails leaves its tokens until they are an hour old. */
+  async function find() {
+    if (now() - foundAt < FIND_EVERY_S) return
+    foundAt = now()
+    for (const paired of PAIRED_WITH) {
+      try {
+        for (const a of await dex.pairedWith(paired))
+          if (a !== NATIVE && !QUOTE_ASSETS[a]) listed.set(a, now())
+      } catch (err) {
+        log("warn", "DexScreener pool list failed", { error: String(err) })
+      }
+    }
+  }
+
   async function tick(): Promise<void> {
-    const watched = await watchedTokens(sql)
-    // The tokens checked longest ago go first, so over the request limit every one is still reached in turn.
-    const due = watched
-      .sort((a, b) => (checkedAt.get(a) ?? 0) - (checkedAt.get(b) ?? 0))
-      .slice(0, REQUESTS_PER_TICK * BATCH_SIZE)
+    await find()
+    for (const [a, seen] of listed) if (now() - seen > LISTED_S) listed.delete(a)
+    const watched = new Set(await watchedTokens(sql))
+    const found = await unlaunched(
+      sql,
+      [...listed.keys()].filter((a) => !watched.has(a)),
+    )
+    // Watched tokens first; within each group the ones checked longest ago, so over the request limit every one
+    // is still reached in turn.
+    const oldest = (a: string, b: string) => (checkedAt.get(a) ?? 0) - (checkedAt.get(b) ?? 0)
+    const all = [...[...watched].sort(oldest), ...found.sort(oldest)]
+    const due = all.slice(0, REQUESTS_PER_TICK * BATCH_SIZE)
+    const kept = new Set(all)
     for (const k of [...histories.keys()])
-      if (!watched.includes(k)) {
+      if (!kept.has(k)) {
         histories.delete(k)
         checkedAt.delete(k)
       }

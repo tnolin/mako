@@ -139,15 +139,16 @@ export async function rulesFor(
     // NEW COLLECTION announces a Chimera launch from the same campaign.
     if (p.launchpad === "chimera") return []
     const sentry = p.launchpad === SENTRY
-    const [trades, stats, swaps, best, sameName] = await Promise.all([
+    const stats = await creatorStats(ctx.sql, p.creator, ev.id, p.launchpad)
+    // Checked before the other queries: the creator's best market cap is slowest for the creators dropped here.
+    if (isSerialLauncher(p, stats)) return []
+    const [trades, swaps, best, sameName] = await Promise.all([
       tradesOf(ctx.sql, p.token),
-      creatorStats(ctx.sql, p.creator, ev.id, p.launchpad),
       // A token that starts in a pool makes its dev buy as a swap in the launch transaction.
       p.startsInPool ? swapsInTx(ctx.sql, p.token, p.txHash, p.blockNumber) : [],
       sentry ? athOfEarlier(ctx.sql, p.creator, ev.id) : [],
       sentry ? sameNameCount(ctx.sql, p.name, ev.id) : 0,
     ])
-    if (isSerialLauncher(p, stats)) return []
     return withSharedLink(
       forLaunch(
         p,

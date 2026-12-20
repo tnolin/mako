@@ -12,7 +12,8 @@ export type CardPatch = {
   token: string
   links: Card["links"]
   imageUrl: string | null
-  shared: string | null
+  /** Null when the links are not shared; undefined when the lookup failed. */
+  shared: string | null | undefined
 }
 
 export async function cardPatch(
@@ -23,7 +24,7 @@ export async function cardPatch(
   // The warning is optional: a failed lookup keeps the card's own.
   const shared = await sharedLinkWarning(sql, ev.p.token, ev.id).catch((e: unknown) => {
     log("warn", "shared link lookup failed", { id: ev.id, error: String(e) })
-    return null
+    return undefined
   })
   return {
     token: ev.p.token,
@@ -44,12 +45,13 @@ export async function applyPatch(tx: postgres.TransactionSql, p: CardPatch): Pro
       and card->>'type' = 'card'
     for update`
   for (const r of rows) {
-    const old = r.card.card
+    const { warnings: before = [], ...old } = r.card.card
+    const warnings = p.shared === undefined ? before : withSharedWarning(before, p.shared)
     const card: Card = {
       ...old,
       links: p.links,
       imageUrl: p.imageUrl ?? old.imageUrl,
-      ...(p.shared ? { warnings: withSharedWarning(old.warnings ?? [], p.shared) } : {}),
+      ...(warnings.length > 0 ? { warnings } : {}),
     }
     const next = tx.json({ ...r.card, card } as unknown as postgres.JSONValue)
     await tx`

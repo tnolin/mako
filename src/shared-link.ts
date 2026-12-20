@@ -12,11 +12,11 @@ export const SHARED_LINK_COMMON_MIN = 3
 
 /**
  * `warnings` with `shared` in place of any earlier shared-link warning: after the serial creator warning, before the
- * others.
+ * others. Null only removes the earlier one.
  */
-export function withSharedWarning(warnings: string[], shared: string): string[] {
+export function withSharedWarning(warnings: string[], shared: string | null): string[] {
   const out = warnings.filter((w) => !w.startsWith("⚠ SAME "))
-  out.splice(out[0]?.startsWith("⚠ SERIAL ") ? 1 : 0, 0, shared)
+  if (shared) out.splice(out[0]?.startsWith("⚠ SERIAL ") ? 1 : 0, 0, shared)
   return out
 }
 

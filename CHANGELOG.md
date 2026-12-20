@@ -2,6 +2,14 @@
 
 Notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.13.1] - 2026-12-20
+
+### Fixed
+
+- A slow logo download for a card already sent no longer delays new alerts.
+- Sentry launches by serial creators no longer slow down the alerts after them.
+- A `⚠ SAME X AS` or `⚠ SAME WEBSITE AS` line is removed when the token's updated links are no longer shared.
+
 ## [0.13.0] - 2026-12-19
 
 ### Added

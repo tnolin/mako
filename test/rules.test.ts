@@ -1803,6 +1803,24 @@ describe("Sentry serial launchers", () => {
     expect(await run([...sentryLaunches(10, serial), next])).toEqual([])
   })
 
+  it("reads neither the best market cap nor the name count for the 11th (synthetic)", async () => {
+    await insertEvents(sql, [...sentryLaunches(10, serial), next])
+    const all = await eventsAfter(sql, "0")
+    const queries: string[] = []
+    const recorded = new Proxy(sql, {
+      apply(target, self, args) {
+        if (Array.isArray(args[0])) queries.push(args[0].join("?"))
+        return Reflect.apply(target, self, args)
+      },
+    })
+    const slow = () => queries.filter((q) => /athMarketCap|btrim/.test(q)).length
+    await rulesFor(all[0]!, ctx(recorded))
+    expect(slow()).toBeGreaterThan(1)
+    queries.length = 0
+    expect(await rulesFor(all.at(-1)!, ctx(recorded))).toEqual([])
+    expect(slow()).toBe(0)
+  })
+
   it("writes 1 launch and 3 launches with no bonded count (synthetic)", async () => {
     const [first] = await newRows([next])
     expect(first!.at(-1)).toEqual(["dev", "1 launch"])

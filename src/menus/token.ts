@@ -211,7 +211,7 @@ async function loadCard(
 ) {
   const ca = findAddress(raw)
   if (!ca) {
-    await show(ctx, "Send a token address (0x…).")
+    await show(ctx, "Send a token address, $TICKER or name.")
     return null
   }
   const card = (await tokenCard(deps, ca)) ?? (await dexTokenCard(deps, ca))

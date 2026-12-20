@@ -32,7 +32,7 @@ const WATCH_COMMAND = {
 export const PRIVATE_COMMANDS = [
   { command: "start", description: "Start MAKO" },
   { command: "menu", description: "Main menu" },
-  { command: "t", description: "Look up a token: /t <address>" },
+  { command: "t", description: "Look up a token: /t <address, $TICKER or name>" },
   { command: "nft", description: "Look up an NFT collection: /nft <name or address>" },
   WATCH_COMMAND,
   { command: "alerts", description: "My alerts" },
@@ -40,7 +40,7 @@ export const PRIVATE_COMMANDS = [
   { command: "deletedata", description: "Delete my data" },
 ]
 export const GROUP_COMMANDS = [
-  { command: "t", description: "Look up a token: /t <address>" },
+  { command: "t", description: "Look up a token: /t <address, $TICKER or name>" },
   WATCH_COMMAND,
   { command: "setup", description: "Post MAKO alerts in this topic" },
   { command: "route", description: "Send chosen alerts to this topic" },
@@ -148,6 +148,8 @@ export const HELP = {
   privacy: [
     b("Privacy"),
     `MAKO is an open-source project built to store as little data as possible. It does ${b("not")} store personal information like your name, username, phone number or messages. MAKO only stores your Telegram user ID, to remember your notification settings, the tokens and NFTs you watch or mute, your mint reminders, and the alerts queued for you (kept for 90 days).`,
+    "",
+    "An address, ticker or name MAKO can't answer from its own data is sent to DexScreener to look it up, without anything about you.",
     "",
     "You can delete your data in Settings → Delete my data. Server backups are deleted after 14 days.",
   ].join("\n"),

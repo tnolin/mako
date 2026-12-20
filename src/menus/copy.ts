@@ -36,7 +36,8 @@ export const NOT_FOUND =
 
 export const LOOKUP_UNAVAILABLE = "I can't look that token up right now. Try again in a minute."
 export const WATCH_LIMIT = "Watch limit reached."
-export const WATCH_USAGE = "Send /watch followed by a token or NFT collection address."
+export const WATCH_USAGE =
+  "Send /watch followed by a token address, $TICKER or name, or an NFT collection."
 
 /** `/watch <token> <amount>`. `name` is the token's name, plain text. Amounts are in USD. */
 export const TARGET_SET = (name: string, target: number, now: number) =>

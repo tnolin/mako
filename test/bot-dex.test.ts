@@ -125,6 +125,11 @@ describe("card for a token outside the supported launchpads", () => {
     expect(fake.fetch).not.toHaveBeenCalled()
   })
 
+  it("asks for an address, ticker or name when /t has nothing after it", async () => {
+    await h.text("/t")
+    expect(h.last("sendMessage")!.text).toBe("Send a token address, $TICKER or name.")
+  })
+
   it("says it couldn't find an address DexScreener doesn't know", async () => {
     await h.text(`/t ${addr(0x999)}`)
     expect(h.last("sendMessage")!.text).toBe(NOT_FOUND)

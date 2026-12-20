@@ -432,7 +432,7 @@ describe("/watch in a DM", () => {
   it("says what to send when /watch has nothing after it", async () => {
     await h.text("/watch")
     expect(h.last("sendMessage")!.text).toBe(
-      "Send /watch followed by a token or NFT collection address.",
+      "Send /watch followed by a token address, $TICKER or name, or an NFT collection.",
     )
   })
 

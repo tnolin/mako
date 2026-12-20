@@ -1,7 +1,9 @@
+import { setTimeout as sleep } from "node:timers/promises"
 import type { Api } from "grammy"
 import { afterAll, beforeEach, expect, inject, it, vi } from "vitest"
 import type { Card } from "../src/cards/card"
 import type { Sql } from "../src/db"
+import { applyPatch } from "../src/delivery/details"
 import { pollOnce } from "../src/delivery/poller"
 import { createSender } from "../src/delivery/sender"
 import { createViewer } from "../src/delivery/viewer"
@@ -10,7 +12,7 @@ import type { Prices } from "../src/prices"
 import { allOff, basicPreset } from "../src/settings"
 import { addChat, addUser, listDeliveries, subscribe } from "./helpers/bot"
 import { insertEvents, resetDb } from "./helpers/db"
-import { addr, NATIVE, T0 } from "./helpers/events"
+import { addr, launch, NATIVE, T0 } from "./helpers/events"
 import { okFetch, photoResult, testImages } from "./helpers/images"
 import { sentryLaunch } from "./helpers/sentrylauncher"
 
@@ -61,8 +63,8 @@ const poll = () =>
     report: () => {},
     readHolds: async () => ({ pct: 0, now: false }),
   })
-function sender() {
-  const { images } = testImages(okFetch() as unknown as typeof fetch)
+function sender(fetchFn = okFetch() as unknown as typeof fetch) {
+  const { images } = testImages(fetchFn)
   const send = createSend(api as unknown as Api, {
     linksBase: "https://go.test",
     botUsername: "bot",
@@ -103,6 +105,14 @@ const launchNow = async () => {
 const pending = async () =>
   (await sql<{ n: number }[]>`select count(*)::int as n from bot.deliveries where edit_due`)[0]!.n
 
+/** Ticks until no edit is due: an edit goes out on a tick after its image was fetched. */
+async function finishEdits(tick: () => Promise<void>) {
+  for (let i = 0; i < 5 && (await pending()) > 0; i++) {
+    await tick()
+    await sleep(100)
+  }
+}
+
 type EditText = [
   number,
   number,
@@ -121,7 +131,7 @@ it("adds the logo and links to sent cards, keeping the rows and the button state
 
   await insertEvents(sql, [details()])
   await poll()
-  await tick()
+  await finishEdits(tick)
 
   expect(api.editMessageMedia).toHaveBeenCalledTimes(2)
   const calls = api.editMessageMedia.mock.calls as unknown as [
@@ -150,7 +160,7 @@ it("edits the links only in a chat with images off (synthetic)", async () => {
   await tick()
   await insertEvents(sql, [details()])
   await poll()
-  await tick()
+  await finishEdits(tick)
   expect(api.editMessageMedia).toHaveBeenCalledTimes(1)
   expect((api.editMessageMedia.mock.calls[0] as unknown as [number])[0]).toBe(1)
   expect(api.editMessageText).toHaveBeenCalledTimes(1)
@@ -220,7 +230,7 @@ it("edits a card that changed while it was being sent (synthetic)", async () => 
   await tick()
   api.sendMessage.mockImplementation(async () => ({ message_id: ++message }))
   expect(await pending()).toBe(2)
-  await tick()
+  await finishEdits(tick)
   expect(api.editMessageMedia).toHaveBeenCalledTimes(2)
 })
 
@@ -229,17 +239,67 @@ it("sends new alerts before edits in the same chat (synthetic)", async () => {
   await launchNow()
   const tick = sender()
   await tick()
-  await insertEvents(sql, [details()])
+  await insertEvents(sql, [details({ imageUrl: null })])
   await poll()
   await sql`
     insert into bot.deliveries (chat_id, chat_type, alert, dedupe_key, priority, event_ts, card)
     values (1, 'private', 'devsell', 'x', 0, now(), ${sql.json({ type: "text", html: "sell" })})`
   await tick()
-  expect((api.editMessageMedia.mock.calls as unknown as [number][]).map((c) => c[0])).toEqual([
+  expect((api.editMessageText.mock.calls as unknown as [number][]).map((c) => c[0])).toEqual([
     -1001,
   ])
   await tick()
-  expect(api.editMessageMedia).toHaveBeenCalledTimes(2)
+  expect(api.editMessageText).toHaveBeenCalledTimes(2)
+})
+
+it("sends a new alert while a logo is still being fetched for an edit (synthetic)", async () => {
+  await chats()
+  await launchNow()
+  const tick = sender((() => new Promise(() => {})) as unknown as typeof fetch)
+  await tick()
+  await insertEvents(sql, [details()])
+  await poll()
+  const start = performance.now()
+  await tick()
+  await sql`
+    insert into bot.deliveries (chat_id, chat_type, alert, dedupe_key, priority, event_ts, card)
+    values (1, 'private', 'devsell', 'x', 0, now(), ${sql.json({ type: "text", html: "sell" })})`
+  await tick()
+  expect(performance.now() - start).toBeLessThan(4000)
+  expect(api.sendMessage).toHaveBeenLastCalledWith(1, "sell", expect.anything())
+  expect(await pending()).toBe(2)
+})
+
+const SAME_X = "⚠ SAME X AS: Other (token, 0x0000…0700)"
+/** A card whose launch shares its X account with the earlier token Other. */
+async function sharedX() {
+  await chats()
+  const links = { twitter: "https://x.com/other", website: null, telegram: null }
+  await insertEvents(sql, [launch({ token: addr(0x700), name: "Other", links })])
+  const now = Math.floor(Date.now() / 1000)
+  await insertEvents(sql, [{ ...L, links, blockTimestamp: now }], { writtenAt: now })
+  await poll()
+}
+const warnings = async () =>
+  (await listDeliveries(sql))
+    .map((r) => (r.card as { card: Card }).card)
+    .filter((c) => c.token === TOKEN)
+    .map((c) => c.warnings)
+
+it("removes the shared-link warning when the new links are not shared (synthetic)", async () => {
+  await sharedX()
+  expect(await warnings()).toEqual([[SAME_X], [SAME_X]])
+  await insertEvents(sql, [details()])
+  await poll()
+  expect(await warnings()).toEqual([undefined, undefined])
+})
+
+it("keeps the shared-link warning when the lookup failed (synthetic)", async () => {
+  await sharedX()
+  await sql.begin((tx) =>
+    applyPatch(tx, { token: TOKEN, links: [], imageUrl: null, shared: undefined }),
+  )
+  expect(await warnings()).toEqual([[SAME_X], [SAME_X]])
 })
 
 it("logs a failed edit and sends nothing new (synthetic)", async () => {

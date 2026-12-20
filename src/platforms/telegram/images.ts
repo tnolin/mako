@@ -183,11 +183,11 @@ export function createImages(deps: ImagesDeps): Images {
     if (ready.size > READY_MAX) ready.delete(ready.keys().next().value!)
   }
   const TOO_SLOW = Symbol("too slow")
-  /** The promise's value, or TOO_SLOW once `waitMs` has passed. */
-  const within = <T>(p: Promise<T>): Promise<T | typeof TOO_SLOW> => {
+  /** The promise's value, or TOO_SLOW once `ms` has passed. */
+  const within = <T>(p: Promise<T>, ms: number): Promise<T | typeof TOO_SLOW> => {
     let timer: ReturnType<typeof setTimeout> | undefined
     const late = new Promise<typeof TOO_SLOW>((r) => {
-      timer = setTimeout(() => r(TOO_SLOW), waitMs)
+      timer = setTimeout(() => r(TOO_SLOW), ms)
     })
     return Promise.race([p, late]).finally(() => clearTimeout(timer))
   }
@@ -326,9 +326,9 @@ export function createImages(deps: ImagesDeps): Images {
 
   /**
    * Posts the card's photo. A media or rights failure returns null so the caller uses text, and an image not
-   * fetched within `waitMs` returns "late". A slow fetch goes on, and its image waits for the next send.
+   * fetched within `wait` ms returns "late". A slow fetch goes on, and its image waits for the next send.
    */
-  async function sendPhoto(post: Post, m: CardMessage): Promise<Posted> {
+  async function sendPhoto(post: Post, m: CardMessage, wait = waitMs): Promise<Posted> {
     const cached = await cachedId(m.imageKey)
     if (cached) return sendCached(post, m, cached)
     const early = ready.get(m.imageKey)
@@ -338,7 +338,7 @@ export function createImages(deps: ImagesDeps): Images {
     }
     const pending = inFlight.get(m.imageKey)
     if (pending) {
-      const bytes = await within(pending)
+      const bytes = await within(pending, wait)
       if (bytes === TOO_SLOW) return "late"
       const stored = await cachedId(m.imageKey)
       if (stored) return sendCached(post, m, stored)
@@ -359,7 +359,7 @@ export function createImages(deps: ImagesDeps): Images {
       settle(bytes)
     }
     const fetching = fetchPadded(m.imageKey, m.imageUrl!)
-    const bytes = await within(fetching)
+    const bytes = await within(fetching, wait)
     if (bytes === TOO_SLOW) {
       deps.log("info", "image wait ran out", { token: m.imageKey })
       void fetching.then((late) => {
@@ -414,6 +414,8 @@ export function createImages(deps: ImagesDeps): Images {
               { reply_markup: m.reply_markup },
             ),
           m,
+          // An edit never waits for a fetch: the sender would hold new alerts in every chat until it ends.
+          0,
         )
         if (posted === "late") return { photo: false, later: true }
         if (posted) return { photo: true }

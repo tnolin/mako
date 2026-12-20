@@ -21,6 +21,11 @@ export const dm = {
     `<b>Watching ${escapeHtml(name)}</b>\nI'll send you every alert for this ${kind === "token" ? "token" : "collection"} to your DMs.`,
   alreadyWatching: (name: string) => `You're already watching ${escapeHtml(name)}.`,
   reminderSet: (name: string) => `Reminder set for ${escapeHtml(name)}.`,
+  /** A token on no supported launchpad gets fewer alerts than one on a launchpad. Plain text. */
+  watchingDex: (name: string) =>
+    `Watching ${name}. I'll message you when it pumps or reaches a market cap you set with /watch.`,
+  groupWatchingDex: (name: string) =>
+    `Watching ${name}. I'll post here when it pumps or reaches a market cap you set with /watch.`,
   /** An admin's /watch in a group. */
   groupWatching: (name: string) =>
     `Watching ${escapeHtml(name)}. I'll send every alert for it to this group.`,

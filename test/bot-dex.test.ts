@@ -1,6 +1,7 @@
 import { InputFile } from "grammy"
 import { afterAll, beforeEach, describe, expect, inject, it, vi } from "vitest"
 import type { Sql } from "../src/db"
+import { runRetention } from "../src/delivery/retention"
 import { LOOKUP_UNAVAILABLE, NOT_FOUND } from "../src/menus/copy"
 import { createNftState } from "../src/nft/state"
 import { createBot } from "../src/platforms/telegram/bot"
@@ -200,5 +201,114 @@ describe("search by name", () => {
     fake.state.down = true
     await h.text("/t zzz")
     expect(h.last("sendMessage")!.text).toBe(LOOKUP_UNAVAILABLE)
+  })
+})
+
+const WATCHING =
+  "Watching $INKU. I'll message you when it pumps or reaches a market cap you set with /watch."
+const rows = () =>
+  sql<{ address: string; ticker: string }[]>`select address, ticker from bot.dex_tokens`
+const watched = async () =>
+  (await sql<{ target: string }[]>`select target from bot.subscriptions where kind = 'watch'`).map(
+    (r) => r.target,
+  )
+
+describe("watching a token outside the supported launchpads", () => {
+  it("watches from /watch, keeping its name for lists", async () => {
+    await h.text(`/watch ${INKU}`)
+    expect(h.calls.map((c) => c.payload.text)).toContain(WATCHING)
+    expect(await watched()).toEqual([INKU])
+    expect(await rows()).toEqual([{ address: INKU, ticker: "INKU" }])
+    fake.fetch.mockClear()
+    await h.tap("wl")
+    expect(kbOf(h.last("editMessageText"))[0]![0]!.text).toBe("$INKU")
+    await h.tap(`wl:rm:${INKU}`)
+    expect(
+      h.calls.some(
+        (c) => c.payload.text === "Stopped watching $INKU. It can still appear in your feeds.",
+      ),
+    ).toBe(true)
+    expect(fake.fetch).not.toHaveBeenCalled()
+  })
+
+  it("watches from the Watch button and from a w_ link", async () => {
+    await h.text("/start")
+    await h.tap(`w:${INKU}`)
+    expect(h.last("answerCallbackQuery")).toMatchObject({ text: WATCHING })
+    await h.text(`/start w_${BERT}`)
+    expect(await watched()).toEqual([INKU, BERT])
+  })
+
+  it("watches the token picked from a name", async () => {
+    await h.text("/watch INKU")
+    expect(h.last("sendMessage") ?? h.calls[0]!.payload).toBeDefined()
+    const pick = h.calls.find((c) => c.payload.text?.startsWith("More than one"))!.payload
+    expect(kbOf(pick)[0]![0]!.callback_data).toBe(`wt:${INKU}:0`)
+    await h.tap(`wt:${INKU}:0`)
+    expect(await watched()).toEqual([INKU])
+  })
+
+  it("watches for a group", async () => {
+    await h.text(`/watch ${INKU}`, { chat: group })
+    expect(h.last("sendMessage")!.text).toBe(
+      "Watching $INKU. I'll post here when it pumps or reaches a market cap you set with /watch.",
+    )
+    await h.tap(`gl:${group.id}:t`)
+    expect(kbOf(h.last("editMessageText"))[0]![0]!.text).toBe("$INKU")
+  })
+
+  it("sets a target from the looked-up market cap", async () => {
+    await h.text(`/watch ${INKU} 700k`)
+    expect(h.calls.map((c) => c.payload.text)).toContain(
+      "Watching Inku Le Cat. I'll alert you when its market cap reaches $700K (now $608K).",
+    )
+    const [t] =
+      await sql`select target_usd::float8 as usd, target_set_usd::float8 as at, target_up as up from bot.subscriptions`
+    expect(t).toEqual({ usd: 700000, at: 608155, up: true })
+  })
+
+  it("refuses a target without a market cap", async () => {
+    const { marketCap: _, fdv: __, ...noCap } = inku!
+    fake.state.tokens = [noCap]
+    await h.text(`/watch ${INKU} 700k`)
+    expect(h.last("sendMessage")!.text).toContain("I don't have a current price for it")
+    expect(await watched()).toEqual([])
+  })
+
+  it("mutes it and lists it under its ticker", async () => {
+    await h.text("/start")
+    await h.tap(`m:${INKU}`)
+    await h.tap("mu")
+    expect(kbOf(h.last("editMessageText"))[0]![0]!.text).toBe("$INKU")
+  })
+
+  it("says to try again when DexScreener is down, unless the token is already known", async () => {
+    await h.text("/start")
+    fake.state.down = true
+    await h.text(`/watch ${INKU}`)
+    expect(h.last("sendMessage")!.text).toBe(LOOKUP_UNAVAILABLE)
+    await h.tap(`w:${INKU}`)
+    expect(h.last("answerCallbackQuery")).toMatchObject({ text: LOOKUP_UNAVAILABLE })
+    await h.text("/watch zzz")
+    expect(h.last("sendMessage")!.text).toBe(LOOKUP_UNAVAILABLE)
+    expect(await watched()).toEqual([])
+    await sql`insert into bot.dex_tokens (address, name, ticker) values (${INKU}, 'Inku Le Cat', 'INKU')`
+    await h.text(`/watch ${INKU}`)
+    expect(await watched()).toEqual([INKU])
+  })
+
+  it("asks DexScreener nothing to watch a supported token or a collection", async () => {
+    await hookitInku()
+    await h.text(`/watch ${HOOKIT_INKU}`)
+    await h.text(`/watch ${addr(0xc0)}`)
+    expect(fake.fetch).not.toHaveBeenCalled()
+  })
+
+  it("the daily retention drops a token no watch or mute refers to", async () => {
+    await h.text(`/watch ${INKU}`)
+    await h.text(`/watch ${BERT}`, { chat: group })
+    await sql`insert into bot.dex_tokens (address, name, ticker) values (${addr(0x5)}, 'x', 'X')`
+    await runRetention(sql)
+    expect((await rows()).map((r) => r.address).sort()).toEqual([INKU, BERT].sort())
   })
 })

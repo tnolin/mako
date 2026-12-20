@@ -1,14 +1,15 @@
-import type { LaunchEvent } from "@ink-indexer/events"
 import type { Bot, Context } from "grammy"
 import type { InlineKeyboardButton } from "grammy/types"
 import { logAction } from "../actions"
+import { storeDexToken, type TokenName, tokenNames } from "../dex-tokens"
+import type { DexToken } from "../dexscreener"
 import { clean, escapeHtml, usd } from "../format"
-import { launchesOf, launchOf } from "../history"
+import { launchOf } from "../history"
 import { classify } from "../platforms/telegram/errors"
 import { btn, findAddress, isAdmin, type Kb, show, stateBtn } from "../platforms/telegram/ui"
 import { chatKind, chatTitle, NOT_ADMIN } from "./alerts"
 import { chatCode } from "./chat-code"
-import { dm, NOT_FOUND, popup, WATCH_LIMIT, WATCH_USAGE } from "./copy"
+import { dm, LOOKUP_UNAVAILABLE, NOT_FOUND, popup, WATCH_LIMIT, WATCH_USAGE } from "./copy"
 import type { BotDeps } from "./deps"
 import { ensureUser, findUser, NO_USER, type User } from "./users"
 import { sendWelcome } from "./welcome"
@@ -29,7 +30,31 @@ const cutName = (s: string) => {
   return c.length > 18 ? `${c.slice(0, 17).join("")}…` : s
 }
 const tickerOf = async (deps: BotDeps, ca: string) =>
-  `$${clean((await launchOf(deps.sql, ca))?.p.ticker, 32) || "?"}`
+  `$${clean((await tokenNames(deps.sql, [ca])).get(ca)?.ticker, 32) || "?"}`
+
+type Watchable = {
+  /** `$TICKER`. */
+  name: string
+  /** On no supported launchpad. */
+  dex: boolean
+  /** The DexScreener token to store with the watch; absent when it needs no storing. */
+  keep?: DexToken
+}
+
+/**
+ * What a watch of `ca` is a watch of: a launch, a stored token, or one DexScreener knows. A collection's address
+ * asks DexScreener nothing.
+ */
+async function resolveToken(deps: BotDeps, ca: string): Promise<Watchable | null | "unavailable"> {
+  const l = await launchOf(deps.sql, ca)
+  if (l) return { name: `$${clean(l.p.ticker, 32) || "?"}`, dex: false }
+  if (!deps.dex || deps.nft?.()?.get(ca)) return null
+  const [stored] = await deps.sql`select 1 from bot.dex_tokens where address = ${ca}`
+  if (stored) return { name: await tickerOf(deps, ca), dex: true }
+  const t = await deps.dex.lookup(ca)
+  if (t === null || t === "unavailable") return t
+  return { name: `$${t.ticker}`, dex: true, keep: t }
+}
 
 async function has(deps: BotDeps, user: User, kind: Kind, ca: string): Promise<boolean> {
   const r = await deps.sql`
@@ -70,9 +95,9 @@ export async function watchToken(ctx: Context, deps: BotDeps, raw: string): Prom
     await ctx.reply(WATCH_USAGE)
     return
   }
-  const l = await launchOf(deps.sql, ca)
-  if (!l) {
-    await ctx.reply(NOT_FOUND)
+  const t = await resolveToken(deps, ca)
+  if (!t || t === "unavailable") {
+    await ctx.reply(t ? LOOKUP_UNAVAILABLE : NOT_FOUND)
     return
   }
   // A typed command or message is a fresh user action, so it may create the user.
@@ -82,8 +107,9 @@ export async function watchToken(ctx: Context, deps: BotDeps, raw: string): Prom
     await ctx.reply(WATCH_LIMIT)
     return
   }
-  const name = `$${clean(l.p.ticker, 32)}`
-  await ctx.reply(r === "added" ? dm.watching(name, "token") : dm.alreadyWatching(name), {
+  if (t.keep) await storeDexToken(deps.sql, t.keep)
+  const added = t.dex ? escapeHtml(dm.watchingDex(t.name)) : dm.watching(t.name, "token")
+  await ctx.reply(r === "added" ? added : dm.alreadyWatching(t.name), {
     parse_mode: "HTML",
     reply_markup: { inline_keyboard: dmKb(ca) },
   })
@@ -128,10 +154,16 @@ export const replyHere = (ctx: Context, text: string, html = true) =>
 
 /** An admin's /watch in a group: the chat watches the token. */
 export async function watchTokenForChat(ctx: Context, deps: BotDeps, ca: string): Promise<void> {
-  const name = await tickerOf(deps, ca)
+  const t = await resolveToken(deps, ca)
+  if (t === "unavailable") return void (await replyHere(ctx, LOOKUP_UNAVAILABLE, false))
+  // Without a DexScreener client every address is taken for a launched token.
+  if (!t && deps.dex) return void (await replyHere(ctx, NOT_FOUND, false))
+  const name = t ? t.name : await tickerOf(deps, ca)
   const r = await addChatWatch(deps, String(ctx.chat!.id), ca)
   if (r === "limit") return void (await replyHere(ctx, WATCH_LIMIT))
-  await replyHere(ctx, r === "exists" ? dm.alreadyWatching(name) : dm.groupWatching(name))
+  if (t?.keep) await storeDexToken(deps.sql, t.keep)
+  const added = t?.dex ? escapeHtml(dm.groupWatchingDex(name)) : dm.groupWatching(name)
+  await replyHere(ctx, r === "exists" ? dm.alreadyWatching(name) : added)
 }
 
 export type WatchOwner = { userId: string } | { chatId: string }
@@ -176,7 +208,7 @@ export async function setTarget(
  * A watched list's button: the ticker, or with a market cap target set, the token's name (the ticker without one)
  * and the target.
  */
-const watchLabel = (l: LaunchEvent | undefined, target: string | null) => {
+const watchLabel = (l: TokenName | undefined, target: string | null) => {
   const ticker = `$${clean(l?.ticker, 32) || "?"}`
   if (target === null) return cutName(ticker)
   return `${cutName(clean(l?.name, 64) || ticker)} · ${usd(Number(target))}`
@@ -210,7 +242,7 @@ async function groupTokensScreen(
   const rows = await deps.sql<{ target: string; usd: string | null }[]>`
     select target, target_usd::text as usd from bot.chat_token_watches
     where chat_id = ${chatId} order by created_at, target`
-  const meta = await launchesOf(
+  const meta = await tokenNames(
     deps.sql,
     rows.map((r) => r.target),
   )
@@ -249,7 +281,7 @@ async function listScreen(ctx: Context, deps: BotDeps, user: User, kind: Kind): 
   const rows = await deps.sql<{ target: string; usd: string | null }[]>`
     select target, target_usd::text as usd from bot.subscriptions
     where user_id = ${user.id} and kind = ${kind} order by created_at`
-  const meta = await launchesOf(
+  const meta = await tokenNames(
     deps.sql,
     rows.map((r) => r.target),
   )
@@ -311,23 +343,36 @@ export function registerWatchlist(bot: Bot, deps: BotDeps): void {
     const user = await findUser(deps.sql, ctx.from!.id)
     if (!user) return void (await ctx.answerCallbackQuery({ text: NO_USER, show_alert: true }))
     const ca = addressOf(ctx)
-    const name = await tickerOf(deps, ca)
+    let name = await tickerOf(deps, ca)
     let text: string
     if (kind === "watch") {
       if (await remove(deps, user, "watch", ca)) {
         await logAction(deps.sql, { chatType: "private", action: "unwatch", token: ca })
         text = popup.stop(name)
       } else {
+        const t = await resolveToken(deps, ca)
+        if (t === "unavailable" || (!t && deps.dex))
+          return void (await ctx.answerCallbackQuery({
+            text: t ? LOOKUP_UNAVAILABLE : NOT_FOUND,
+            show_alert: true,
+          }))
         const r = await addWatch(deps, user, ca)
         if (r === "limit") return void (await ctx.answerCallbackQuery({ text: WATCH_LIMIT }))
-        text = popup.watch(name)
+        if (t?.keep) await storeDexToken(deps.sql, t.keep)
+        text = t?.dex ? dm.watchingDex(t.name) : popup.watch(name)
       }
     } else if (await remove(deps, user, "mute", ca)) {
       await logAction(deps.sql, { chatType: "private", action: "unmute", token: ca })
       text = popup.unmute(name)
     } else {
+      // A mute doesn't depend on DexScreener: without an answer the list shows the token as `$?`.
+      const t = await resolveToken(deps, ca)
       const wasWatching = await remove(deps, user, "watch", ca)
       await deps.sql`insert into bot.subscriptions (user_id, kind, target) values (${user.id}, 'mute', ${ca}) on conflict do nothing`
+      if (t && t !== "unavailable") {
+        if (t.keep) await storeDexToken(deps.sql, t.keep)
+        name = t.name
+      }
       await logAction(deps.sql, { chatType: "private", action: "mute", token: ca })
       text = wasWatching ? popup.muteUnwatched(name) : popup.mute(name)
     }

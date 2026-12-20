@@ -18,7 +18,11 @@ export async function runRetention(sql: Sql, days = 90): Promise<number> {
       await tx`delete from bot.deliveries where created_at < now() - ${cutoff}::interval`
     const actions =
       await tx`delete from bot.user_actions where created_at < now() - ${cutoff}::interval`
-    return deleted.count + actions.count
+    const tokens = await tx`
+      delete from bot.dex_tokens t
+      where not exists (select 1 from bot.subscriptions s where s.target = t.address)
+        and not exists (select 1 from bot.chat_token_watches w where w.target = t.address)`
+    return deleted.count + actions.count + tokens.count
   })
 }
 

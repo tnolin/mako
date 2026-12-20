@@ -32,6 +32,8 @@ export function createSender(deps: SenderDeps) {
   // shortcut: throttle state lives in memory, so a restart forgets pacing for a few seconds. Upgrade path: persist next-send times in bot.state.
   const limiter = deps.limiter ?? createFailureLimiter({ report: deps.report, log: deps.log })
   const nextAt = new Map<string, number>()
+  /** When a chat's failed edit may be tried again. Its new alerts don't wait for that. */
+  const editAt = new Map<string, number>()
   const recent: number[] = []
   let summarizedAt = Number.NEGATIVE_INFINITY
 
@@ -144,7 +146,8 @@ export function createSender(deps: SenderDeps) {
         alert: r.alert,
         error: res.description,
       })
-    nextAt.set(r.chat_id, now() + (retry ? 5000 : gap))
+    if (retry) editAt.set(r.chat_id, now() + 5000)
+    else nextAt.set(r.chat_id, now() + gap)
   }
 
   async function settle(r: PendingRow, res: SendResult) {
@@ -268,7 +271,11 @@ export function createSender(deps: SenderDeps) {
           order by chat_id, sent_at`
         ready.push(
           ...edits
-            .filter((r) => !busy.has(r.chat_id) && (nextAt.get(r.chat_id) ?? 0) <= t)
+            .filter(
+              (r) =>
+                !busy.has(r.chat_id) &&
+                Math.max(nextAt.get(r.chat_id) ?? 0, editAt.get(r.chat_id) ?? 0) <= t,
+            )
             .slice(0, budget - ready.length),
         )
       }

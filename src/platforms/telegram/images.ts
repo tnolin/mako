@@ -333,8 +333,10 @@ export function createImages(deps: ImagesDeps): Images {
     if (cached) return sendCached(post, m, cached)
     const early = ready.get(m.imageKey)
     if (early) {
-      ready.delete(m.imageKey)
-      return upload(post, m, early)
+      // Kept until one upload is stored or rejected, so the other chats don't fetch it again.
+      const posted = await upload(post, m, early)
+      if (posted || recentlyFailed(m.imageKey)) ready.delete(m.imageKey)
+      return posted
     }
     const pending = inFlight.get(m.imageKey)
     if (pending) {

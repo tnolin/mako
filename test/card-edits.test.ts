@@ -79,8 +79,8 @@ function sender(fetchFn = okFetch() as unknown as typeof fetch) {
     report: () => {},
     now: () => t,
   })
-  return async () => {
-    t += 5000
+  return async (ms = 5000) => {
+    t += ms
     await s.tick()
   }
 }
@@ -109,7 +109,7 @@ const pending = async () =>
 async function finishEdits(tick: () => Promise<void>) {
   for (let i = 0; i < 5 && (await pending()) > 0; i++) {
     await tick()
-    await sleep(100)
+    await sleep(250)
   }
 }
 
@@ -264,10 +264,26 @@ it("sends a new alert while a logo is still being fetched for an edit (synthetic
   await sql`
     insert into bot.deliveries (chat_id, chat_type, alert, dedupe_key, priority, event_ts, card)
     values (1, 'private', 'devsell', 'x', 0, now(), ${sql.json({ type: "text", html: "sell" })})`
-  await tick()
+  await tick(1000)
   expect(performance.now() - start).toBeLessThan(4000)
   expect(api.sendMessage).toHaveBeenLastCalledWith(1, "sell", expect.anything())
   expect(await pending()).toBe(2)
+})
+
+it("fetches a logo once for all chats, also when the first edit fails (synthetic)", async () => {
+  await chats()
+  await launchNow()
+  const fetchFn = okFetch()
+  const tick = sender(fetchFn as unknown as typeof fetch)
+  await tick()
+  await insertEvents(sql, [details()])
+  await poll()
+  api.editMessageMedia.mockRejectedValueOnce(new Error("message to edit not found"))
+  await finishEdits(tick)
+  expect(await pending()).toBe(0)
+  expect(api.editMessageMedia).toHaveBeenCalledTimes(2)
+  expect(fetchFn).toHaveBeenCalledTimes(1)
+  expect(logs.filter((l) => l === "card edit failed")).toHaveLength(1)
 })
 
 const SAME_X = "⚠ SAME X AS: Other (token, 0x0000…0700)"

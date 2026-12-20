@@ -103,16 +103,23 @@ export function tradeLink(
   return url.href
 }
 
+/** The key and name of a card for a token that is on no supported launchpad. DexScreener has no referral code. */
+export const DEXSCREENER = "dexscreener"
+export const dexScreenerUrl = (ca: string): string => `https://dexscreener.com/ink/${ca}`
+
 /**
  * The Trade redirect's target: each token's trade page on its own launchpad, from the in-memory map, so the
- * redirect never reads the database. A token the map doesn't hold yet goes to InkyPump.
+ * redirect never reads the database. A token the map doesn't hold goes to its DexScreener page.
  */
 export function tradeTarget(
   launchpads: TokenLaunchpads,
   env: Record<string, string | undefined> = process.env,
   list: Record<string, Launchpad> = LAUNCHPADS,
 ): (ca: string) => string {
-  return (ca) => tradeLink(launchpads.get(ca) ?? "inkypump", ca, env, list)
+  return (ca) => {
+    const key = launchpads.get(ca)
+    return key ? tradeLink(key, ca, env, list) : dexScreenerUrl(ca)
+  }
 }
 
 export function referralLink(

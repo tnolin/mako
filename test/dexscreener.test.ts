@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs"
 import { describe, expect, it, vi } from "vitest"
 import { createDexScreener } from "../src/dexscreener"
-import { dexFixture, fakeDex } from "./helpers/dex"
+import { dexFixture, fakeDex, type Raw } from "./helpers/dex"
 
 const INKU = "0x2473fbb6c037948f3d02ca65d6308d97fad826a1"
 const BERT = "0x62c99fac20b33b5423fdf9226179e973a8353e36"
@@ -101,7 +101,7 @@ describe("lookup", () => {
   })
 
   it("cleans hostile names and drops unsafe links and images (synthetic)", async () => {
-    const [raw] = structuredClone(dexFixture("bert")) as Record<string, any>[]
+    const [raw] = structuredClone(dexFixture("bert")) as Raw[]
     raw!.baseToken.name = `‮<b>evil</b>\n${"x".repeat(500)}`
     raw!.baseToken.symbol = { toString: 1 }
     raw!.info = {
@@ -131,7 +131,7 @@ describe("lookup", () => {
   })
 
   it("uses fdv when the market cap is missing (synthetic)", async () => {
-    const [raw] = structuredClone(dexFixture("inku")) as Record<string, any>[]
+    const [raw] = structuredClone(dexFixture("inku")) as Raw[]
     delete raw!.marketCap
     raw!.fdv = 123
     expect(await client(() => json([raw])).dex.lookup(INKU)).toMatchObject({ mcap: 123 })

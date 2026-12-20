@@ -45,14 +45,14 @@ describe("redirect by launchpad", () => {
     expect(await redirect(target, CA)).toBe(`https://inkypump.com/ink/trade/${CA}?ref=M`)
   })
 
-  it("sends each token to its own launchpad, and an unknown token to InkyPump", async () => {
+  it("sends each token to its own launchpad, and an unknown token to DexScreener", async () => {
     const target = tradeTarget(
       new TokenLaunchpads([[CA, "otherpad"]]),
       { INKYPUMP_REF_CODE: "M", OTHERPAD_REF_CODE: "T" },
       two,
     )
     expect(await redirect(target, CA)).toBe(`https://otherpad.example/${CA}?r=T`)
-    expect(await redirect(target, OTHER)).toBe(`https://inkypump.com/ink/trade/${OTHER}?ref=M`)
+    expect(await redirect(target, OTHER)).toBe(`https://dexscreener.com/ink/${OTHER}`)
   })
 })
 

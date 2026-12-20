@@ -22,7 +22,7 @@ import {
 import { classify } from "../platforms/telegram/errors"
 import { btn, btnOn, findAddress, isAdmin, type Kb, show, stateBtn } from "../platforms/telegram/ui"
 import { deepestPool } from "../pool"
-import { findTokens } from "../tokens"
+import { searchTokens } from "../tokens"
 import { chatKind, chatTitle, NOT_ADMIN } from "./alerts"
 import { chatCode } from "./chat-code"
 import {
@@ -31,7 +31,6 @@ import {
   popup,
   TARGET_BAD_AMOUNT,
   TARGET_NO_PRICE,
-  TARGET_PICK,
   TARGET_REPLACED,
   TARGET_SET,
   TARGET_TOKENS_ONLY,
@@ -40,6 +39,7 @@ import {
 } from "./copy"
 import type { BotDeps } from "./deps"
 import { COPY, openMatch } from "./nft"
+import { pickToken } from "./pick"
 import { ensureUser, findUser, NO_USER, type User } from "./users"
 import {
   addChatWatch,
@@ -262,9 +262,8 @@ export function parseWatchArgs(text: string): {
 }
 
 /** A collection whose slug or whole name is the query, not one that only contains it. */
-const exactCollection = (state: NftState, q: string) => state.matches(q).some((m) => m.tier <= 2)
-
-const shortCa = (ca: string) => `${ca.slice(0, 6)}…${ca.slice(-4)}`
+export const exactCollection = (state: NftState, q: string) =>
+  state.matches(q).some((m) => m.tier <= 2)
 
 /**
  * Watches a token with a market cap target, for the user in a DM or for the chat in a group, and sends one reply.
@@ -360,27 +359,18 @@ async function watchCommand(ctx: Context, deps: BotDeps, raw: string): Promise<v
   // /watch did before tokens could be named; `$TICKER` or an address picks the token.
   const plainName = !ca && targetUsd === null && !query.startsWith("$")
   const collectionFirst = plainName && state !== undefined && exactCollection(state, query)
-  const hits = ca || collectionFirst ? [] : await findTokens(deps.sql, query)
+  const found = ca || collectionFirst ? null : await searchTokens(deps.sql, deps.dex, query)
+  const hits = found?.hits ?? []
   if (hits.length === 1) return watchOne(ctx, deps, hits[0]!.token, targetUsd, true)
   if (hits.length > 1) {
-    const bare = query.replace(/^\$/, "").toLowerCase()
-    const byTicker = hits.find((t) => t.ticker?.toLowerCase() === bare)
-    const called = byTicker ? `$${clean(byTicker.ticker, 32)}` : query
-    const kb: Kb = hits.map((t) => [
-      btn(
-        `${clean(t.name, 20) || `$${clean(t.ticker, 20) || "?"}`} · ${shortCa(t.token)}`,
-        `wt:${t.token}:${targetUsd === null ? 0 : Math.round(targetUsd)}`,
-      ),
-    ])
     // The typed command may create the user, so the tap that follows finds one; taps never create users.
     const fresh = isDm ? await ensureUser(deps.sql, ctx.from!.id) : null
-    await ctx.reply(TARGET_PICK(called), {
-      reply_markup: { inline_keyboard: kb },
-      message_thread_id:
-        ctx.msg && "is_topic_message" in ctx.msg && ctx.msg.is_topic_message
-          ? ctx.msg.message_thread_id
-          : undefined,
-    })
+    await pickToken(
+      ctx,
+      query,
+      hits,
+      (token) => `wt:${token}:${targetUsd === null ? 0 : Math.round(targetUsd)}`,
+    )
     // Action first, then the welcome card, as /start does for deep links.
     if (fresh?.created) await sendWelcome(ctx, fresh.user.settings)
     return

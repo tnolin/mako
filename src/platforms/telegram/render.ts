@@ -3,6 +3,7 @@ import type { Button, Card, Payload } from "../../cards/card"
 import { BATCH_SHOWN } from "../../delivery/flood"
 import type { ChatType } from "../../delivery/recipients"
 import { escapeHtml, safeUrl } from "../../format"
+import { DEXSCREENER } from "../../launchpads"
 import { type NftAlertCard, shortAddr } from "../../nft/card"
 import { safeSlug } from "../../nft/nftx"
 import { btnOn, stateBtn } from "./ui"
@@ -172,7 +173,7 @@ export function alertKeyboard(
   },
 ): InlineKeyboardMarkup {
   const trade: InlineKeyboardButton = {
-    text: "Trade",
+    text: card.launchpadKey === DEXSCREENER ? "Chart" : "Trade",
     url: tradeUrl(ctx.linksBase, card.token, ctx.deliveryId),
   }
   if (ctx.chatType !== "private") {

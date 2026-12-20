@@ -29,6 +29,7 @@ export const dm = {
 export const NOT_FOUND =
   "I couldn't find a token or NFT with that name or address. Please confirm you have the right details and try again."
 
+export const LOOKUP_UNAVAILABLE = "I can't look that token up right now. Try again in a minute."
 export const WATCH_LIMIT = "Watch limit reached."
 export const WATCH_USAGE = "Send /watch followed by a token or NFT collection address."
 
@@ -45,5 +46,8 @@ export const TARGET_BAD_AMOUNT =
   "I couldn't read that amount. Try something like /watch $GOBLO 500k, 1.5m or $500000."
 export const TARGET_TOKENS_ONLY =
   "Market cap alerts are for tokens only. To watch this collection, send /watch with its name alone."
+/** The pick list's heading when its entries carry 24-hour volumes. */
+export const TARGET_PICK_RANKED = (called: string) =>
+  `More than one token is called ${called}, ranked by 24h volume. Which one?`
 /** `called` is `$TICKER`, or the name as typed. */
 export const TARGET_PICK = (called: string) => `More than one token is called ${called}. Which one?`

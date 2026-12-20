@@ -1,8 +1,10 @@
 import type { LaunchEvent } from "@ink-indexer/events"
 import type { Bot, Context } from "grammy"
+import type { Card } from "../cards/card"
 import { valueText } from "../cards/money"
-import { age, bar, buysSells, clean, escapeHtml } from "../format"
+import { age, bar, buysSells, clean, escapeHtml, usd } from "../format"
 import { bondOf, cursorBlock, DAY_BLOCKS, launchOf, swapsOf, tradesOf } from "../history"
+import { matchCollection } from "../nft/match"
 import { classify } from "../platforms/telegram/errors"
 import { CAPTION_MAX } from "../platforms/telegram/images"
 import { renderRows, tradeUrl } from "../platforms/telegram/render"
@@ -11,10 +13,13 @@ import { deepestPool, isPoolId, latestPerPool, poolMcap, STATE_VIEWS, swapLiquid
 import { collectionImage, creatorLinks, makeCard } from "../rules/card"
 import { hooksRow } from "../rules/hooks-row"
 import { acrossQuotes, devCounts, fills, windowStats, windowVolumeText } from "../rules/stats"
+import { searchTokens } from "../tokens"
 import { REFRESH_COOLDOWN_MS, refreshCooldown } from "./cooldown"
-import { NOT_FOUND } from "./copy"
+import { LOOKUP_UNAVAILABLE, NOT_FOUND } from "./copy"
 import type { BotDeps } from "./deps"
-import { tryNftPaste } from "./nft"
+import { openMatch, tryNftPaste } from "./nft"
+import { pickToken } from "./pick"
+import { exactCollection } from "./watches"
 
 export { REFRESH_COOLDOWN_MS, refreshCooldown }
 
@@ -25,7 +30,7 @@ function bondedAgo(seconds: number): string {
   return h < 24 ? `${h}h` : `${Math.floor(h / 24)}d`
 }
 
-export type TokenCard = { html: string; imageUrl: string | null }
+export type TokenCard = { html: string; imageUrl: string | null; chart?: true }
 
 /**
  * Current market cap from the token's v4 pool in raw quote units, or null when it can't be read. Never throws.
@@ -51,6 +56,33 @@ async function liveMcap(
     return null
   }
 }
+
+/** The card of a token on no supported launchpad, from DexScreener. A collection's address asks nothing. */
+async function dexTokenCard(deps: BotDeps, ca: string): Promise<TokenCard | null | "unavailable"> {
+  if (!deps.dex || deps.nft?.()?.get(ca)) return null
+  const t = await deps.dex.lookup(ca)
+  if (t === null || t === "unavailable") return t
+  const now = Math.floor(Date.now() / 1000)
+  const rows: [string, string][] = []
+  if (t.mcap !== null) rows.push(["mcap", usd(t.mcap)])
+  if (t.liquidity !== null) rows.push(["liquidity", usd(t.liquidity)])
+  if (t.volume24h !== null) rows.push(["volume", `${usd(t.volume24h)} (24h)`])
+  if (t.trades24h) rows.push(["trades", `${buysSells(t.trades24h.buys, t.trades24h.sells)} (24h)`])
+  if (t.poolCreatedAt !== null) rows.push(["pool age", age(now - t.poolCreatedAt)])
+  const lines = [
+    `<b>$${escapeHtml(t.ticker)}</b>`,
+    `${escapeHtml(t.name)} · DexScreener`,
+    "",
+    ...renderRows(rows),
+    "",
+    `CA   <code>${ca}</code>`,
+  ]
+  if (t.links.length > 0) lines.push(linkLine(t.links))
+  return { html: lines.join("\n"), imageUrl: t.imageUrl, chart: true }
+}
+
+const linkLine = (links: Card["links"]) =>
+  links.map((x) => `<a href="${escapeHtml(x.url)}">${x.label}</a>`).join(" · ")
 
 export async function tokenCard(deps: BotDeps, ca: string): Promise<TokenCard | null> {
   const { sql, prices } = deps
@@ -136,9 +168,7 @@ export async function tokenCard(deps: BotDeps, ca: string): Promise<TokenCard | 
     ...(desc ? [escapeHtml(desc), ""] : []),
     `CA   <code>${ca}</code>`,
   ]
-  if (card.links.length > 0) {
-    lines.push(card.links.map((x) => `<a href="${escapeHtml(x.url)}">${x.label}</a>`).join(" · "))
-  }
+  if (card.links.length > 0) lines.push(linkLine(card.links))
   return {
     html: lines.join("\n"),
     imageUrl: card.imageUrl ?? collectionImage(deps.nft?.(), l.p.token),
@@ -151,10 +181,12 @@ export function tokenKb(
   ca: string,
   /** In a DM: a Watch button. Elsewhere: a deep link into the bot. */
   watch: { dm: true; watching: boolean } | { dm: false; botUsername: string },
+  /** A DexScreener card's first button is Chart. */
+  open: "Trade" | "Chart" = "Trade",
 ): Kb {
   return [
     [
-      link("Trade", tradeUrl(deps.linksBase, ca)),
+      link(open, tradeUrl(deps.linksBase, ca)),
       watch.dm
         ? stateBtn({ on: watch.watching, off: "Watch", onText: "Watching" }, `w:${ca}`)
         : link("Watch", `https://t.me/${watch.botUsername}?start=w_${ca}`),
@@ -182,14 +214,26 @@ async function loadCard(
     await show(ctx, "Send a token address (0x…).")
     return null
   }
-  const card = await tokenCard(deps, ca)
+  const card = (await tokenCard(deps, ca)) ?? (await dexTokenCard(deps, ca))
+  if (card === "unavailable") {
+    // A tapped card or list stays as it is.
+    if (ctx.callbackQuery)
+      await ctx.answerCallbackQuery({ text: LOOKUP_UNAVAILABLE, show_alert: true })
+    else await show(ctx, LOOKUP_UNAVAILABLE)
+    return null
+  }
   if (!card) {
     await missing(NOT_FOUND)
     return null
   }
   const dm = ctx.chat?.type === "private"
   const watching = dm && ctx.from ? await isWatching(deps, ctx.from.id, ca) : false
-  const kb = tokenKb(deps, ca, dm ? { dm, watching } : { dm, botUsername: ctx.me.username })
+  const kb = tokenKb(
+    deps,
+    ca,
+    dm ? { dm, watching } : { dm, botUsername: ctx.me.username },
+    card.chart ? "Chart" : "Trade",
+  )
   return { ca, ...card, kb }
 }
 
@@ -253,8 +297,24 @@ async function refreshTokenCard(ctx: Context, deps: BotDeps, raw: string): Promi
   await ctx.answerCallbackQuery().catch(() => {})
 }
 
+/**
+ * /t <address, ticker or name>. A name that is exactly a collection's opens the collection; `$TICKER` always
+ * means a token.
+ */
+async function tokenCommand(ctx: Context, deps: BotDeps, raw: string): Promise<void> {
+  const q = raw.trim()
+  if (!q || findAddress(q)) return sendTokenCard(ctx, deps, raw)
+  const state = deps.nft?.()
+  if (!q.startsWith("$") && state && exactCollection(state, q))
+    return openMatch(ctx, deps, state, matchCollection(state, q), q, "24h")
+  const { hits, unavailable } = await searchTokens(deps.sql, deps.dex, q)
+  if (hits.length === 1) return sendTokenCard(ctx, deps, hits[0]!.token)
+  if (hits.length > 1) return pickToken(ctx, q, hits, (token) => `t:${token}`)
+  await show(ctx, escapeHtml(unavailable ? LOOKUP_UNAVAILABLE : NOT_FOUND))
+}
+
 export function registerToken(bot: Bot, deps: BotDeps): void {
-  bot.command("t", (ctx) => sendTokenCard(ctx, deps, ctx.match))
+  bot.command("t", (ctx) => tokenCommand(ctx, deps, ctx.match))
   // A card arrives as a new message, so it has no Back. The list suffix on older buttons is ignored.
   bot.callbackQuery(/^t:(0x[0-9a-f]{40})(?::(hot|near|bonded|wl|mu|y[sg][0-9]{1,14}))?$/, (ctx) =>
     sendTokenCard(ctx, deps, ctx.match[1]!),

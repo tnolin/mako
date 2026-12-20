@@ -1,4 +1,4 @@
-import type { LaunchpadKey } from "../launchpads"
+import type { DEXSCREENER, LaunchpadKey } from "../launchpads"
 import type { NftAlertCard } from "../nft/card"
 import type { AlertKind } from "../settings"
 
@@ -9,7 +9,7 @@ export type Card = {
   ticker: string
   name: string
   launchpad: string
-  launchpadKey: LaunchpadKey
+  launchpadKey: LaunchpadKey | typeof DEXSCREENER
   rows: [label: string, value: string][]
   links: { label: "X" | "Telegram" | "Website"; url: string }[]
   /** Lines in bold under the rows, each starting with ⚠. Absent on cards without one. */

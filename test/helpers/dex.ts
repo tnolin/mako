@@ -6,7 +6,8 @@ import { createDexScreener } from "../../src/dexscreener"
 export const dexFixture = (name: string): unknown =>
   JSON.parse(readFileSync(new URL(`../fixtures/dexscreener/${name}.json`, import.meta.url), "utf8"))
 
-type Raw = Record<string, any>
+// biome-ignore lint/suspicious/noExplicitAny: recorded responses are untyped JSON
+export type Raw = Record<string, any>
 
 /**
  * A DexScreener client over recorded responses. `tokens` holds the pool entry each address answers with, `search`

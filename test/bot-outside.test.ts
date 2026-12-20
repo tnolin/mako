@@ -1,0 +1,204 @@
+import { InputFile } from "grammy"
+import { afterAll, beforeEach, describe, expect, inject, it, vi } from "vitest"
+import type { Sql } from "../src/db"
+import { LOOKUP_UNAVAILABLE, NOT_FOUND } from "../src/menus/copy"
+import { createNftState } from "../src/nft/state"
+import { createBot } from "../src/platforms/telegram/bot"
+import type { Prices } from "../src/prices"
+import { insertEvents, resetDb } from "./helpers/db"
+import { dexFixture, fakeDex, type Raw } from "./helpers/dex"
+import { addr, launch, nftCollection } from "./helpers/events"
+import { testImages } from "./helpers/images"
+import { BOT_INFO, harness, type Payload } from "./helpers/tg"
+
+const INKU = "0x2473fbb6c037948f3d02ca65d6308d97fad826a1"
+const HOOKIT_INKU = "0xf828e4b6748b9ae6682a7ebb894f2659eecc7318"
+const BERT = "0x62c99fac20b33b5423fdf9226179e973a8353e36"
+const [inku] = dexFixture("inku") as Raw[]
+const [bert] = dexFixture("bert") as Raw[]
+const prices: Prices = { usd: () => 2500, symbol: () => "ETH" }
+const group = { id: -1001, type: "supergroup" as const, title: "G" }
+
+let sql: Sql
+let h: ReturnType<typeof harness>
+let fake: ReturnType<typeof fakeDex>
+
+beforeEach(async () => {
+  await sql?.end()
+  sql = await resetDb(inject("databaseUrl"))
+  fake = fakeDex({ tokens: [inku!, bert!], search: { inku: "search-inku" } })
+  boot()
+})
+function boot() {
+  const nft = createNftState()
+  nft.apply({ id: "1", p: nftCollection({ contract: addr(0xc0) }) })
+  h = harness(
+    createBot({
+      token: "1:test",
+      botInfo: BOT_INFO,
+      sql,
+      prices,
+      log: () => {},
+      report: vi.fn(),
+      linksBase: "https://go.makobot.xyz",
+      images: testImages().images,
+      nft: () => nft,
+      dex: fake.dex,
+    }),
+  )
+}
+afterAll(() => sql.end())
+
+const kbOf = (p: Payload | undefined) =>
+  (p?.reply_markup?.inline_keyboard ?? []) as {
+    text: string
+    url?: string
+    callback_data?: string
+  }[][]
+const hookitInku = () =>
+  insertEvents(sql, [
+    launch({ token: HOOKIT_INKU, ticker: "INKU", name: "Ink inu", launchpad: "hookit" }),
+  ])
+
+describe("card for a token outside the supported launchpads", () => {
+  it("opens from /t with Chart where Trade stands", async () => {
+    await h.text(`/t ${INKU}`)
+    const m = h.last("sendMessage")!
+    expect(m.text.split("\n")).toEqual([
+      "<b>$INKU</b>",
+      "Inku Le Cat · DexScreener",
+      "",
+      "<code>mcap      $608K</code>",
+      "<code>liquidity $378K</code>",
+      "<code>volume    $1.2M (24h)</code>",
+      "<code>trades    3,599 buys | 2,597 sells (24h)</code>",
+      expect.stringMatching(/^<code>pool age {2}\d+[dhm].*<\/code>$/),
+      "",
+      `CA   <code>${INKU}</code>`,
+    ])
+    expect(kbOf(m)).toEqual([
+      [
+        { text: "Chart", url: `https://go.makobot.xyz/t/${INKU}` },
+        { text: "Watch", callback_data: `w:${INKU}` },
+      ],
+      [
+        { text: "Refresh", callback_data: `tr:${INKU}` },
+        { text: "Explorer", url: `https://explorer.inkonchain.com/token/${INKU}` },
+      ],
+    ])
+  })
+
+  it("shows the image and links, and leaves a missing value's row out", async () => {
+    await h.text(`/t ${BERT}`)
+    const m = h.last("sendPhoto")!
+    expect(m.photo).toBeInstanceOf(InputFile)
+    expect(m.caption).toContain(
+      '<a href="https://x.com/BertOnInk">X</a> · <a href="https://t.me/BertOnInk">Telegram</a>',
+    )
+    const { liquidity: _, ...noLiquidity } = inku!
+    fake.state.tokens = [noLiquidity]
+    await h.text(`/t ${INKU}`)
+    expect(h.last("sendMessage")!.text).not.toContain("liquidity")
+  })
+
+  it("opens from a pasted address, a t_ deep link and a group", async () => {
+    await h.text(INKU)
+    expect(h.last("sendMessage")!.text).toContain("Inku Le Cat · DexScreener")
+    h.clear()
+    await h.text(`/start t_${INKU}`)
+    expect(h.calls.map((c) => c.payload.text).join()).toContain("Inku Le Cat · DexScreener")
+    h.clear()
+    await h.text(`/t ${INKU}`, { chat: group })
+    expect(kbOf(h.last("sendMessage"))[0]![1]).toEqual({
+      text: "Watch",
+      url: `https://t.me/makoinkbot?start=w_${INKU}`,
+    })
+  })
+
+  it("asks DexScreener nothing for a supported token or an NFT collection", async () => {
+    await hookitInku()
+    await h.text(`/t ${HOOKIT_INKU}`)
+    await h.text(HOOKIT_INKU)
+    await h.text(`/t ${addr(0xc0)}`)
+    await h.text(addr(0xc0))
+    expect(fake.fetch).not.toHaveBeenCalled()
+  })
+
+  it("says it couldn't find an address DexScreener doesn't know", async () => {
+    await h.text(`/t ${addr(0x999)}`)
+    expect(h.last("sendMessage")!.text).toBe(NOT_FOUND)
+  })
+
+  it("says to try again when DexScreener doesn't answer, keeping a tapped card", async () => {
+    fake.state.down = true
+    await h.text(`/t ${INKU}`)
+    expect(h.last("sendMessage")!.text).toBe(LOOKUP_UNAVAILABLE)
+    h.clear()
+    await h.tap(`tr:${INKU}`)
+    expect(h.last("editMessageText")).toBeUndefined()
+    expect(h.last("answerCallbackQuery")).toMatchObject({ text: LOOKUP_UNAVAILABLE })
+  })
+
+  it("refreshes the card in place", async () => {
+    await h.tap(`tr:${INKU}`, { from: 101 })
+    expect(h.last("editMessageText")!.text).toContain("Inku Le Cat · DexScreener")
+  })
+})
+
+describe("search by name", () => {
+  it("ranks Ink tokens by 24h volume, supported ones included", async () => {
+    await hookitInku()
+    await h.text("/t $inku")
+    const m = h.last("sendMessage")!
+    expect(m.text).toBe("More than one token is called $INKU, ranked by 24h volume. Which one?")
+    const buttons = kbOf(m).map((r) => r[0]!)
+    expect(buttons[0]).toEqual({
+      text: "Inku Le Cat · 0x2473…26a1 · $1.2M vol",
+      callback_data: `t:${INKU}`,
+    })
+    expect(buttons[1]).toEqual({
+      text: "Ink inu · 0xf828…7318 · $116K vol",
+      callback_data: `t:${HOOKIT_INKU}`,
+    })
+    // Tokens with under $1,000 of liquidity and pools on other chains are left out.
+    expect(buttons).toHaveLength(7)
+  })
+
+  it("opens the only token of that name directly (synthetic pool for its address)", async () => {
+    const dog = "0x6d27c1a129ab99454fcd29aedd86a516501215f2"
+    fake = fakeDex({
+      tokens: [{ ...inku!, baseToken: { address: dog, name: "Inku le dog", symbol: "INKU" } }],
+      search: { "inku le dog": "search-inku" },
+    })
+    boot()
+    await h.text("/t Inku le dog")
+    expect(h.last("sendMessage")!.text).toContain("Inku le dog · DexScreener")
+  })
+
+  it("leaves a partial match out", async () => {
+    await h.text("/t ink")
+    expect(h.last("sendMessage")!.text).toBe(NOT_FOUND)
+  })
+
+  it("opens or watches a collection named exactly, without a DexScreener request", async () => {
+    await h.text("/t Ink Hornet")
+    expect(h.last("sendPhoto")!.caption).toContain("Ink Hornet")
+    expect(fake.fetch).not.toHaveBeenCalled()
+  })
+
+  it("lists the supported matches when DexScreener is down", async () => {
+    await hookitInku()
+    await insertEvents(sql, [launch({ token: addr(0xaa), ticker: "INKU", name: "Other" })])
+    fake.state.down = true
+    await h.text("/t inku")
+    const m = h.last("sendMessage")!
+    expect(m.text).toBe("More than one token is called $INKU. Which one?")
+    expect(kbOf(m)).toHaveLength(2)
+  })
+
+  it("says to try again when nothing matches and DexScreener is down", async () => {
+    fake.state.down = true
+    await h.text("/t zzz")
+    expect(h.last("sendMessage")!.text).toBe(LOOKUP_UNAVAILABLE)
+  })
+})

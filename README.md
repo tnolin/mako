@@ -7,7 +7,7 @@
 
 MAKO sends real-time alerts for memecoins and NFTs on Ink to Telegram. It is open source.
 
-MAKO reads launches, trades, mints and sales from the chain, as normalized events from [ink-indexer](https://github.com/tnolin/ink-indexer). Join the community: [@MakoOnInk](https://t.me/MakoOnInk).
+MAKO reads launches, trades, mints and sales from the chain, as normalized events from [ink-indexer](https://github.com/tnolin/ink-indexer), and looks up other Ink tokens on [DexScreener](https://dexscreener.com/ink). Join the community: [@MakoOnInk](https://t.me/MakoOnInk).
 
 ## Quick start
 
@@ -36,6 +36,7 @@ MAKO currently works with:
 - **Hookit:** tokens launched on Hookit.fun, the Uniswap v4 launchpad with programmable hook combinations.
 - **Chimera:** new Chimera-404 collections, and trades of each collection's token from launch. Trade buttons open Chimera's home page.
 - **Sentry:** tokens launched on Sentry (V4 and V5), against ETH or a tokenized stock, and their trades from launch.
+- **DexScreener:** any other token with a pool on Ink: card, search by name, watching, PUMPING and MCAP TARGET. Chart buttons open DexScreener.
 - **OpenSea:** NFT collection details, floors, listings, rarity ranks and mint schedules. View and Buy buttons open OpenSea.
 - **NFTX:** collections with an NFTX market on Ink: pool price, sales, listings and auctions. View and Buy buttons open NFTX for these.
 
@@ -47,11 +48,13 @@ MAKO currently works with:
 | --- | --- |
 | NEW TOKEN | A token launches, unless its creator has 10 or more launches and none bonded. A Sentry token is not announced when its creator has 10 or more earlier Sentry launches. It is also not announced when it is the creator's 3rd or later Sentry launch in 24 hours, when the creator launched the same name or ticker before, or when 10 or more earlier tokens have the name. When more than 10 launch on one launchpad within 5 minutes, they are grouped into one message per minute until it slows down. Chimera launches are announced by NEW COLLECTION instead. |
 | BONDING | A token's bonding curve passes 80% or 90%. A 50% mark can be turned on in My alerts. |
-| PUMPING | On the curve: the curve rises 15 points or more within 10 minutes, at most once an hour per token in each chat. In a pool (after bonding, or from launch for Hookit, Chimera and Sentry tokens): the market cap rises 20% or more over its lowest point in the last 10 minutes (15%, 30% or 50% can be chosen), once until the rise falls back under 5%. Feeds get it from a $50K market cap (adjustable); watched tokens always do. |
+| PUMPING | On the curve: the curve rises 15 points or more within 10 minutes, at most once an hour per token in each chat. In a pool (after bonding, or from launch for Hookit, Chimera and Sentry tokens): the market cap rises 20% or more over its lowest point in the last 10 minutes (15%, 30% or 50% can be chosen), once until the rise falls back under 5%. Feeds get it from a $50K market cap (adjustable); watched tokens always do. A token from none of the launchpads follows the pool rule, at most once an hour per token in each chat, and reaches feeds only with $25,000 of 24-hour volume, $5,000 of 1-hour volume and $10,000 of liquidity. |
 | BONDED | A token fills its curve and its liquidity moves to a Uniswap pool. |
 | DEV SELL | The wallet that created a token sells some of it, on the curve or in its pool. |
 | BIG BUY / BIG SELL | One trade of 5% or more of the token's bond target, or, in a pool (after bonding, or from launch for Hookit, Chimera and Sentry tokens), of its pool's liquidity and worth at least $1,000. 2.5% or 10% can be chosen in My alerts. |
 | MCAP TARGET | A watched token's market cap reaches the target set with `/watch <token> <amount>`. Sent once, then the target is cleared. |
+
+A token from none of the launchpads under Platforms has PUMPING and MCAP TARGET, checked about once a minute.
 
 ### NFT alerts
 
@@ -85,6 +88,7 @@ Each alert can be turned off, and its image hidden, in My alerts. MCAP TARGET ha
 
 ## Watching and muting
 
+- **Any Ink token:** An address, `$TICKER` or name finds any token with a pool on Ink. When several share it, MAKO lists them by 24-hour volume and asks which one.
 - **Watching:** For tokens and NFTs on your watchlist, MAKO sends token alerts and the NFT alerts under All collections even when they are turned off. The Watched NFT alerts (UNDER FLOOR, RARE LISTING, FLOOR MOVE, SWEEP, BIG SALE, SOLD and REMINDERS) send for a watched collection only while they are turned on.
 - **Market cap target:** `/watch $GOBLO 500k` watches the token and sends MCAP TARGET when its market cap reaches $500K. An amount below the current market cap alerts when it drops to it. Amounts read like `500k`, `1.5m`, `$500k` or `500000`. A new amount replaces the old one, and the Watched tokens list shows it. A token can be named by address, `$TICKER` or name.
 - **Stop watching:** The token or NFT can still appear in your feeds.
@@ -109,7 +113,7 @@ Each alert can be turned off, and its image hidden, in My alerts. MCAP TARGET ha
 | `/alerts` | Opens My alerts (private chat). |
 | `/help` | Shows the help pages. |
 | `/deletedata` | Asks for confirmation, then deletes your settings, watchlist, mutes and queued alerts (private chat). |
-| `/t <address>` | Looks up a token. |
+| `/t <token>` | Looks up a token by address, `$TICKER` or name. |
 | `/watch <token or collection> [mcap]` | Watches a token or an NFT collection by name, `$TICKER` or address, with an optional market cap target for a token. Group admins can use it for the group. |
 | `/nft <collection> [1h\|24h\|7d\|30d]` | Shows a collection's card with its sales over the chosen window (default 24h). |
 | `/nft <collection> <id>` | Looks up one NFT. |
@@ -133,6 +137,8 @@ Each alert can be turned off, and its image hidden, in My alerts. MCAP TARGET ha
 ## Privacy
 
 MAKO is an open source project built to store as little data as possible. It does not store personal information like your name, username, phone number or messages. MAKO only stores your Telegram user ID, to remember your notification settings, the tokens and NFTs you watch or mute, your mint reminders, and the alerts queued for you (kept for 90 days).
+
+An address, ticker or name that MAKO can't answer from its own data is sent to DexScreener to look it up, without anything about you.
 
 You can delete your data in Settings → Delete my data. Server backups are deleted after 14 days.
 

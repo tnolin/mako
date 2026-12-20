@@ -2,6 +2,24 @@
 
 Notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.14.0] - 2026-12-21
+
+### Added
+
+- Any token with a pool on Ink can be found by address, ticker or name, with a card from DexScreener.
+- Tokens outside the supported launchpads can be watched and muted, with PUMPING and market cap targets.
+- Feeds with PUMPING on also get it for busy Ink tokens outside the supported launchpads.
+
+### Changed
+
+- `/t` accepts a ticker or name, and names shared by several tokens are listed by 24-hour volume.
+- The trade link for an unknown token opens its DexScreener page.
+- Privacy: an address, ticker or name MAKO does not recognise is sent to DexScreener, with nothing about the user.
+
+### Upgrade
+
+- The bot applies migration `0012` when it starts. No other step is needed.
+
 ## [0.13.2] - 2026-12-20
 
 ### Changed

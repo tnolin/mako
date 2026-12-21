@@ -24,6 +24,8 @@ export type BotDeps = {
   nft?: () => NftState | undefined
   /** Live OpenSea reads for the NFT card and Trending. Absent (no key): those say details are unavailable. */
   items?: ItemReader
+  /** Telegram user id of the operator, who adds and confirms upcoming launches. Absent: those commands are off. */
+  operatorId?: number
   /** Unix seconds; tests set it. */
   now?: () => number
   /** Wait between checks for the bot's channel admin rights (tests use 1). */

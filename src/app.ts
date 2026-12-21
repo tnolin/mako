@@ -45,6 +45,9 @@ export function buildDeps(
     readSqrtPrice: rpcSqrtPrice(env.INK_RPC_URL || DEFAULT_RPC),
     nft: o.nft,
     dex: createDexScreener(),
+    ...(/^\d+$/.test(env.OPERATOR_TELEGRAM_ID ?? "")
+      ? { operatorId: Number(env.OPERATOR_TELEGRAM_ID) }
+      : {}),
     ...(items ? { items } : {}),
   }
   // DEV SELL and bonded PUMPING cards show the creator's balance, read over RPC.

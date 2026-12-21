@@ -1,3 +1,4 @@
+import type { ChainReader } from "../chain"
 import type { Sql } from "../db"
 import type { DexScreener } from "../dexscreener"
 import type { Logger } from "../log"
@@ -24,6 +25,8 @@ export type BotDeps = {
   nft?: () => NftState | undefined
   /** Live OpenSea reads for the NFT card and Trending. Absent (no key): those say details are unavailable. */
   items?: ItemReader
+  /** Reads addresses over RPC for /live. Absent: /live says it cannot read the chain. */
+  chain?: ChainReader
   /** Telegram user id of the operator, who adds and confirms upcoming launches. Absent: those commands are off. */
   operatorId?: number
   /** Unix seconds; tests set it. */

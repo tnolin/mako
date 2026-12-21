@@ -1,3 +1,4 @@
+import { rpcChainReader } from "./chain"
 import type { Sql } from "./db"
 import { createDexScreener } from "./dexscreener"
 import { log } from "./log"
@@ -45,6 +46,7 @@ export function buildDeps(
     readSqrtPrice: rpcSqrtPrice(env.INK_RPC_URL || DEFAULT_RPC),
     nft: o.nft,
     dex: createDexScreener(),
+    chain: rpcChainReader(env.INK_RPC_URL || DEFAULT_RPC),
     ...(/^\d+$/.test(env.OPERATOR_TELEGRAM_ID ?? "")
       ? { operatorId: Number(env.OPERATOR_TELEGRAM_ID) }
       : {}),

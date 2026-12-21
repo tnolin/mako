@@ -202,7 +202,11 @@ export function toKeyboard(buttons: Button[][]): InlineKeyboardMarkup {
     inline_keyboard: buttons.map((row) =>
       row.map(
         (b): InlineKeyboardButton =>
-          b.url ? { text: b.text, url: b.url } : { text: b.text, callback_data: b.data ?? "noop" },
+          b.url
+            ? { text: b.text, url: b.url }
+            : b.on
+              ? btnOn(b.text, b.data ?? "noop")
+              : { text: b.text, callback_data: b.data ?? "noop" },
       ),
     ),
   }

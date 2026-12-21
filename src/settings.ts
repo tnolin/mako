@@ -101,6 +101,7 @@ const TOPIC_NAME_MAX = 128
 
 export const PRIORITY = {
   notice: 0,
+  golive: 0,
   devsell: 0,
   bonded: 1,
   mcap: 1,
@@ -127,6 +128,7 @@ export const PRIORITY = {
 // shortcut: a pending MCAP TARGET delivery that lateDrop skips after its target was cleared is not restored.
 // Upgrade path: restore the target when lateDrop skips an mcap delivery.
 export const LONG_WINDOW = [
+  "golive",
   "devsell",
   "mcap",
   "bonded",

@@ -3,24 +3,30 @@ import type { InlineKeyboardButton } from "grammy/types"
 import { logAction } from "../actions"
 import { escapeHtml } from "../format"
 import { WATCH_CAP_NFT } from "../nft/policy"
+import { unwatch, watch } from "../nft/watches"
 import { classify } from "../platforms/telegram/errors"
+import { toKeyboard } from "../platforms/telegram/render"
 import { isAdmin, type Kb, link, stateBtn, threadOf } from "../platforms/telegram/ui"
 import {
   commandOf,
   descriptionHtml,
   getUpcoming,
+  type Owner,
   parseUpcomingLine,
   saveUpcoming,
   slugOf,
   type Upcoming,
   unwatchUpcoming,
+  watchesLive,
   watchesUpcoming,
   watchUpcoming,
 } from "../upcoming"
+import { liveButtons, liveHtml, liveImage } from "../upcoming-live"
 import { NOT_ADMIN } from "./alerts"
 import { NOT_FOUND, popup, WATCH_LIMIT } from "./copy"
 import type { BotDeps } from "./deps"
 import { ensureUser, findUser, NO_USER, type User } from "./users"
+import { addChatWatch, addWatch } from "./watchlist"
 import { sendWelcome } from "./welcome"
 
 /** The operator, in a private chat with the bot. Anyone else, or no setting, is treated like any unknown command. */
@@ -151,6 +157,21 @@ const log = (deps: BotDeps, ctx: Context, action: string, slug: string) =>
 /** The card for whoever asks: a Watch offer, or the state of their watch. */
 async function cardFor(ctx: Context, deps: BotDeps, u: Upcoming, watching: boolean): Promise<Out> {
   const isDm = ctx.chat?.type === "private"
+  if (u.liveAt) {
+    const { image, openseaSlug } = await liveImage(deps, u)
+    const kb = liveButtons(deps, u, {
+      dm: isDm,
+      watching,
+      botUsername: ctx.me.username,
+      openseaSlug,
+    })
+    return {
+      html: liveHtml(u, false),
+      kb: toKeyboard(kb).inline_keyboard,
+      fileId: image?.fileId ?? null,
+      imageUrl: image?.url ?? null,
+    }
+  }
   const view: View = watching ? (isDm ? "watching" : "group") : "offer"
   return {
     html: upcomingHtml(u, view),
@@ -159,17 +180,55 @@ async function cardFor(ctx: Context, deps: BotDeps, u: Upcoming, watching: boole
   }
 }
 
+/** The watch of a launch: the upcoming watch before its address is known, the normal watches after. */
+const isWatching = (deps: BotDeps, owner: Owner, u: Upcoming) =>
+  u.liveAt ? watchesLive(deps.sql, owner, u) : watchesUpcoming(deps.sql, owner, u.slug)
+
+async function startWatch(
+  deps: BotDeps,
+  owner: Owner,
+  u: Upcoming,
+  user?: User,
+): Promise<"added" | "exists" | "limit"> {
+  if (!u.liveAt) return watchUpcoming(deps.sql, owner, u.slug, WATCH_CAP_NFT)
+  let added = false
+  if (u.nft) {
+    const r = await watch(deps.sql, owner, u.nft)
+    if (r === "limit") return "limit"
+    added ||= r === "added"
+  }
+  if (u.token) {
+    const r = user
+      ? await addWatch(deps, user, u.token)
+      : await addChatWatch(deps, (owner as { chatId: string }).chatId, u.token)
+    if (r === "limit") return "limit"
+    added ||= r === "added"
+  }
+  return added ? "added" : "exists"
+}
+
+async function stopWatch(deps: BotDeps, owner: Owner, u: Upcoming): Promise<void> {
+  if (!u.liveAt) {
+    await unwatchUpcoming(deps.sql, owner, u.slug)
+    return
+  }
+  if (u.nft) await unwatch(deps.sql, owner, u.nft)
+  if (u.token) {
+    if ("userId" in owner)
+      await deps.sql`delete from bot.subscriptions where user_id = ${owner.userId} and kind = 'watch' and target = ${u.token}`
+    else
+      await deps.sql`delete from bot.chat_token_watches where chat_id = ${owner.chatId} and target = ${u.token}`
+  }
+}
+
 /** /t <name> and /nft <name>: the launch's card, as an offer or as the state of the viewer's watch. */
 export async function showUpcoming(ctx: Context, deps: BotDeps, u: Upcoming): Promise<void> {
-  const isDm = ctx.chat?.type === "private"
-  let watching = false
-  if (isDm) {
+  let owner: Owner | null = null
+  if (ctx.chat?.type === "private") {
     const user = ctx.from ? await findUser(deps.sql, ctx.from.id) : null
-    watching = user ? await watchesUpcoming(deps.sql, { userId: user.id }, u.slug) : false
-  } else if (ctx.chat) {
-    watching = await watchesUpcoming(deps.sql, { chatId: String(ctx.chat.id) }, u.slug)
-  }
-  await sendOut(ctx, await cardFor(ctx, deps, u, watching))
+    owner = user ? { userId: user.id } : null
+  } else if (ctx.chat) owner = { chatId: String(ctx.chat.id) }
+  await sendOut(ctx, await cardFor(ctx, deps, u, owner ? await isWatching(deps, owner, u) : false))
 }
 
 /**
@@ -184,7 +243,7 @@ export async function watchUpcomingCommand(
 ): Promise<void> {
   if (ctx.chat?.type === "private") {
     const found = user ?? (await ensureUser(deps.sql, ctx.from!.id))
-    const r = await watchUpcoming(deps.sql, { userId: found.user.id }, u.slug, WATCH_CAP_NFT)
+    const r = await startWatch(deps, { userId: found.user.id }, u, found.user)
     if (r === "limit") return void (await ctx.reply(WATCH_LIMIT))
     if (r === "added") await log(deps, ctx, "watch_upcoming", u.slug)
     await sendOut(ctx, await cardFor(ctx, deps, u, true))
@@ -194,7 +253,7 @@ export async function watchUpcomingCommand(
   }
   if (!(await isAdmin(ctx.api, ctx.chat!.id, ctx.from!.id)))
     return void (await ctx.reply(NOT_ADMIN))
-  const r = await watchUpcoming(deps.sql, { chatId: String(ctx.chat!.id) }, u.slug, WATCH_CAP_NFT)
+  const r = await startWatch(deps, { chatId: String(ctx.chat!.id) }, u)
   if (r === "limit") return void (await ctx.reply(WATCH_LIMIT))
   if (r === "added") await log(deps, ctx, "watch_upcoming", u.slug)
   await sendOut(ctx, await cardFor(ctx, deps, u, true))
@@ -226,13 +285,13 @@ export function registerUpcomingTaps(bot: Bot, deps: BotDeps): void {
     const u = await getUpcoming(deps.sql, ctx.match[1]!)
     if (!u) return void (await ctx.answerCallbackQuery({ text: NOT_FOUND, show_alert: true }))
     const owner = { userId: user.id }
-    const on = !(await watchesUpcoming(deps.sql, owner, u.slug))
+    const on = !(await isWatching(deps, owner, u))
     if (on) {
-      if ((await watchUpcoming(deps.sql, owner, u.slug, WATCH_CAP_NFT)) === "limit")
+      if ((await startWatch(deps, owner, u, user)) === "limit")
         return void (await ctx.answerCallbackQuery({ text: WATCH_LIMIT }))
       await log(deps, ctx, "watch_upcoming", u.slug)
     } else {
-      await unwatchUpcoming(deps.sql, owner, u.slug)
+      await stopWatch(deps, owner, u)
       await log(deps, ctx, "unwatch_upcoming", u.slug)
     }
     await ctx

@@ -63,6 +63,28 @@ export function createSend(
         })
         return { ok: true }
       }
+      if (p.type === "photo") {
+        const markup = p.buttons ? toKeyboard(p.buttons) : undefined
+        try {
+          await api.sendPhoto(chat, p.image.fileId ?? p.image.url ?? "", {
+            caption: p.html,
+            parse_mode: "HTML",
+            message_thread_id: thread,
+            reply_markup: markup,
+          })
+          return { ok: true, photo: true }
+        } catch (err) {
+          // An image Telegram rejects must not cost the recipient the card.
+          if (classify(err).kind !== "media") throw err
+        }
+        await api.sendMessage(chat, p.html, {
+          parse_mode: "HTML",
+          message_thread_id: thread,
+          link_preview_options: { is_disabled: true },
+          reply_markup: markup,
+        })
+        return { ok: true }
+      }
       if (p.type === "newtokens") {
         await api.sendMessage(chat, renderNewTokens(p, opts.botUsername), {
           parse_mode: "HTML",

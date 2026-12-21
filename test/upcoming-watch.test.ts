@@ -140,7 +140,7 @@ describe("watching a launch by name", () => {
       keyboard: [[{ text: "Watch", callback_data: "uw:example_worlds" }]],
     })
     expect(h.last("answerCallbackQuery")!.text).toBe(popup.watch("Example Worlds"))
-    expect(kbOf(h.last("editMessageReplyMarkup"))[0]).toEqual([
+    expect(kbOf(h.last("editMessageText"))[0]).toEqual([
       { text: "Watching", callback_data: "uw:example_worlds", style: "success" },
     ])
     expect(await watches()).toHaveLength(1)
@@ -150,6 +150,36 @@ describe("watching a launch by name", () => {
     expect(h.last("answerCallbackQuery")!.text).toBe(popup.stop("Example Worlds"))
     expect(await watches()).toEqual([])
   })
+
+  it.each([
+    ["a text card", false, "editMessageText", "text"],
+    ["a photo card", true, "editMessageCaption", "caption"],
+  ] as const)(
+    "a tap on %s changes its text with the button, on and off",
+    async (_n, photo, method, field) => {
+      await addUser(sql, DM)
+      const watchingHtml = OFFER()
+        .replace("<b>Example Worlds</b>\n\n", "<b>Watching Example Worlds</b>\n\n")
+        .replace(" <b>Tap Watch so you don't miss it.</b>", "")
+      const keyboard = [[{ text: "Watch", callback_data: "uw:example_worlds" }]]
+      await h.tap("uw:example_worlds", { from: DM, photo, keyboard })
+      const on = h.last(method)!
+      expect(on[field]).toBe(watchingHtml)
+      expect(on.parse_mode).toBe("HTML")
+      expect(kbOf(on)[0]).toEqual([
+        { text: "Watching", callback_data: "uw:example_worlds", style: "success" },
+      ])
+      h.clear()
+      await h.tap("uw:example_worlds", {
+        from: DM,
+        photo,
+        keyboard: [[{ text: "Watching", callback_data: "uw:example_worlds" }]],
+      })
+      const off = h.last(method)!
+      expect(off[field]).toBe(OFFER())
+      expect(kbOf(off)[0]).toEqual([{ text: "Watch", callback_data: "uw:example_worlds" }])
+    },
+  )
 
   it("a tap from someone with no user row creates none", async () => {
     await h.tap("uw:example_worlds", { from: 999 })

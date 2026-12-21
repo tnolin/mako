@@ -11,6 +11,7 @@ Notable changes are listed here. The format follows [Keep a Changelog](https://k
 ### Fixed
 
 - Tapping Watch or Watching on the card of an upcoming launch now changes the card's text as well as the button.
+- Refresh on a token card sent as a photo edits its caption when the visible text fits the limit, instead of posting a new text message because tags pushed the HTML over it.
 
 ## [0.15.0] - 2026-12-21
 

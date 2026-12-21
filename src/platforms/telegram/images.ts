@@ -10,7 +10,7 @@ import { classify } from "./errors"
 /** Telegram's caption limit, counted on the text without HTML tags; longer cards go as text. */
 export const CAPTION_MAX = 1024
 /** Characters outside tags. A `<` with no closing `>` counts as text. */
-const captionLength = (html: string): number => {
+export const captionLength = (html: string): number => {
   let n = 0
   for (let i = 0; i < html.length; i++) {
     const end = html[i] === "<" ? html.indexOf(">", i) : -1

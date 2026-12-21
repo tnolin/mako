@@ -266,13 +266,27 @@ describe("token card", () => {
     expect(order.indexOf("answerCallbackQuery")).toBeLessThan(order.indexOf("sendPhoto"))
   })
 
-  it("sends the refreshed card as a new text message when its caption outgrew the photo's limit", async () => {
+  it("edits the caption of a Hookit photo card whose HTML is over the limit but whose visible text is not", async () => {
+    // The points line adds tags, and long link targets add more; Telegram counts neither.
     const site = `https://example.com/${"a".repeat(1100)}`
-    await sql`update indexer.events set payload = jsonb_set(payload, '{links,website}', to_jsonb(${site}::text)) where type = 'launchpad.launch'`
+    await sql`update indexer.events set payload = jsonb_set(jsonb_set(payload, '{launchpad}', '"hookit"'), '{links,website}', to_jsonb(${site}::text)) where type = 'launchpad.launch'`
+    await h.tap(`tr:${A}`, { photo: true })
+    const m = h.last("editMessageCaption")!
+    expect(m.caption.length).toBeGreaterThan(1024)
+    expect(m.caption).toContain("Earns Hookit Ink Points")
+    expect(h.last("sendMessage")).toBeUndefined()
+    expect(h.last("sendPhoto")).toBeUndefined()
+    expect(report).not.toHaveBeenCalled()
+  })
+
+  it("sends the refreshed card as a new text message when its visible text outgrew the photo's limit", async () => {
+    // Fields are capped, but each "<" is escaped to "&lt;", so a card of them has a lot of visible text.
+    const lt = (n: number) => "<".repeat(n)
+    await sql`update indexer.events set payload = payload || jsonb_build_object('name', ${lt(64)}::text, 'ticker', ${lt(32)}::text, 'description', ${lt(200)}::text) where type = 'launchpad.launch'`
     await h.tap(`tr:${A}`, { photo: true })
     expect(h.last("editMessageCaption")).toBeUndefined()
     expect(h.last("sendPhoto")).toBeUndefined()
-    expect(h.last("sendMessage")!.text).toContain("<b>$GOBLO</b>")
+    expect(h.last("sendMessage")!.text).toContain("&lt;&lt;")
     expect(h.last("sendMessage")!.link_preview_options).toEqual({ is_disabled: true })
     expect(h.last("answerCallbackQuery")).toBeDefined()
     expect(report).not.toHaveBeenCalled()

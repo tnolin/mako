@@ -6,7 +6,7 @@ import { age, bar, buysSells, clean, escapeHtml, usd } from "../format"
 import { bondOf, cursorBlock, DAY_BLOCKS, launchOf, swapsOf, tradesOf } from "../history"
 import { matchCollection } from "../nft/match"
 import { classify } from "../platforms/telegram/errors"
-import { CAPTION_MAX } from "../platforms/telegram/images"
+import { CAPTION_MAX, captionLength } from "../platforms/telegram/images"
 import { optional, renderRows, tradeUrl } from "../platforms/telegram/render"
 import { btn, findAddress, type Kb, link, show, stateBtn, threadOf } from "../platforms/telegram/ui"
 import { pointsLine } from "../points"
@@ -272,7 +272,7 @@ async function refreshTokenCard(ctx: Context, deps: BotDeps, raw: string): Promi
   )
   if (!card) return
   const reply_markup = { inline_keyboard: card.kb }
-  if (isPhoto && card.html.length > CAPTION_MAX) {
+  if (isPhoto && captionLength(card.html) > CAPTION_MAX) {
     // The card grew past what a caption holds: a new text message replaces the photo card.
     await deps.images.send(ctx.api, {
       chat: ctx.chat!.id,

@@ -25,6 +25,11 @@ async function moveWatches(
     on conflict do nothing`
   await tx`delete from bot.upcoming_watches where chat_id = ${from}`
   await tx`
+    insert into bot.upcoming_followers (slug, chat_id, made_token, made_nft)
+    select slug, ${to}, made_token, made_nft from bot.upcoming_followers where chat_id = ${from}
+    on conflict do nothing`
+  await tx`delete from bot.upcoming_followers where chat_id = ${from}`
+  await tx`
     insert into bot.collection_mutes (chat_id, contract, created_at)
     select ${to}, contract, created_at from bot.collection_mutes where chat_id = ${from}
     on conflict do nothing`

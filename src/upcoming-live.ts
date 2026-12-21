@@ -95,10 +95,10 @@ export async function recipientCounts(
 ): Promise<{ users: number; groups: number }> {
   const [r] = await sql<{ users: number; groups: number }[]>`
     select
-      (select count(*) from bot.upcoming_watches w join bot.users u on u.id = w.user_id
-        where w.slug = ${slug} and u.blocked_at is null)::int as users,
-      (select count(*) from bot.upcoming_watches w join bot.chats c on c.chat_id = w.chat_id
-        where w.slug = ${slug} and c.active and c.removed_at is null)::int as groups`
+      (select count(*) from (select slug, user_id from bot.upcoming_watches union select slug, user_id from bot.upcoming_followers) w
+        join bot.users u on u.id = w.user_id where w.slug = ${slug} and u.blocked_at is null)::int as users,
+      (select count(*) from (select slug, chat_id from bot.upcoming_watches union select slug, chat_id from bot.upcoming_followers) w
+        join bot.chats c on c.chat_id = w.chat_id where w.slug = ${slug} and c.active and c.removed_at is null)::int as groups`
   return r!
 }
 
@@ -116,7 +116,7 @@ const json = (p: Payload) => p as unknown as postgres.JSONValue
  * one transaction. The row lock makes a second confirmation wait and then find the addresses already stored, and the
  * delivery key makes a card that is already queued a no-op, so nothing is sent twice. A watcher's mute of either
  * address is removed: the watch is the last explicit choice. A correction also stops the watchers' watches of the
- * address it replaces.
+ * address it replaces, but only through the watches Confirm made.
  */
 export async function confirmLaunch(
   deps: Pick<BotDeps, "sql" | "items" | "nft" | "linksBase">,
@@ -162,49 +162,69 @@ export async function confirmLaunch(
     }
     const { image, openseaSlug } = await liveImage(deps, u)
 
+    // The upcoming watches become followers of the launch, and the card goes to the followers. Whatever Confirm
+    // creates below is recorded on the follower, so a correction can undo exactly that.
+    await tx`
+      insert into bot.upcoming_followers (slug, user_id, chat_id)
+      select slug, user_id, chat_id from bot.upcoming_watches where slug = ${l.slug}
+      on conflict do nothing`
+    await tx`delete from bot.upcoming_watches where slug = ${l.slug}`
+
     if (corrected) {
-      const old = [cur.token, cur.nft].filter(
-        (a): a is string => a !== null && a !== l.token && a !== l.nft,
-      )
-      if (old.length > 0) {
+      const oldToken = cur.token && cur.token !== l.token ? cur.token : null
+      const oldNft = cur.nft && cur.nft !== l.nft ? cur.nft : null
+      if (oldToken) {
         await tx`
-          delete from bot.subscriptions s using bot.upcoming_watches w
-          where w.slug = ${l.slug} and w.user_id = s.user_id and s.kind = 'watch' and s.target in ${tx(old)}`
+          delete from bot.subscriptions s using bot.upcoming_followers f
+          where f.slug = ${l.slug} and f.made_token and f.user_id = s.user_id
+            and s.kind = 'watch' and s.target = ${oldToken}`
         await tx`
-          delete from bot.nft_watches n using bot.upcoming_watches w
-          where w.slug = ${l.slug} and n.contract in ${tx(old)}
-            and ((w.user_id is not null and n.user_id = w.user_id) or (w.chat_id is not null and n.chat_id = w.chat_id))`
+          delete from bot.chat_token_watches c using bot.upcoming_followers f
+          where f.slug = ${l.slug} and f.made_token and f.chat_id = c.chat_id and c.target = ${oldToken}`
+        await tx`update bot.upcoming_followers set made_token = false where slug = ${l.slug}`
+      }
+      if (oldNft) {
         await tx`
-          delete from bot.chat_token_watches c using bot.upcoming_watches w
-          where w.slug = ${l.slug} and w.chat_id = c.chat_id and c.target in ${tx(old)}`
+          delete from bot.nft_watches n using bot.upcoming_followers f
+          where f.slug = ${l.slug} and f.made_nft and n.contract = ${oldNft}
+            and ((f.user_id is not null and n.user_id = f.user_id) or (f.chat_id is not null and n.chat_id = f.chat_id))`
+        await tx`update bot.upcoming_followers set made_nft = false where slug = ${l.slug}`
       }
     }
     if (l.token) {
       await tx`
-        delete from bot.subscriptions s using bot.upcoming_watches w
-        where w.slug = ${l.slug} and w.user_id = s.user_id and s.kind = 'mute' and s.target = ${l.token}`
+        delete from bot.subscriptions s using bot.upcoming_followers f
+        where f.slug = ${l.slug} and f.user_id = s.user_id and s.kind = 'mute' and s.target = ${l.token}`
       await tx`
-        insert into bot.subscriptions (user_id, kind, target)
-        select user_id, 'watch', ${l.token} from bot.upcoming_watches where slug = ${l.slug} and user_id is not null
-        on conflict do nothing`
+        with ins as (
+          insert into bot.subscriptions (user_id, kind, target)
+          select user_id, 'watch', ${l.token} from bot.upcoming_followers where slug = ${l.slug} and user_id is not null
+          on conflict do nothing returning user_id)
+        update bot.upcoming_followers f set made_token = true from ins where f.slug = ${l.slug} and f.user_id = ins.user_id`
       await tx`
-        insert into bot.chat_token_watches (chat_id, target)
-        select chat_id, ${l.token} from bot.upcoming_watches where slug = ${l.slug} and chat_id is not null
-        on conflict do nothing`
+        with ins as (
+          insert into bot.chat_token_watches (chat_id, target)
+          select chat_id, ${l.token} from bot.upcoming_followers where slug = ${l.slug} and chat_id is not null
+          on conflict do nothing returning chat_id)
+        update bot.upcoming_followers f set made_token = true from ins where f.slug = ${l.slug} and f.chat_id = ins.chat_id`
     }
     if (l.nft) {
       await tx`
-        delete from bot.collection_mutes m using bot.upcoming_watches w
-        where w.slug = ${l.slug} and m.contract = ${l.nft}
-          and ((w.user_id is not null and m.user_id = w.user_id) or (w.chat_id is not null and m.chat_id = w.chat_id))`
+        delete from bot.collection_mutes m using bot.upcoming_followers f
+        where f.slug = ${l.slug} and m.contract = ${l.nft}
+          and ((f.user_id is not null and m.user_id = f.user_id) or (f.chat_id is not null and m.chat_id = f.chat_id))`
       await tx`
-        insert into bot.nft_watches (user_id, contract)
-        select user_id, ${l.nft} from bot.upcoming_watches where slug = ${l.slug} and user_id is not null
-        on conflict do nothing`
+        with ins as (
+          insert into bot.nft_watches (user_id, contract)
+          select user_id, ${l.nft} from bot.upcoming_followers where slug = ${l.slug} and user_id is not null
+          on conflict do nothing returning user_id)
+        update bot.upcoming_followers f set made_nft = true from ins where f.slug = ${l.slug} and f.user_id = ins.user_id`
       await tx`
-        insert into bot.nft_watches (chat_id, contract)
-        select chat_id, ${l.nft} from bot.upcoming_watches where slug = ${l.slug} and chat_id is not null
-        on conflict do nothing`
+        with ins as (
+          insert into bot.nft_watches (chat_id, contract)
+          select chat_id, ${l.nft} from bot.upcoming_followers where slug = ${l.slug} and chat_id is not null
+          on conflict do nothing returning chat_id)
+        update bot.upcoming_followers f set made_nft = true from ins where f.slug = ${l.slug} and f.chat_id = ins.chat_id`
     }
 
     const html = liveHtml(u, corrected)
@@ -217,7 +237,7 @@ export async function confirmLaunch(
     const users = await tx`
       insert into bot.deliveries (chat_id, chat_type, alert, token, dedupe_key, priority, event_ts, card)
       select us.platform_user_id, 'private', 'golive', ${subject}, ${key}, ${PRIORITY.golive}, now(), ${tx.json(json(payload(true)))}
-      from bot.upcoming_watches w join bot.users us on us.id = w.user_id
+      from bot.upcoming_followers w join bot.users us on us.id = w.user_id
       where w.slug = ${l.slug} and us.blocked_at is null
       on conflict (chat_id, dedupe_key) do nothing
       returning 1`
@@ -225,7 +245,7 @@ export async function confirmLaunch(
       insert into bot.deliveries (chat_id, chat_type, thread_id, alert, token, dedupe_key, priority, event_ts, card)
       select c.chat_id, c.kind, case when c.kind = 'supergroup' then (c.settings->>'thread')::int end,
         'golive', ${subject}, ${key}, ${PRIORITY.golive}, now(), ${tx.json(json(payload(false)))}
-      from bot.upcoming_watches w join bot.chats c on c.chat_id = w.chat_id
+      from bot.upcoming_followers w join bot.chats c on c.chat_id = w.chat_id
       where w.slug = ${l.slug} and c.active and c.removed_at is null
       on conflict (chat_id, dedupe_key) do nothing
       returning 1`

@@ -502,6 +502,83 @@ describe("correction", () => {
   })
 })
 
+describe("watches Confirm makes", () => {
+  const follow = (id: string | number) =>
+    sql`insert into bot.upcoming_watches (slug, user_id) values ('example_worlds', ${id})`
+  const count = async (q: PromiseLike<ArrayLike<unknown>>) => (await q).length
+
+  it("turn the upcoming watch into normal watches and delete it, so the launch is listed once", async () => {
+    const u1 = await addUser(sql, 201)
+    await follow(u1)
+    await addChat(sql, GROUP, "supergroup")
+    await sql`insert into bot.upcoming_watches (slug, chat_id) values ('example_worlds', ${GROUP})`
+    await confirm()
+    expect(await sql`select 1 from bot.upcoming_watches`).toHaveLength(0)
+    expect(await sql`select 1 from bot.nft_watches where user_id = ${u1}`).toHaveLength(1)
+    expect(await sql`select 1 from bot.nft_watches where chat_id = ${GROUP}`).toHaveLength(1)
+    expect(await sql`select 1 from bot.chat_token_watches where chat_id = ${GROUP}`).toHaveLength(1)
+    h.clear()
+    await h.tap("nwl", { from: 201 })
+    const list = JSON.stringify(h.last("editMessageText"))
+    expect(list).not.toContain("upcoming")
+    expect(list.match(/nwl:rm:/g)).toHaveLength(1)
+    expect((await rows()).map((r) => r.chat_id).sort()).toEqual(["-1001", "201"])
+  })
+
+  it("leave a watch the person already had as it is: one row, no second alert, still the card", async () => {
+    const u1 = await addUser(sql, 201)
+    await follow(u1)
+    await sql`insert into bot.nft_watches (user_id, contract) values (${u1}, ${NFT})`
+    await subscribe(sql, u1, "watch", TOKEN)
+    await confirm()
+    expect(await sql`select 1 from bot.nft_watches where user_id = ${u1}`).toHaveLength(1)
+    expect(
+      await sql`select 1 from bot.subscriptions where user_id = ${u1} and kind = 'watch'`,
+    ).toHaveLength(1)
+    expect(await rows()).toHaveLength(1)
+  })
+
+  it("are the only ones a correction removes from the wrong address", async () => {
+    const made = await addUser(sql, 201)
+    const own = await addUser(sql, 202)
+    await follow(made)
+    await follow(own)
+    await sql`insert into bot.nft_watches (user_id, contract) values (${own}, ${NFT})`
+    await subscribe(sql, own, "watch", TOKEN)
+    await addChat(sql, GROUP, "supergroup")
+    await sql`insert into bot.upcoming_watches (slug, chat_id) values ('example_worlds', ${GROUP})`
+    await confirm()
+    const p = await preview(`Example Worlds ${POST} ${OTHER_TOKEN} ${OTHER_NFT}`)
+    await h.tap(tapId(kbOf(p), "ok"), { from: OPERATOR })
+    const has = (col: string, id: string | number, target: string) =>
+      col === "nft"
+        ? count(
+            sql`select 1 from bot.nft_watches where (user_id = ${id} or chat_id = ${id}) and contract = ${target}`,
+          )
+        : count(
+            sql`select 1 from bot.subscriptions where user_id = ${id} and kind = 'watch' and target = ${target}`,
+          )
+    expect(await has("nft", made, NFT)).toBe(0)
+    expect(await has("tok", made, TOKEN)).toBe(0)
+    expect(await has("nft", made, OTHER_NFT)).toBe(1)
+    expect(await has("tok", made, OTHER_TOKEN)).toBe(1)
+    // The person's own watches stay on the old address and they also get the new one.
+    expect(await has("nft", own, NFT)).toBe(1)
+    expect(await has("tok", own, TOKEN)).toBe(1)
+    expect(await has("nft", own, OTHER_NFT)).toBe(1)
+    // The group's watches came from Confirm: gone from the old address, on the new one.
+    expect(await has("nft", GROUP, NFT)).toBe(0)
+    expect(await has("nft", GROUP, OTHER_NFT)).toBe(1)
+    expect(
+      await sql`select 1 from bot.chat_token_watches where chat_id = ${GROUP} and target = ${TOKEN}`,
+    ).toHaveLength(0)
+    expect(
+      await sql`select 1 from bot.chat_token_watches where chat_id = ${GROUP} and target = ${OTHER_TOKEN}`,
+    ).toHaveLength(1)
+    expect((await rows()).filter((r) => r.dedupe_key.includes(OTHER_NFT))).toHaveLength(3)
+  })
+})
+
 describe("a name is not an address", () => {
   it("a token or collection that only shares the name sends no alert and changes no address", async () => {
     const u1 = await addUser(sql, 201, allOff(basicPreset("private")))

@@ -14,11 +14,13 @@ import { collectionImage, creatorLinks, makeCard } from "../rules/card"
 import { hooksRow } from "../rules/hooks-row"
 import { acrossQuotes, devCounts, fills, windowStats, windowVolumeText } from "../rules/stats"
 import { searchTokens } from "../tokens"
+import { findUpcomingByName } from "../upcoming"
 import { REFRESH_COOLDOWN_MS, refreshCooldown } from "./cooldown"
 import { LOOKUP_UNAVAILABLE, NOT_FOUND } from "./copy"
 import type { BotDeps } from "./deps"
 import { openMatch, tryNftPaste } from "./nft"
 import { pickToken } from "./pick"
+import { showUpcoming } from "./upcoming"
 import { exactCollection } from "./watches"
 
 export { REFRESH_COOLDOWN_MS, refreshCooldown }
@@ -304,6 +306,8 @@ async function refreshTokenCard(ctx: Context, deps: BotDeps, raw: string): Promi
 async function tokenCommand(ctx: Context, deps: BotDeps, raw: string): Promise<void> {
   const q = raw.trim()
   if (!q || findAddress(q)) return sendTokenCard(ctx, deps, raw)
+  const announced = await findUpcomingByName(deps.sql, q)
+  if (announced) return showUpcoming(ctx, deps, announced)
   const state = deps.nft?.()
   if (!q.startsWith("$") && state && exactCollection(state, q))
     return openMatch(ctx, deps, state, matchCollection(state, q), q, "24h")

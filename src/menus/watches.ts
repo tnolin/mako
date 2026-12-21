@@ -25,6 +25,13 @@ import { classify } from "../platforms/telegram/errors"
 import { btn, btnOn, findAddress, isAdmin, type Kb, show, stateBtn } from "../platforms/telegram/ui"
 import { deepestPool } from "../pool"
 import { searchTokens } from "../tokens"
+import {
+  findUpcomingByName,
+  getUpcoming,
+  type Upcoming,
+  unwatchUpcoming,
+  upcomingWatchesOf,
+} from "../upcoming"
 import { chatKind, chatTitle, NOT_ADMIN } from "./alerts"
 import { chatCode } from "./chat-code"
 import {
@@ -43,6 +50,7 @@ import {
 import type { BotDeps } from "./deps"
 import { COPY, openMatch } from "./nft"
 import { pickToken } from "./pick"
+import { upcomingLabel, watchUpcomingCommand } from "./upcoming"
 import { ensureUser, findUser, NO_USER, type User } from "./users"
 import {
   addChatWatch,
@@ -128,6 +136,9 @@ function tap(
   }
 }
 
+const upcomingName = async (deps: BotDeps, slug: string) =>
+  (await getUpcoming(deps.sql, slug))?.name ?? slug
+
 const log = (deps: BotDeps, action: string, contract: string) =>
   logAction(deps.sql, { chatType: "private", action, token: contract })
 
@@ -166,6 +177,8 @@ export async function nftDeepLink(
 
 type ListView = {
   owner: Owner
+  /** The callback data of an upcoming launch's Remove button. */
+  removeUpcoming: (slug: string) => string
   title: string
   back: string
   /** The callback data of a row's name and Remove buttons. */
@@ -175,9 +188,15 @@ type ListView = {
 
 async function watchedScreen(ctx: Context, deps: BotDeps, v: ListView) {
   const list = await watchesOf(deps.sql, v.owner)
+  const upcoming = await upcomingWatchesOf(deps.sql, v.owner)
   const back = [btn("Back", v.back)]
-  if (list.length === 0) return show(ctx, `${v.title}\n${WATCHED_EMPTY}`, [back])
+  if (list.length === 0 && upcoming.length === 0)
+    return show(ctx, `${v.title}\n${WATCHED_EMPTY}`, [back])
   await show(ctx, `${v.title}\n${WATCHED_INTRO}`, [
+    ...upcoming.map((u: Upcoming) => [
+      btn(upcomingLabel(u), `ucd:${u.slug}`),
+      btn("Remove", v.removeUpcoming(u.slug)),
+    ]),
     ...list.map((c) => [
       btn(cutName(collectionName(deps, c)), v.open(c)),
       btn("Remove", v.remove(c)),
@@ -192,12 +211,24 @@ async function groupWatchedScreen(
   deps: BotDeps,
   chatId: string,
   remove?: string,
+  removeSlug?: string,
 ): Promise<void> {
   if (!(await isAdmin(ctx.api, chatId, ctx.from!.id))) {
     await ctx.answerCallbackQuery({ text: NOT_ADMIN, show_alert: true }).catch(() => {})
     return
   }
   const owner = { chatId }
+  if (removeSlug && (await unwatchUpcoming(deps.sql, owner, removeSlug))) {
+    await logAction(deps.sql, {
+      chatType: await chatKind(deps.sql, chatId),
+      chatId,
+      action: "unwatch_upcoming",
+      token: removeSlug,
+    })
+    await ctx
+      .answerCallbackQuery({ text: popup.stop(await upcomingName(deps, removeSlug)) })
+      .catch(() => {})
+  }
   if (remove) {
     await unwatch(deps.sql, owner, remove)
     await logAction(deps.sql, {
@@ -216,6 +247,7 @@ async function groupWatchedScreen(
     back: `al:${chatId}`,
     open: (c) => `nc:${c}:z${chatCode(chatId)}`,
     remove: (c) => `gl:${chatId}:n:${c}`,
+    removeUpcoming: (slug) => `gl:${chatId}:u:${slug}`,
   })
 }
 
@@ -360,6 +392,9 @@ async function watchCommand(ctx: Context, deps: BotDeps, raw: string): Promise<v
   if (!text) return void (await ctx.reply(WATCH_USAGE))
   if (!isDm && !(await isAdmin(ctx.api, ctx.chat!.id, ctx.from!.id)))
     return void (await ctx.reply(NOT_ADMIN))
+  // A launch announced by name comes before every token and collection with that name.
+  const announced = findAddress(text) ? null : await findUpcomingByName(deps.sql, text)
+  if (announced) return watchUpcomingCommand(ctx, deps, announced)
   const state = deps.nft?.()
   // The whole text is a collection's name or slug, such as "APEFEST 2026": its last word is part of the name, not
   // an amount.
@@ -498,9 +533,15 @@ export function registerWatches(bot: Bot, deps: BotDeps): void {
   )
 
   // Watched NFTs, in the DM only. A group's list is under its settings: gl:<chatId>:n.
-  const mine = async (ctx: Context, contract?: string) => {
+  const mine = async (ctx: Context, contract?: string, slug?: string) => {
     const user = await findUser(deps.sql, ctx.from!.id)
     if (!user) return void (await show(ctx, NO_USER))
+    if (slug && (await unwatchUpcoming(deps.sql, { userId: user.id }, slug))) {
+      await log(deps, "unwatch_upcoming", slug)
+      await ctx
+        .answerCallbackQuery({ text: popup.stop(await upcomingName(deps, slug)) })
+        .catch(() => {})
+    }
     if (contract) {
       await unwatch(deps.sql, { userId: user.id }, contract)
       await log(deps, "unwatch_nft", contract)
@@ -514,11 +555,16 @@ export function registerWatches(bot: Bot, deps: BotDeps): void {
       back: "al:u",
       open: (c) => `nc:${c}:w`,
       remove: (c) => `nwl:rm:${c}`,
+      removeUpcoming: (slug) => `nwl:ru:${slug}`,
     })
   }
   pm.callbackQuery("nwl", (ctx) => mine(ctx))
   pm.callbackQuery(new RegExp(`^nwl:rm:${c}$`), (ctx) =>
     mine(ctx, (ctx.match as RegExpMatchArray)[1]),
+  )
+  pm.callbackQuery(/^nwl:ru:([a-z0-9_]{1,40})$/, (ctx) => mine(ctx, undefined, ctx.match[1]))
+  pm.callbackQuery(/^gl:(-?\d+):u:([a-z0-9_]{1,40})$/, (ctx) =>
+    groupWatchedScreen(ctx, deps, ctx.match[1]!, undefined, ctx.match[2]),
   )
   pm.callbackQuery(/^gl:(-?\d+):n$/, (ctx) => groupWatchedScreen(ctx, deps, ctx.match[1]!))
   pm.callbackQuery(new RegExp(`^gl:(-?\\d+):n:${c}$`), (ctx) =>

@@ -2,6 +2,24 @@
 
 Notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.15.0] - 2026-12-21
+
+### Added
+
+- A launch announced by name can be watched before it has a contract address, from a watch link, a short link or `/watch <name>`, and appears first in Watched NFTs.
+- When the operator confirms the addresses, everyone watching gets one card with them, and their watches become normal token and NFT watches.
+- `OPERATOR_TELEGRAM_ID` sets who may add and confirm launches with `/upcoming` and `/live`.
+
+### Changed
+
+- A name that equals an upcoming launch is matched before tokens and collections in `/watch`, `/t` and `/nft`.
+- An upcoming launch counts toward the 50 watched NFTs.
+
+### Upgrade
+
+- The bot applies migration `0013` when it starts.
+- Add `OPERATOR_TELEGRAM_ID=<Telegram user id>` to the bot's environment file to use `/upcoming` and `/live`. Without it those commands are off.
+
 ## [0.14.0] - 2026-12-21
 
 ### Added

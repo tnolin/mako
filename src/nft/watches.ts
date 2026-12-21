@@ -24,8 +24,13 @@ export async function watch(
     const [have] = await tx`
       select 1 from bot.nft_watches where ${where(sql, owner)} and contract = ${contract}`
     if (have) return "exists"
+    // A launch watched by name before its address is known takes a place too.
     const [n] = await tx<{ n: number }[]>`
-      select count(*)::int as n from bot.nft_watches where ${where(sql, owner)}`
+      select (
+        (select count(*) from bot.nft_watches where ${where(sql, owner)}) +
+        (select count(*) from bot.upcoming_watches w join bot.upcoming u using (slug)
+          where u.live_at is null and ${where(sql, owner)})
+      )::int as n`
     if (n!.n >= WATCH_CAP_NFT) return "limit"
     await tx`delete from bot.collection_mutes where ${where(sql, owner)} and contract = ${contract}`
     const o = ids(owner)

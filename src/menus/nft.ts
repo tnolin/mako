@@ -42,9 +42,11 @@ import {
   threadOf,
 } from "../platforms/telegram/ui"
 import { NATIVE } from "../prices"
+import { findUpcomingByName } from "../upcoming"
 import { REFRESH_COOLDOWN_MS, refreshCooldown } from "./cooldown"
 import { NOT_FOUND } from "./copy"
 import type { BotDeps } from "./deps"
+import { showUpcoming } from "./upcoming"
 import { findUser } from "./users"
 
 export const COPY = {
@@ -669,6 +671,8 @@ async function showList(ctx: Context, deps: BotDeps, code: string): Promise<void
 
 /** `/nft <collection> [window]` and the pick list: sends the card, the pick list or the reason there is none. */
 async function nftCommand(ctx: Context, deps: BotDeps, text: string): Promise<void> {
+  const announced = await findUpcomingByName(deps.sql, text)
+  if (announced) return showUpcoming(ctx, deps, announced)
   const state = deps.nft?.()
   if (!state) return void (await show(ctx, COPY.loading))
   if (!text.trim()) return void (await show(ctx, COPY.nfts))

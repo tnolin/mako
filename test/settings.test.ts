@@ -84,6 +84,7 @@ it("turns all alerts off but keeps routing", () => {
 it("orders priorities as decided", () => {
   expect(PRIORITY).toEqual({
     notice: 0,
+    golive: 0,
     devsell: 0,
     bonded: 1,
     summary: 1,

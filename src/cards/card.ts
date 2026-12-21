@@ -20,13 +20,23 @@ export type Card = {
   trade?: { side: "buy" | "sell"; trader: string; txHash: string }
 }
 
-export type Button = { text: string; url?: string; data?: string }
+/** `on` marks a button in its active state (green). */
+export type Button = { text: string; url?: string; data?: string; on?: true }
 
 /** What a delivery row carries in its `card` column. */
 export type Payload =
   | { type: "card"; card: Card; image: boolean }
   | { type: "nftalert"; card: NftAlertCard; image: boolean }
   | { type: "text"; html: string; buttons?: Button[][] }
+  /** A text card with an image: a Telegram file id or a URL. It is sent as text when the image cannot be. */
+  | {
+      type: "photo"
+      html: string
+      buttons?: Button[][]
+      image: { fileId?: string; url?: string }
+      /** Sent when Telegram rejects `image`. */
+      fallback?: { fileId?: string; url?: string }
+    }
   | {
       type: "newtokens"
       /** Launchpad display name. */

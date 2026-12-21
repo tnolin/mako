@@ -10,7 +10,7 @@ import { createHealth } from "./health"
 import { createHeartbeat } from "./heartbeat"
 import { cursorBlock, tokenLaunchpads } from "./history"
 import { referralLink, TokenLaunchpads, tradeTarget } from "./launchpads"
-import { createLinkServer, logNftClick, logTradeClick } from "./links"
+import { createLinkServer, logNftClick, logTradeClick, logUpcomingClick } from "./links"
 import { log } from "./log"
 import { ABOUT, GROUP_COMMANDS, PRIVATE_COMMANDS, SHORT_ABOUT } from "./menus/main"
 import { startReminders } from "./nft/reminders"
@@ -105,7 +105,30 @@ const stopDexChecks = deps.dex
   ? startDexChecks({ sql, dex: deps.dex, log, report: (m) => reporter.message(m) })
   : () => {}
 
+// The short links read this set, never the database. A new launch is known within a minute.
+let upcomingSlugs = new Set<string>()
+const loadUpcoming = async () => {
+  upcomingSlugs = new Set(
+    (await sql<{ slug: string }[]>`select slug from bot.upcoming`).map((r) => r.slug),
+  )
+}
+await loadUpcoming().catch((err) =>
+  log("warn", "upcoming slugs not loaded", { error: String(err) }),
+)
+const upcomingTimer = setInterval(
+  () =>
+    void loadUpcoming().catch((err) =>
+      log("warn", "upcoming slugs not loaded", { error: String(err) }),
+    ),
+  60_000,
+)
+
 const server = createLinkServer({
+  upcoming: {
+    has: (slug) => upcomingSlugs.has(slug),
+    target: (slug) => `https://t.me/${botUsername}?start=u_${slug}`,
+    onClick: (slug) => logUpcomingClick(sql, slug),
+  },
   target: tradeTarget(launchpads),
   join: () => referralLink("inkypump"),
   onClick: (ca, d) => logTradeClick(sql, ca, d),
@@ -167,6 +190,7 @@ const shutdown = async () => {
   stopRetention()
   clearInterval(heartbeatTimer)
   clearInterval(healthTimer)
+  clearInterval(upcomingTimer)
   await bot.stop().catch(() => {})
   server.closeAllConnections()
   server.close()

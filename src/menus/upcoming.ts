@@ -1,8 +1,27 @@
 import type { Bot, Context } from "grammy"
+import type { InlineKeyboardButton } from "grammy/types"
 import { logAction } from "../actions"
 import { escapeHtml } from "../format"
-import { commandOf, descriptionHtml, parseUpcomingLine, saveUpcoming, slugOf } from "../upcoming"
+import { WATCH_CAP_NFT } from "../nft/policy"
+import { classify } from "../platforms/telegram/errors"
+import { isAdmin, type Kb, link, stateBtn, threadOf } from "../platforms/telegram/ui"
+import {
+  commandOf,
+  descriptionHtml,
+  getUpcoming,
+  parseUpcomingLine,
+  saveUpcoming,
+  slugOf,
+  type Upcoming,
+  unwatchUpcoming,
+  watchesUpcoming,
+  watchUpcoming,
+} from "../upcoming"
+import { NOT_ADMIN } from "./alerts"
+import { NOT_FOUND, popup, WATCH_LIMIT } from "./copy"
 import type { BotDeps } from "./deps"
+import { ensureUser, findUser, NO_USER, type User } from "./users"
+import { sendWelcome } from "./welcome"
 
 /** The operator, in a private chat with the bot. Anyone else, or no setting, is treated like any unknown command. */
 export const isOperator = (deps: Pick<BotDeps, "operatorId">, ctx: Context): boolean =>
@@ -40,6 +59,7 @@ async function addUpcoming(ctx: Context, deps: BotDeps, text: string, argsAt: nu
 }
 
 export function registerUpcoming(bot: Bot, deps: BotDeps): void {
+  registerUpcomingTaps(bot, deps)
   bot.on(["message:text", "message:caption"], async (ctx, next) => {
     const text = ctx.msg.text ?? ctx.msg.caption
     const c = commandOf(text)
@@ -47,4 +67,190 @@ export function registerUpcoming(bot: Bot, deps: BotDeps): void {
     if (c.cmd === "upcoming") return addUpcoming(ctx, deps, text!, c.argsAt)
     return next()
   })
+}
+
+const COMMUNITY =
+  "Join the MAKO community to stay on top of NFTs and tokens moving on Ink: @MakoOnInk"
+
+/** How the card reads: after a watch, as an offer to watch, or as the group's watch. */
+type View = "watching" | "offer" | "group"
+
+/** The card of a launch that has no address yet. `description` is stored as safe HTML. */
+export function upcomingHtml(u: Upcoming, view: View): string {
+  const title =
+    view === "group"
+      ? `This group is watching ${u.name}`
+      : view === "watching"
+        ? `Watching ${u.name}`
+        : u.name
+  const tip = view === "offer" ? " <b>Tap Watch so you don't miss it.</b>" : ""
+  const who = view === "group" ? "post the contract address here" : "send you the contract address"
+  return [
+    `<b>${escapeHtml(title)}</b>`,
+    ...(u.description ? [u.description] : []),
+    `It hasn't launched yet.${tip} Once the official collection is live, I'll ${who} so you're among the first to get it. You can also follow their official X page below, where they'll announce the launch.`,
+    COMMUNITY,
+  ].join("\n\n")
+}
+
+/** Official X and Website, on a row of their own. */
+export const linkRow = (u: Upcoming): InlineKeyboardButton[] => [
+  link("Official X", u.xUrl),
+  ...(u.website ? [link("Website", u.website)] : []),
+]
+
+const watchData = (slug: string) => `uw:${slug}`
+
+/** The Watch button: a toggle in a DM, a link into the bot in a group. */
+export function watchButton(
+  deps: Pick<BotDeps, "linksBase">,
+  u: Upcoming,
+  o: { dm: boolean; watching: boolean; botUsername: string },
+): InlineKeyboardButton {
+  return o.dm
+    ? stateBtn({ on: o.watching, off: "Watch", onText: "Watching" }, watchData(u.slug))
+    : link("Watch in DM", watchLink(o.botUsername, u.slug))
+}
+
+type Out = { html: string; kb: Kb; fileId?: string | null; imageUrl?: string | null }
+
+/** Sends a card as a photo with the card as caption when there is an image, else as text. Replies in the topic. */
+export async function sendOut(ctx: Context, out: Out): Promise<void> {
+  const thread = threadOf(ctx)
+  const markup = { inline_keyboard: out.kb }
+  const image = out.fileId ?? out.imageUrl
+  if (image) {
+    try {
+      await ctx.api.sendPhoto(ctx.chat!.id, image, {
+        caption: out.html,
+        parse_mode: "HTML",
+        message_thread_id: thread,
+        reply_markup: markup,
+      })
+      return
+    } catch (err) {
+      if (classify(err).kind !== "media") throw err
+    }
+  }
+  await ctx.api.sendMessage(ctx.chat!.id, out.html, {
+    parse_mode: "HTML",
+    message_thread_id: thread,
+    link_preview_options: { is_disabled: true },
+    reply_markup: markup,
+  })
+}
+
+const log = (deps: BotDeps, ctx: Context, action: string, slug: string) =>
+  logAction(deps.sql, {
+    chatType: ctx.chat?.type === "private" ? "private" : (ctx.chat!.type as "group"),
+    chatId: ctx.chat?.id ?? null,
+    action,
+    token: slug,
+  })
+
+/** The card for whoever asks: a Watch offer, or the state of their watch. */
+async function cardFor(ctx: Context, deps: BotDeps, u: Upcoming, watching: boolean): Promise<Out> {
+  const isDm = ctx.chat?.type === "private"
+  const view: View = watching ? (isDm ? "watching" : "group") : "offer"
+  return {
+    html: upcomingHtml(u, view),
+    kb: [[watchButton(deps, u, { dm: isDm, watching, botUsername: ctx.me.username })], linkRow(u)],
+    fileId: u.imageFileId,
+  }
+}
+
+/** /t <name> and /nft <name>: the launch's card, as an offer or as the state of the viewer's watch. */
+export async function showUpcoming(ctx: Context, deps: BotDeps, u: Upcoming): Promise<void> {
+  const isDm = ctx.chat?.type === "private"
+  let watching = false
+  if (isDm) {
+    const user = ctx.from ? await findUser(deps.sql, ctx.from.id) : null
+    watching = user ? await watchesUpcoming(deps.sql, { userId: user.id }, u.slug) : false
+  } else if (ctx.chat) {
+    watching = await watchesUpcoming(deps.sql, { chatId: String(ctx.chat.id) }, u.slug)
+  }
+  await sendOut(ctx, await cardFor(ctx, deps, u, watching))
+}
+
+/**
+ * /watch <name> or the watch link: a DM watches for the user, a group (its admin) for the chat. `user` is the
+ * sender's row when the caller already has it.
+ */
+export async function watchUpcomingCommand(
+  ctx: Context,
+  deps: BotDeps,
+  u: Upcoming,
+  user?: { user: User; created: boolean },
+): Promise<void> {
+  if (ctx.chat?.type === "private") {
+    const found = user ?? (await ensureUser(deps.sql, ctx.from!.id))
+    const r = await watchUpcoming(deps.sql, { userId: found.user.id }, u.slug, WATCH_CAP_NFT)
+    if (r === "limit") return void (await ctx.reply(WATCH_LIMIT))
+    if (r === "added") await log(deps, ctx, "watch_upcoming", u.slug)
+    await sendOut(ctx, await cardFor(ctx, deps, u, true))
+    // Action first, then the welcome card, as /start does for deep links.
+    if (found.created) await sendWelcome(ctx, found.user.settings)
+    return
+  }
+  if (!(await isAdmin(ctx.api, ctx.chat!.id, ctx.from!.id)))
+    return void (await ctx.reply(NOT_ADMIN))
+  const r = await watchUpcoming(deps.sql, { chatId: String(ctx.chat!.id) }, u.slug, WATCH_CAP_NFT)
+  if (r === "limit") return void (await ctx.reply(WATCH_LIMIT))
+  if (r === "added") await log(deps, ctx, "watch_upcoming", u.slug)
+  await sendOut(ctx, await cardFor(ctx, deps, u, true))
+}
+
+/** Redraws the Watch button of the tapped message. */
+async function restyle(ctx: Context, slug: string, watching: boolean): Promise<void> {
+  const kb = ctx.callbackQuery?.message?.reply_markup?.inline_keyboard
+  if (!kb) return
+  const next = kb.map((row) =>
+    row.map(
+      (b): InlineKeyboardButton =>
+        "callback_data" in b && b.callback_data === watchData(slug)
+          ? stateBtn({ on: watching, off: "Watch", onText: "Watching" }, b.callback_data)
+          : b,
+    ),
+  )
+  await ctx.editMessageReplyMarkup({ reply_markup: { inline_keyboard: next } }).catch((err) => {
+    if (classify(err).kind !== "not_modified") throw err
+  })
+}
+
+export function registerUpcomingTaps(bot: Bot, deps: BotDeps): void {
+  const pm = bot.chatType("private")
+  // Watch / Watching on a launch's card. A tap on an old button never creates a user.
+  pm.callbackQuery(/^uw:([a-z0-9_]{1,40})$/, async (ctx) => {
+    const user = await findUser(deps.sql, ctx.from.id)
+    if (!user) return void (await ctx.answerCallbackQuery({ text: NO_USER, show_alert: true }))
+    const u = await getUpcoming(deps.sql, ctx.match[1]!)
+    if (!u) return void (await ctx.answerCallbackQuery({ text: NOT_FOUND, show_alert: true }))
+    const owner = { userId: user.id }
+    const on = !(await watchesUpcoming(deps.sql, owner, u.slug))
+    if (on) {
+      if ((await watchUpcoming(deps.sql, owner, u.slug, WATCH_CAP_NFT)) === "limit")
+        return void (await ctx.answerCallbackQuery({ text: WATCH_LIMIT }))
+      await log(deps, ctx, "watch_upcoming", u.slug)
+    } else {
+      await unwatchUpcoming(deps.sql, owner, u.slug)
+      await log(deps, ctx, "unwatch_upcoming", u.slug)
+    }
+    await ctx
+      .answerCallbackQuery({ text: on ? popup.watch(u.name) : popup.stop(u.name) })
+      .catch(() => {})
+    await restyle(ctx, u.slug, on)
+  })
+  // A launch opened from a list of watches.
+  bot.callbackQuery(/^ucd:([a-z0-9_]{1,40})$/, async (ctx) => {
+    const u = await getUpcoming(deps.sql, ctx.match[1]!)
+    await ctx.answerCallbackQuery().catch(() => {})
+    if (!u) return void (await ctx.reply(NOT_FOUND))
+    await showUpcoming(ctx, deps, u)
+  })
+}
+
+export const upcomingLabel = (u: Upcoming) => {
+  const c = [...`${u.name}`]
+  const name = c.length > 18 ? `${c.slice(0, 17).join("")}…` : u.name
+  return `${name} · upcoming`
 }

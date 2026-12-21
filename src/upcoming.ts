@@ -184,3 +184,84 @@ export function commandOf(
     ? { cmd: m[1]!.toLowerCase(), args: text!.slice(m[0].length), argsAt: m[0].length }
     : null
 }
+
+/** Who watches: a user (bot.users.id) or a chat (Telegram chat id). */
+export type Owner = { userId: string } | { chatId: string }
+const ids = (o: Owner) => ({
+  userId: "userId" in o ? o.userId : null,
+  chatId: "chatId" in o ? o.chatId : null,
+})
+const whereOwner = (sql: Sql, o: Owner) =>
+  "userId" in o ? sql`user_id = ${o.userId}` : sql`chat_id = ${o.chatId}`
+
+/** The launch whose name is the typed text, ignoring case, spaces and punctuation. */
+export async function findUpcomingByName(sql: Sql, text: string): Promise<Upcoming | null> {
+  const key = nameKey(text)
+  if (key === "" || text.trim().startsWith("$")) return null
+  const [r] = await sql<Row[]>`
+    select ${sql.unsafe(COLS)} from bot.upcoming where replace(slug, '_', '') = ${key}`
+  return r ? toUpcoming(r) : null
+}
+
+/** Watches a launch that has no address yet. Counts toward the 50 watched NFTs. */
+export async function watchUpcoming(
+  sql: Sql,
+  owner: Owner,
+  slug: string,
+  cap: number,
+): Promise<"added" | "exists" | "limit"> {
+  return sql.begin(async (tx) => {
+    const [have] = await tx`
+      select 1 from bot.upcoming_watches where slug = ${slug} and ${whereOwner(sql, owner)}`
+    if (have) return "exists"
+    const [n] = await tx<{ n: number }[]>`
+      select (
+        (select count(*) from bot.nft_watches where ${whereOwner(sql, owner)}) +
+        (select count(*) from bot.upcoming_watches w join bot.upcoming u using (slug)
+          where u.live_at is null and ${whereOwner(sql, owner)})
+      )::int as n`
+    if (n!.n >= cap) return "limit"
+    const o = ids(owner)
+    await tx`
+      insert into bot.upcoming_watches (slug, user_id, chat_id) values (${slug}, ${o.userId}, ${o.chatId})`
+    return "added"
+  })
+}
+
+export async function unwatchUpcoming(sql: Sql, owner: Owner, slug: string): Promise<boolean> {
+  const r = await sql`
+    delete from bot.upcoming_watches where slug = ${slug} and ${whereOwner(sql, owner)} returning 1`
+  return r.length > 0
+}
+
+export async function watchesUpcoming(sql: Sql, owner: Owner, slug: string): Promise<boolean> {
+  const r = await sql`
+    select 1 from bot.upcoming_watches where slug = ${slug} and ${whereOwner(sql, owner)}`
+  return r.length > 0
+}
+
+/** The owner's watches of launches that have no address yet, newest first. */
+export async function upcomingWatchesOf(sql: Sql, owner: Owner): Promise<Upcoming[]> {
+  const rows = await sql<Row[]>`
+    select ${sql.unsafe(COLS.replaceAll(/(\w+)/g, "u.$1"))}
+    from bot.upcoming_watches w join bot.upcoming u using (slug)
+    where u.live_at is null and ${whereOwner(sql, owner)} order by w.id desc`
+  return rows.map(toUpcoming)
+}
+
+/** Whether the owner watches the launch's confirmed addresses (the normal watches the confirmation made). */
+export async function watchesLive(sql: Sql, owner: Owner, u: Upcoming): Promise<boolean> {
+  if (u.nft) {
+    const [r] =
+      await sql`select 1 from bot.nft_watches where ${whereOwner(sql, owner)} and contract = ${u.nft}`
+    if (r) return true
+  }
+  if (u.token) {
+    const [r] =
+      "userId" in owner
+        ? await sql`select 1 from bot.subscriptions where user_id = ${owner.userId} and kind = 'watch' and target = ${u.token}`
+        : await sql`select 1 from bot.chat_token_watches where chat_id = ${owner.chatId} and target = ${u.token}`
+    if (r) return true
+  }
+  return false
+}

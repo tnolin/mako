@@ -13,6 +13,7 @@ const NFT_ITEM = /^\/n\/i\/(0x[0-9a-fA-F]{40})\/([0-9]{1,78})$/
 const NFT_CONTRACT = /^\/n\/a\/(0x[0-9a-fA-F]{40})$/
 const NFTX_COLLECTION = /^\/n\/x\/([a-z0-9-]{1,100})$/
 const NFTX_ITEM = /^\/n\/xi\/([a-z0-9-]{1,100})\/([0-9]{1,78})$/
+const UPCOMING = /^\/([a-z0-9_]{1,40})$/i
 const OPENSEA = "https://opensea.io"
 const NFTX_PLATFORM = "/p/nftx"
 /** The platform links on the NFTs screen. They are not logged, except an NFTX card's own click. */
@@ -78,6 +79,15 @@ export function createLinkServer(deps: {
   onClick: (ca: string | null, deliveryId: string | null) => Promise<void>
   /** An NFT page click: the slug or contract and the delivery. */
   onNftClick?: (target: string, deliveryId: string | null) => Promise<void>
+  /**
+   * Short links to upcoming launches: `/<slug>` redirects to `target(slug)` for every slug `has` knows. Both read
+   * memory, never the database.
+   */
+  upcoming?: {
+    has: (slug: string) => boolean
+    target: (slug: string) => string
+    onClick: (slug: string) => Promise<void>
+  }
   log: Logger
 }): Server {
   let writes = 0
@@ -87,6 +97,21 @@ export function createLinkServer(deps: {
     const join = req.method === "GET" && url?.pathname === JOIN
     const nft = req.method === "GET" && url ? nftTarget(url.pathname) : null
     const platform = req.method === "GET" && url ? PLATFORMS[url.pathname] : undefined
+    const slug =
+      req.method === "GET" && url ? UPCOMING.exec(url.pathname)?.[1]?.toLowerCase() : undefined
+    const launch = slug && deps.upcoming?.has(slug) ? slug : null
+    if (launch) {
+      res
+        .writeHead(302, { location: deps.upcoming!.target(launch), "cache-control": "no-store" })
+        .end()
+      if (BOT_UA.test(req.headers["user-agent"] ?? "") || writes >= MAX_CLICK_WRITES) return
+      writes++
+      deps
+        .upcoming!.onClick(launch)
+        .catch((err) => deps.log("warn", "click not logged", { error: String(err) }))
+        .finally(() => writes--)
+      return
+    }
     if (!url || !(m || join || nft || platform)) {
       res.writeHead(404, { "content-type": "text/plain" }).end("not found")
       return
@@ -126,6 +151,11 @@ export async function logTradeClick(
   deliveryId: string | null,
 ): Promise<void> {
   await logClick(sql, "trade_click", ca, deliveryId, ca ? null : "join")
+}
+
+/** Records a click on an upcoming launch's short link: the slug, no user data. */
+export async function logUpcomingClick(sql: Sql, slug: string): Promise<void> {
+  await logAction(sql, { chatType: "private", action: "upcoming_click", token: slug })
 }
 
 /** Records an NFT page click (a slug or a contract) with the delivery's alert kind and chat type. */

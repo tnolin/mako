@@ -1,7 +1,7 @@
 import type postgres from "postgres"
 
 /**
- * The chat's token and collection watches and collection mutes follow it to the new id. Rows the new id
+ * The chat's token, collection and upcoming-launch watches and collection mutes follow it to the new id. Rows the new id
  * already has win, since those tables have no foreign key to bot.chats.
  */
 async function moveWatches(
@@ -19,6 +19,11 @@ async function moveWatches(
     select ${to}, contract, created_at, reminders_off from bot.nft_watches where chat_id = ${from}
     on conflict do nothing`
   await tx`delete from bot.nft_watches where chat_id = ${from}`
+  await tx`
+    insert into bot.upcoming_watches (slug, chat_id, created_at)
+    select slug, ${to}, created_at from bot.upcoming_watches where chat_id = ${from}
+    on conflict do nothing`
+  await tx`delete from bot.upcoming_watches where chat_id = ${from}`
   await tx`
     insert into bot.collection_mutes (chat_id, contract, created_at)
     select ${to}, contract, created_at from bot.collection_mutes where chat_id = ${from}

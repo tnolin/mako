@@ -17,8 +17,8 @@ A launch is watched by name. The address is added by hand, from the project's ow
 | `/upcoming` | Adds or updates a launch: name, X link, optional website, description, image. The slug is the name in lowercase letters and digits joined with `_`, at most 40 characters. A slug equal to the first part of an existing redirect path is refused. |
 | Watching | The watch link `?start=u_<slug>`, the short link `<LINKS_BASE_URL>/<slug>`, or `/watch <name>`. A name that equals a launch, ignoring case, spaces and punctuation, comes before tokens and collections. It counts toward the 50 watched NFTs. |
 | `/live` | Reads each address over RPC: it must have code. A DN404 pair is found from either address. The operator sees both addresses with their names and symbols, the announcement and the number of recipients, and confirms within 10 minutes. |
-| Confirm | One transaction stores the addresses, copies every watch to a token watch and an NFT watch, and queues one card per watcher. Paused, removed and blocked destinations get nothing. The card has the highest queue priority and ignores the chat's alert settings. |
-| Correction | `/live` after a confirmation with other addresses replaces them and sends an ADDRESS CORRECTED card. The watches of the replaced addresses made for the watchers are removed. |
+| Confirm | One transaction stores the addresses, turns every upcoming watch into a token watch and an NFT watch and deletes it (a watch the person already had stays as one), and queues one card per watcher. Paused, removed and blocked destinations get nothing. The card has the highest queue priority and ignores the chat's alert settings. |
+| Correction | `/live` after a confirmation with other addresses replaces them and sends an ADDRESS CORRECTED card. Only the watches Confirm made on the replaced addresses are removed; watches people made themselves stay. |
 | Short links | The redirect server answers a slug from memory, refreshed every minute, never from the database. A click is logged as `upcoming_click` with the slug and nothing else. Known bots are not counted. |
 
 Tables: `bot.upcoming` and `bot.upcoming_watches`, in migration 0013.

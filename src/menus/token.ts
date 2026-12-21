@@ -6,9 +6,10 @@ import { age, bar, buysSells, clean, escapeHtml, usd } from "../format"
 import { bondOf, cursorBlock, DAY_BLOCKS, launchOf, swapsOf, tradesOf } from "../history"
 import { matchCollection } from "../nft/match"
 import { classify } from "../platforms/telegram/errors"
-import { CAPTION_MAX } from "../platforms/telegram/images"
-import { renderRows, tradeUrl } from "../platforms/telegram/render"
+import { CAPTION_MAX, captionLength } from "../platforms/telegram/images"
+import { optional, renderRows, tradeUrl } from "../platforms/telegram/render"
 import { btn, findAddress, type Kb, link, show, stateBtn, threadOf } from "../platforms/telegram/ui"
+import { pointsLine } from "../points"
 import { deepestPool, isPoolId, latestPerPool, poolMcap, STATE_VIEWS, swapLiquidity } from "../pool"
 import { collectionImage, creatorLinks, makeCard } from "../rules/card"
 import { hooksRow } from "../rules/hooks-row"
@@ -164,6 +165,7 @@ export async function tokenCard(deps: BotDeps, ca: string): Promise<TokenCard | 
   const lines = [
     `<b>$${escapeHtml(card.ticker)}</b>`,
     `${escapeHtml(card.name)} · ${escapeHtml(card.launchpad)}`,
+    ...optional(pointsLine(card.points)),
     "",
     ...renderRows(rows),
     "",
@@ -270,7 +272,7 @@ async function refreshTokenCard(ctx: Context, deps: BotDeps, raw: string): Promi
   )
   if (!card) return
   const reply_markup = { inline_keyboard: card.kb }
-  if (isPhoto && card.html.length > CAPTION_MAX) {
+  if (isPhoto && captionLength(card.html) > CAPTION_MAX) {
     // The card grew past what a caption holds: a new text message replaces the photo card.
     await deps.images.send(ctx.api, {
       chat: ctx.chat!.id,

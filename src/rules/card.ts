@@ -3,6 +3,7 @@ import type { Card } from "../cards/card"
 import { clean, safeUrl } from "../format"
 import { type LaunchpadKey, launchpadOf } from "../launchpads"
 import type { NftState } from "../nft/state"
+import { pointsOf } from "../points"
 import type { AlertKind } from "../settings"
 
 /** An image URL the bot may send: a sanitised `https:` URL, else null. */
@@ -34,6 +35,7 @@ export function makeCard(
     links,
     token: l.token,
     imageUrl: httpsImage(l.imageUrl),
+    ...(alert === "devsell" ? {} : { points: pointsOf(l) }),
   }
 }
 

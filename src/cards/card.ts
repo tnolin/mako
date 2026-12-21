@@ -1,5 +1,6 @@
 import type { DEXSCREENER, LaunchpadKey } from "../launchpads"
 import type { NftAlertCard } from "../nft/card"
+import type { Points } from "../points"
 import type { AlertKind } from "../settings"
 
 /** Platform-neutral alert (ADR 0002). Text fields are cleaned, not escaped; renderers escape. */
@@ -14,6 +15,8 @@ export type Card = {
   links: { label: "X" | "Telegram" | "Website"; url: string }[]
   /** Lines in bold under the rows, each starting with ⚠. Absent on cards without one. */
   warnings?: string[]
+  /** The points program trading this token earns in. Absent on sell alerts and on cards queued earlier. */
+  points?: Points
   token: string
   imageUrl: string | null
   /** Set by BIG BUY/SELL: who traded and in which transaction, for the explorer links under the rows. */

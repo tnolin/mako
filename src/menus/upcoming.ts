@@ -263,19 +263,34 @@ export async function watchUpcomingCommand(
   await sendOut(ctx, await cardFor(ctx, deps, u, true))
 }
 
-/** Redraws the Watch button of the tapped message. */
-async function restyle(ctx: Context, slug: string, watching: boolean): Promise<void> {
-  const kb = ctx.callbackQuery?.message?.reply_markup?.inline_keyboard
-  if (!kb) return
+/**
+ * Redraws the Watch button of the tapped message. The text of a launch that is not live follows the button; a live
+ * launch's card keeps its text.
+ */
+async function restyle(ctx: Context, u: Upcoming, watching: boolean): Promise<void> {
+  const msg = ctx.callbackQuery?.message
+  const kb = msg?.reply_markup?.inline_keyboard
+  if (!msg || !kb) return
   const next = kb.map((row) =>
     row.map(
       (b): InlineKeyboardButton =>
-        "callback_data" in b && b.callback_data === watchData(slug)
+        "callback_data" in b && b.callback_data === watchData(u.slug)
           ? stateBtn({ on: watching, off: "Watch", onText: "Watching" }, b.callback_data)
           : b,
     ),
   )
-  await ctx.editMessageReplyMarkup({ reply_markup: { inline_keyboard: next } }).catch((err) => {
+  const reply_markup = { inline_keyboard: next }
+  const html = upcomingHtml(u, watching ? "watching" : "offer")
+  const edit = u.liveAt
+    ? ctx.editMessageReplyMarkup({ reply_markup })
+    : "photo" in msg
+      ? ctx.editMessageCaption({ caption: html, parse_mode: "HTML", reply_markup })
+      : ctx.editMessageText(html, {
+          parse_mode: "HTML",
+          link_preview_options: { is_disabled: true },
+          reply_markup,
+        })
+  await edit.catch((err) => {
     if (classify(err).kind !== "not_modified") throw err
   })
 }
@@ -301,7 +316,7 @@ export function registerUpcomingTaps(bot: Bot, deps: BotDeps): void {
     await ctx
       .answerCallbackQuery({ text: on ? popup.watch(u.name) : popup.stop(u.name) })
       .catch(() => {})
-    await restyle(ctx, u.slug, on)
+    await restyle(ctx, u, on)
   })
   // A launch opened from a list of watches.
   bot.callbackQuery(/^ucd:([a-z0-9_]{1,40})$/, async (ctx) => {

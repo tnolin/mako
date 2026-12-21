@@ -6,7 +6,11 @@ import { escapeHtml, safeUrl } from "../../format"
 import { DEXSCREENER } from "../../launchpads"
 import { type NftAlertCard, shortAddr } from "../../nft/card"
 import { safeSlug } from "../../nft/nftx"
+import { pointsLine } from "../../points"
 import { btnOn, stateBtn } from "./ui"
+
+/** A line that may be absent, as zero or one list entries. */
+export const optional = (line: string | null): string[] => (line === null ? [] : [line])
 
 /** Data rows: one <code> per line, labels padded to max(9, longest + 1) so values align. */
 export function renderRows(rows: Card["rows"]): string[] {
@@ -41,6 +45,7 @@ export function renderCard(card: Card): string {
     `<b>${escapeHtml(card.title)}</b>`,
     `$${escapeHtml(card.ticker)}`,
     `${escapeHtml(card.name)} · ${escapeHtml(card.launchpad)}`,
+    ...optional(pointsLine(card.points)),
     "",
     ...rows,
     ...(trade ? [trade] : []),

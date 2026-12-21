@@ -12,7 +12,7 @@ MAKO reads launches, trades, mints and sales from the chain, as normalized event
 ## Quick start
 
     pnpm install
-    cp .env.example .env    # set DATABASE_URL (an ink-indexer database), TELEGRAM_BOT_TOKEN and LINKS_BASE_URL; OPENSEA_API_KEY is optional
+    cp .env.example .env    # set DATABASE_URL (an ink-indexer database), TELEGRAM_BOT_TOKEN and LINKS_BASE_URL; OPENSEA_API_KEY and OPERATOR_TELEGRAM_ID are optional
     pnpm start
 
 ## What's inside
@@ -91,6 +91,7 @@ Each alert can be turned off, and its image hidden, in My alerts. MCAP TARGET ha
 - **Any Ink token:** An address, `$TICKER` or name finds any token with a pool on Ink. When several share it, MAKO lists them by 24-hour volume and asks which one.
 - **Watching:** For tokens and NFTs on your watchlist, MAKO sends token alerts and the NFT alerts under All collections even when they are turned off. The Watched NFT alerts (UNDER FLOOR, RARE LISTING, FLOOR MOVE, SWEEP, BIG SALE, SOLD and REMINDERS) send for a watched collection only while they are turned on.
 - **Market cap target:** `/watch $GOBLO 500k` watches the token and sends MCAP TARGET when its market cap reaches $500K. An amount below the current market cap alerts when it drops to it. Amounts read like `500k`, `1.5m`, `$500k` or `500000`. A new amount replaces the old one, and the Watched tokens list shows it. A token can be named by address, `$TICKER` or name.
+- **Upcoming launches:** A launch announced by name can be watched before it has a contract address, from its watch link or `/watch <name>`. MAKO sends the address when the project's announcement gives it, and the watch becomes a normal token and NFT watch.
 - **Stop watching:** The token or NFT can still appear in your feeds.
 - **Muted:** MAKO sends no alerts on tokens or NFTs that you mute. If a muted item is on your watchlist, it is removed automatically.
 - **Remind me:** Available for an NFT's upcoming mint stages and NFTX auctions. Select Remind me to get a notification 15 minutes before each mint stage, or 1 hour before an auction ends, without adding the collection to your watchlist.

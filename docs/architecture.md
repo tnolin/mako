@@ -135,6 +135,10 @@ A currency with no fresh price shows no dollar value.
 
 **USD gates:** the PUMPING feed minimum, the $1,000 pool BIG minimum and MCAP TARGET need a current USD price for the quote asset (ADR 0022). Without one, bonded PUMPING reaches watchers only, and pool BIG BUY/SELL and MCAP TARGET send nothing to anyone, watchers included.
 
+## Upcoming launches
+
+The operator (`OPERATOR_TELEGRAM_ID`) adds a launch by name with `/upcoming` and confirms its addresses with `/live`, both in a private chat with the bot. Users and groups watch it by name before it has an address. Confirming stores the addresses, makes normal token and NFT watches from every watch, and queues one GO LIVE card per watcher at the highest priority. See [ADR 0034](adr/0034-upcoming-launch-watch.md).
+
 ## Interaction design
 
 Buttons are the main interface, and slash commands open the same screens. Pasting a token or collection address, or an OpenSea link, opens its card. An address is tried as a launch event, then an NFT collection, then on DexScreener.
@@ -200,6 +204,8 @@ The bot owns the `bot` schema in the same Postgres as the indexer. It reads `ind
 | `commands_daily` | Daily command counts |
 | `user_actions` | Button and command events with no user column, for product metrics |
 | `notices` | Admin notices already sent to a chat, one per reason |
+| `upcoming` | Launches announced by name: slug, name, description, image, links, and the token and NFT addresses once confirmed |
+| `upcoming_watches` | A user's or a chat's watch of a launch by slug |
 | `dex_tokens` | Name, ticker, image and links of watched or muted tokens with no launch event |
 | `token_images` | The Telegram file id of each uploaded token image |
 | `state` | Key-value state such as the poller cursor and the NFT alerts start time |
@@ -207,7 +213,7 @@ The bot owns the `bot` schema in the same Postgres as the indexer. It reads `ind
 ## Reliability
 
 - Every send goes through a queue with per-destination throttles. Telegram allows about 30 messages per second overall and about 20 per minute to one group. A group over budget gets one summary message.
-- An alert that waits longer than its window is dropped from the queue and counted in one summary message per chat. The window is 3 minutes, or 30 for DEV SELL, BONDED, MCAP TARGET, UPCOMING MINT, MINTED, SOLD OUT, NEW COLLECTION, FLOOR MOVE, SWEEP, BIG SALE and SOLD. An alert that was already past its window when it was queued is dropped without being counted.
+- An alert that waits longer than its window is dropped from the queue and counted in one summary message per chat. The window is 3 minutes, or 30 for DEV SELL, BONDED, MCAP TARGET, the go-live card of an upcoming launch, UPCOMING MINT, MINTED, SOLD OUT, NEW COLLECTION, FLOOR MOVE, SWEEP, BIG SALE and SOLD. An alert that was already past its window when it was queued is dropped without being counted.
 - A curve trade or pool swap the indexer wrote more than 30 minutes after its block (a backfill, or catching up after an outage) never reaches the rules.
 - Launch floods: when a launchpad has more than 10 launches in 5 minutes, its individual NEW TOKEN alerts stop. Every chat with NEW TOKEN on gets one notice per flood, then one NEW TOKENS card per minute listing that minute's launches, until it slows down. Floods are worked out from the launch events alone, so a restart or replay gives the same result.
 - The NFT state is rebuilt from the cursor after a failed pass, so a collection turning real is seen once.
@@ -222,6 +228,7 @@ Outbound trade and marketplace links carry referral codes where the platform off
 - Trade buttons open `go.makobot.xyz/t/<address>`, which redirects to the token on its launchpad with `?ref=<code>`, or to its DexScreener page when it has no launch event (the Chart button uses the same link). InkyPump tags a visitor who arrives with `?ref=`.
 - The Tokens screen links the launchpad through `go.makobot.xyz/inkypump`, which redirects to the launchpad's referral join page.
 - NFT buttons (View, Recent sales, the NFT card) open OpenSea through `go.makobot.xyz/n/…`. OpenSea links carry no referral code. NFTX cards open the NFTX page through `go.makobot.xyz/n/x/<slug>` and `go.makobot.xyz/n/xi/<slug>/<id>`, or `go.makobot.xyz/p/nftx` when a card has no slug. The NFTs screen links OpenSea and NFTX through `go.makobot.xyz/p/…`.
+- A launch announced by name has a short link, `go.makobot.xyz/<slug>`, which redirects to the bot's watch link for it. The slugs are held in memory and refreshed every minute.
 - The redirects log a click with no user data. Clicks on the join link have no token and kind `join`.
 
 ## Decisions

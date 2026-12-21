@@ -206,6 +206,7 @@ The bot owns the `bot` schema in the same Postgres as the indexer. It reads `ind
 | `notices` | Admin notices already sent to a chat, one per reason |
 | `upcoming` | Launches announced by name: slug, name, description, image, links, and the token and NFT addresses once confirmed |
 | `upcoming_watches` | A user's or a chat's watch of a launch by slug |
+| `upcoming_followers` | The watchers a confirmed launch was sent to, and which of their watches Confirm made |
 | `dex_tokens` | Name, ticker, image and links of watched or muted tokens with no launch event |
 | `token_images` | The Telegram file id of each uploaded token image |
 | `state` | Key-value state such as the poller cursor and the NFT alerts start time |

@@ -2,7 +2,7 @@ import type { Api } from "grammy"
 import type { Payload } from "../../cards/card"
 import type { ChatType } from "../../delivery/recipients"
 import type { Viewer } from "../../delivery/viewer"
-import { classify, type Failure } from "./errors"
+import { classify, type Failure, sendFirstPhoto } from "./errors"
 import type { Images } from "./images"
 import {
   alertKeyboard,
@@ -65,18 +65,18 @@ export function createSend(
       }
       if (p.type === "photo") {
         const markup = p.buttons ? toKeyboard(p.buttons) : undefined
-        try {
-          await api.sendPhoto(chat, p.image.fileId ?? p.image.url ?? "", {
-            caption: p.html,
-            parse_mode: "HTML",
-            message_thread_id: thread,
-            reply_markup: markup,
-          })
-          return { ok: true, photo: true }
-        } catch (err) {
-          // An image Telegram rejects must not cost the recipient the card.
-          if (classify(err).kind !== "media") throw err
-        }
+        // An image Telegram rejects must not cost the recipient the card: the next image, then plain text.
+        const sent = await sendFirstPhoto(
+          [p.image.fileId ?? p.image.url, p.fallback?.fileId ?? p.fallback?.url],
+          (image) =>
+            api.sendPhoto(chat, image, {
+              caption: p.html,
+              parse_mode: "HTML",
+              message_thread_id: thread,
+              reply_markup: markup,
+            }),
+        )
+        if (sent) return { ok: true, photo: true }
         await api.sendMessage(chat, p.html, {
           parse_mode: "HTML",
           message_thread_id: thread,

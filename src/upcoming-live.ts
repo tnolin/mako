@@ -54,7 +54,8 @@ export function liveButtons(
   ]
   if (u.nft)
     first.push({
-      text: "OpenSea",
+      // Without a slug the redirect goes to the explorer, so the button says so.
+      text: v.openseaSlug ? "OpenSea" : "Explorer",
       url: v.openseaSlug
         ? `${deps.linksBase}/n/c/${v.openseaSlug}`
         : `${deps.linksBase}/n/a/${u.nft}`,
@@ -72,7 +73,11 @@ export function liveButtons(
 export async function liveImage(
   deps: Pick<BotDeps, "items" | "nft">,
   u: Upcoming,
-): Promise<{ image: { fileId?: string; url?: string } | null; openseaSlug: string | null }> {
+): Promise<{
+  image: { fileId?: string; url?: string } | null
+  fallback: { fileId: string } | null
+  openseaSlug: string | null
+}> {
   let slug: string | null = (u.nft && deps.nft?.()?.get(u.nft)?.col?.slug) || null
   let url: string | null = null
   if (u.nft && deps.items) {
@@ -85,8 +90,9 @@ export async function liveImage(
       url = got.imageUrl
     }
   }
-  const image = url ? { url } : u.imageFileId ? { fileId: u.imageFileId } : null
-  return { image, openseaSlug: slug }
+  const own = u.imageFileId ? { fileId: u.imageFileId } : null
+  // The collection's image can be a format Telegram will not show as a photo, so the launch's image backs it up.
+  return { image: url ? { url } : own, fallback: url ? own : null, openseaSlug: slug }
 }
 
 export async function recipientCounts(
@@ -98,7 +104,7 @@ export async function recipientCounts(
       (select count(*) from (select slug, user_id from bot.upcoming_watches union select slug, user_id from bot.upcoming_followers) w
         join bot.users u on u.id = w.user_id where w.slug = ${slug} and u.blocked_at is null)::int as users,
       (select count(*) from (select slug, chat_id from bot.upcoming_watches union select slug, chat_id from bot.upcoming_followers) w
-        join bot.chats c on c.chat_id = w.chat_id where w.slug = ${slug} and c.active and c.removed_at is null)::int as groups`
+        join bot.chats c on c.chat_id = w.chat_id where w.slug = ${slug} and c.removed_at is null and (c.active or c.paused_reason is null))::int as groups`
   return r!
 }
 
@@ -160,7 +166,7 @@ export async function confirmLaunch(
       nft: l.nft,
       liveAt: cur.live_at ?? new Date(),
     }
-    const { image, openseaSlug } = await liveImage(deps, u)
+    const { image, fallback, openseaSlug } = await liveImage(deps, u)
 
     // The upcoming watches become followers of the launch, and the card goes to the followers. Whatever Confirm
     // creates below is recorded on the follower, so a correction can undo exactly that.
@@ -230,7 +236,9 @@ export async function confirmLaunch(
     const html = liveHtml(u, corrected)
     const payload = (dm: boolean): Payload => {
       const buttons = liveButtons(deps, u, { dm, watching: true, botUsername, openseaSlug })
-      return image ? { type: "photo", html, buttons, image } : { type: "text", html, buttons }
+      return image
+        ? { type: "photo", html, buttons, image, ...(fallback ? { fallback } : {}) }
+        : { type: "text", html, buttons }
     }
     const key = `golive:${l.slug}:${l.nft ?? "-"}:${l.token ?? "-"}`
     const subject = l.nft ?? l.token
@@ -246,7 +254,7 @@ export async function confirmLaunch(
       select c.chat_id, c.kind, case when c.kind = 'supergroup' then (c.settings->>'thread')::int end,
         'golive', ${subject}, ${key}, ${PRIORITY.golive}, now(), ${tx.json(json(payload(false)))}
       from bot.upcoming_followers w join bot.chats c on c.chat_id = w.chat_id
-      where w.slug = ${l.slug} and c.active and c.removed_at is null
+      where w.slug = ${l.slug} and c.removed_at is null and (c.active or c.paused_reason is null)
       on conflict (chat_id, dedupe_key) do nothing
       returning 1`
     return { result: "queued", corrected, users: users.length, groups: groups.length }

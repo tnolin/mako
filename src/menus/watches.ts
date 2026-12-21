@@ -563,7 +563,6 @@ export function registerWatches(bot: Bot, deps: BotDeps): void {
     mine(ctx, (ctx.match as RegExpMatchArray)[1]),
   )
   pm.callbackQuery(/^nwl:ru:([a-z0-9_]{1,40})$/, (ctx) => mine(ctx, undefined, ctx.match[1]))
-  pm.callbackQuery(/^nwl:ru:([a-z0-9_]{1,40})$/, (ctx) => mine(ctx, undefined, ctx.match[1]))
   pm.callbackQuery(/^gl:(-?\d+):u:([a-z0-9_]{1,40})$/, (ctx) =>
     groupWatchedScreen(ctx, deps, ctx.match[1]!, undefined, ctx.match[2]),
   )

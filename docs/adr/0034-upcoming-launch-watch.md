@@ -21,7 +21,7 @@ A launch is watched by name. The address is added by hand, from the project's ow
 | Correction | `/live` after a confirmation with other addresses replaces them and sends an ADDRESS CORRECTED card. Only the watches Confirm made on the replaced addresses are removed; watches people made themselves stay. |
 | Short links | The redirect server answers a slug from memory, refreshed every minute, never from the database. A click is logged as `upcoming_click` with the slug and nothing else. Known bots are not counted. |
 
-Tables: `bot.upcoming` and `bot.upcoming_watches`, in migration 0013.
+Tables: `bot.upcoming`, `bot.upcoming_watches` and `bot.upcoming_followers`, in migration 0013. The followers are the watchers a confirmed launch was sent to, with a record of which watches Confirm made for them.
 
 ## Consequences
 

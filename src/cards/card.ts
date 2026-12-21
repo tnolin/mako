@@ -29,7 +29,14 @@ export type Payload =
   | { type: "nftalert"; card: NftAlertCard; image: boolean }
   | { type: "text"; html: string; buttons?: Button[][] }
   /** A text card with an image: a Telegram file id or a URL. It is sent as text when the image cannot be. */
-  | { type: "photo"; html: string; buttons?: Button[][]; image: { fileId?: string; url?: string } }
+  | {
+      type: "photo"
+      html: string
+      buttons?: Button[][]
+      image: { fileId?: string; url?: string }
+      /** Sent when Telegram rejects `image`. */
+      fallback?: { fileId?: string; url?: string }
+    }
   | {
       type: "newtokens"
       /** Launchpad display name. */

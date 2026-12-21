@@ -4,7 +4,7 @@ import { logAction } from "../actions"
 import { escapeHtml } from "../format"
 import { WATCH_CAP_NFT } from "../nft/policy"
 import { unwatch, watch } from "../nft/watches"
-import { classify } from "../platforms/telegram/errors"
+import { classify, sendFirstPhoto } from "../platforms/telegram/errors"
 import { toKeyboard } from "../platforms/telegram/render"
 import { isAdmin, type Kb, link, stateBtn, threadOf } from "../platforms/telegram/ui"
 import {
@@ -118,26 +118,29 @@ export function watchButton(
     : link("Watch in DM", watchLink(o.botUsername, u.slug))
 }
 
-type Out = { html: string; kb: Kb; fileId?: string | null; imageUrl?: string | null }
+type Out = {
+  html: string
+  kb: Kb
+  fileId?: string | null
+  imageUrl?: string | null
+  fallbackFileId?: string | null
+}
 
 /** Sends a card as a photo with the card as caption when there is an image, else as text. Replies in the topic. */
 export async function sendOut(ctx: Context, out: Out): Promise<void> {
   const thread = threadOf(ctx)
   const markup = { inline_keyboard: out.kb }
-  const image = out.fileId ?? out.imageUrl
-  if (image) {
-    try {
-      await ctx.api.sendPhoto(ctx.chat!.id, image, {
+  const sent = await sendFirstPhoto(
+    [out.fileId ?? out.imageUrl ?? undefined, out.fallbackFileId ?? undefined],
+    (image) =>
+      ctx.api.sendPhoto(ctx.chat!.id, image, {
         caption: out.html,
         parse_mode: "HTML",
         message_thread_id: thread,
         reply_markup: markup,
-      })
-      return
-    } catch (err) {
-      if (classify(err).kind !== "media") throw err
-    }
-  }
+      }),
+  )
+  if (sent) return
   await ctx.api.sendMessage(ctx.chat!.id, out.html, {
     parse_mode: "HTML",
     message_thread_id: thread,
@@ -158,7 +161,7 @@ const log = (deps: BotDeps, ctx: Context, action: string, slug: string) =>
 async function cardFor(ctx: Context, deps: BotDeps, u: Upcoming, watching: boolean): Promise<Out> {
   const isDm = ctx.chat?.type === "private"
   if (u.liveAt) {
-    const { image, openseaSlug } = await liveImage(deps, u)
+    const { image, fallback, openseaSlug } = await liveImage(deps, u)
     const kb = liveButtons(deps, u, {
       dm: isDm,
       watching,
@@ -170,6 +173,7 @@ async function cardFor(ctx: Context, deps: BotDeps, u: Upcoming, watching: boole
       kb: toKeyboard(kb).inline_keyboard,
       fileId: image?.fileId ?? null,
       imageUrl: image?.url ?? null,
+      fallbackFileId: fallback?.fileId ?? null,
     }
   }
   const view: View = watching ? (isDm ? "watching" : "group") : "offer"

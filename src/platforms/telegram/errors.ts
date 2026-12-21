@@ -56,3 +56,33 @@ export function classify(err: unknown): Failure {
   if (err instanceof HttpError) return { kind: "transient", description: err.message }
   return { kind: "other", description: err instanceof Error ? err.message : String(err) }
 }
+
+/**
+ * Whether Telegram refused a photo request because of the image itself. A format it cannot show as a photo (SVG, GIF
+ * or video) can come back as a description outside the media list, so `other` counts. Anything about the recipient
+ * or the rate limit does not.
+ */
+export const imageRejected = (err: unknown): boolean => {
+  const kind = classify(err).kind
+  return kind === "media" || kind === "other"
+}
+
+/**
+ * Tries each image in turn and returns whether one was sent. A rejection because of the image moves on to the next;
+ * every other failure is thrown for the caller to classify.
+ */
+export async function sendFirstPhoto(
+  images: (string | undefined)[],
+  send: (image: string) => Promise<unknown>,
+): Promise<boolean> {
+  for (const image of images) {
+    if (!image) continue
+    try {
+      await send(image)
+      return true
+    } catch (err) {
+      if (!imageRejected(err)) throw err
+    }
+  }
+  return false
+}

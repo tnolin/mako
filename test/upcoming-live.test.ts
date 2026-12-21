@@ -194,6 +194,7 @@ describe("Confirm", () => {
       await sql`insert into bot.upcoming_watches (slug, user_id) values ('example_worlds', ${id})`
     await addChat(sql, GROUP, "supergroup")
     await addChat(sql, -1002, "group", undefined, { active: false })
+    await sql`update bot.chats set paused_reason = 'rights' where chat_id = -1002`
     await addChat(sql, -1003, "group")
     await sql`update bot.chats set removed_at = now() where chat_id = -1003`
     for (const c of [GROUP, -1002, -1003])
@@ -222,7 +223,7 @@ describe("Confirm", () => {
     expect(dm.buttons).toEqual([
       [
         { text: "Watching", data: "uw:example_worlds", on: true },
-        { text: "OpenSea", url: `https://go.makobot.xyz/n/a/${NFT}` },
+        { text: "Explorer", url: `https://go.makobot.xyz/n/a/${NFT}` },
         { text: "Token", url: `https://go.makobot.xyz/t/${TOKEN}` },
       ],
       [
@@ -261,7 +262,7 @@ describe("Confirm", () => {
     await confirm(`Example Worlds ${POST} ${OTHER_NFT}`)
     c = await dm()
     expect(c.html).not.toContain("Token\n")
-    expect(c.buttons![0]!.map((b) => b.text)).toEqual(["Watching", "OpenSea"])
+    expect(c.buttons![0]!.map((b) => b.text)).toEqual(["Watching", "Explorer"])
   })
 
   it("a launch without an image sends text, and one without a website has no Website button", async () => {
@@ -393,6 +394,19 @@ describe("Confirm", () => {
   })
 })
 
+describe("a group that never ran /setup", () => {
+  it("gets the card and the count, while a paused group does not", async () => {
+    await addChat(sql, -1004, "group", undefined, { active: false })
+    await addChat(sql, -1005, "group", undefined, { active: false })
+    await sql`update bot.chats set paused_reason = 'topic' where chat_id = -1005`
+    for (const c of [-1004, -1005])
+      await sql`insert into bot.upcoming_watches (slug, chat_id) values ('example_worlds', ${c})`
+    await confirm()
+    expect((await rows()).map((r) => r.chat_id)).toEqual(["-1004"])
+    expect(h.last("sendMessage")!.text).toBe("Confirmed. Sent to 0 users and 1 group.")
+  })
+})
+
 describe("the card's image", () => {
   const items = (impl: () => Promise<unknown>) => ({ collection: vi.fn(impl) }) as never
 
@@ -409,6 +423,7 @@ describe("the card's image", () => {
     await confirm()
     const c = (await rows())[0]!.card as Extract<Payload, { type: "photo" }>
     expect(c.image).toEqual({ url: "https://img.example/c.png" })
+    expect(c.fallback).toEqual({ fileId: "FILE1" })
     expect(c.buttons![0]![1]).toEqual({
       text: "OpenSea",
       url: `https://go.makobot.xyz/n/c/example-worlds`,
@@ -468,6 +483,28 @@ describe("after the launch", () => {
     // Watched NFTs no longer lists the launch as upcoming.
     await h.tap("nwl", { from: 301 })
     expect(JSON.stringify(h.last("editMessageText"))).not.toContain("upcoming")
+  })
+
+  it("/t sends the launch's image when the collection's image is refused", async () => {
+    await setup({
+      items: {
+        collection: async () => ({ slug: "ew", imageUrl: "https://img.example/c.svg", name: "x" }),
+      } as never,
+    })
+    await watchers2()
+    await confirm()
+    h.clear()
+    h.on("sendPhoto", (p: Record<string, any>) =>
+      p.photo === "https://img.example/c.svg"
+        ? { error: "Bad Request: WEBPAGE_CURL_FAILED" }
+        : { message_id: 1 },
+    )
+    await h.text("/t example worlds", { from: 300 })
+    expect(h.calls.filter((c) => c.method === "sendPhoto").map((c) => c.payload.photo)).toEqual([
+      "https://img.example/c.svg",
+      "FILE1",
+    ])
+    expect(h.last("sendMessage")).toBeUndefined()
   })
 
   async function watchers2() {
@@ -656,6 +693,37 @@ describe("sending the card", () => {
       callback_data: "uw:a",
       style: "success",
     })
+  })
+
+  const withBackup: Payload = {
+    ...photo,
+    image: { url: "https://img.example/c.svg" },
+    fallback: { fileId: "FILE1" },
+  }
+  const refuseSvg = (p: Record<string, any>) =>
+    p.photo === "https://img.example/c.svg"
+      ? { error: "Bad Request: WEBPAGE_CURL_FAILED" }
+      : { message_id: 1 }
+
+  it("tries the launch's image when the collection's is refused, even for an unlisted rejection", async () => {
+    const { r, calls } = await send(withBackup, refuseSvg)
+    expect(r).toEqual({ ok: true, photo: true })
+    expect(calls.filter((c) => c.method === "sendPhoto").map((c) => c.payload.photo)).toEqual([
+      "https://img.example/c.svg",
+      "FILE1",
+    ])
+    expect(calls.some((c) => c.method === "sendMessage")).toBe(false)
+  })
+
+  it("goes as text when both images are refused, and stops at a failure about the recipient", async () => {
+    const both = await send(withBackup, () => ({ error: "Bad Request: WEBPAGE_CURL_FAILED" }))
+    expect(both.r).toEqual({ ok: true })
+    expect(both.calls.some((c) => c.method === "sendMessage")).toBe(true)
+    const blocked = await send(withBackup, () => ({
+      error: "Forbidden: bot was blocked by the user",
+    }))
+    expect(blocked.r).toMatchObject({ ok: false, kind: "blocked" })
+    expect(blocked.calls.filter((c) => c.method === "sendPhoto")).toHaveLength(1)
   })
 
   it("sends the card as text when Telegram rejects the image, and keeps real failures failing", async () => {

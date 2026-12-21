@@ -2,6 +2,16 @@
 
 Notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.16.0] - 2026-12-22
+
+### Added
+
+- Cards of Hookit tokens and Sentry V5 tokens show a line under the name: "Earns Hookit Ink Points" or "Earns Sentry Ink Points", linking to the program's page. It appears on NEW TOKEN, BIG BUY, PUMPING, MCAP TARGET, BONDING and BONDED cards and on the token lookup card, not on BIG SELL or DEV SELL.
+
+### Fixed
+
+- Tapping Watch or Watching on the card of an upcoming launch now changes the card's text as well as the button.
+
 ## [0.15.0] - 2026-12-21
 
 ### Added

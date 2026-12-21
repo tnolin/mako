@@ -49,6 +49,7 @@ function bigCard(
   ]
   return {
     ...makeCard("big", buy ? "BIG BUY" : "BIG SELL", l, withHooks(rows, l)),
+    ...(buy ? {} : { points: undefined }),
     trade: { side: p.side, trader: p.trader, txHash: p.txHash },
   }
 }

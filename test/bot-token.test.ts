@@ -351,7 +351,7 @@ describe("token card layout", () => {
     ])
     await h.text(`/t ${token}`)
     const caption = h.last("sendPhoto")!.caption
-    expect(lines(caption).slice(0, 2)).toEqual(["<b>$HKL</b>", "Hookling · Hookit"])
+    expect(lines(caption).slice(0, 3)).toEqual(["<b>$HKL</b>", "Hookling · Hookit", HOOKIT_POINTS])
   })
 
   it("leaves out the description and its blank line when there is none", async () => {
@@ -821,6 +821,8 @@ describe("Refresh cooldown on the bot", () => {
   })
 })
 
+const HOOKIT_POINTS = `<b><tg-emoji emoji-id="6145509094271755747">🟣</tg-emoji> <a href="https://www.hookit.fun/points">Earns Hookit Ink Points</a></b>`
+
 describe("Hookit token card", () => {
   const eth = (n: number) => String(BigInt(Math.round(n * 1000)) * 10n ** 15n)
   const swapOf = (o: Parameters<typeof swap>[0]) =>
@@ -846,15 +848,15 @@ describe("Hookit token card", () => {
     await h.text(`/t ${HKT.token}`)
     const m = h.last("sendPhoto") ?? h.last("sendMessage")!
     const text = (m.caption ?? m.text) as string
-    expect(lines(text).slice(0, 3)).toEqual(["<b>$HKT</b>", "HOOKIT · Hookit", ""])
-    expect(lines(text).slice(3, 7)).toEqual([
+    expect(lines(text).slice(0, 4)).toEqual(["<b>$HKT</b>", "HOOKIT · Hookit", HOOKIT_POINTS, ""])
+    expect(lines(text).slice(4, 8)).toEqual([
       "<code>mcap      $250K</code>",
       "<code>liquidity $40.0K</code>",
       "<code>volume    $875 (24h)</code>",
       "<code>trades    2 buys | 1 sell (24h)</code>",
     ])
-    expect(lines(text)[7]).toMatch(/^<code>age {7}\d+d \d+h<\/code>$/)
-    expect(lines(text).slice(8)).toEqual([
+    expect(lines(text)[8]).toMatch(/^<code>age {7}\d+d \d+h<\/code>$/)
+    expect(lines(text).slice(9)).toEqual([
       "<code>dev       1 buy | 0 sells</code>",
       "<code>hooks     Anti-Snipe, Anti-MEV +3</code>",
       "",
@@ -889,7 +891,7 @@ describe("Hookit token card", () => {
     await h.text(`/t ${INKY.token}`)
     const m = h.last("sendPhoto") ?? h.last("sendMessage")!
     const l = lines((m.caption ?? m.text) as string)
-    expect(l.slice(3, 7)).toEqual([
+    expect(l.slice(4, 8)).toEqual([
       "<code>mcap      $250K</code>",
       "<code>liquidity $40.0K</code>",
       "<code>volume    $250 (24h)</code>",
@@ -900,7 +902,7 @@ describe("Hookit token card", () => {
   const rowsOf = async (token: string) => {
     await h.text(`/t ${token}`)
     const m = h.last("sendPhoto") ?? h.last("sendMessage")!
-    return lines((m.caption ?? m.text) as string).slice(3, 7)
+    return lines((m.caption ?? m.text) as string).slice(4, 8)
   }
   const stockUsd: Record<string, number> = { [WNVDAX]: 206.98, [WMSTRX]: 133.94, [USDG]: 1 }
 
@@ -996,5 +998,46 @@ describe("Chimera token card", () => {
     ).toEqual(["mcap", "liquidity", "volume", "trades", "age", "dev"])
     expect(text).not.toContain("<code>hooks")
     expect(kbOf(m)[0]![0]!.url).toMatch(new RegExp(`^https://go\\.makobot\\.xyz/t/${WIRED_TOKEN}`))
+  })
+})
+
+describe("points line on the lookup card", () => {
+  const lineOf = async (token: string) => {
+    await h.text(`/t ${token}`)
+    const m = h.last("sendPhoto") ?? h.last("sendMessage")!
+    return ((m.caption ?? m.text) as string).split("\n")[2]
+  }
+  it("is Hookit's on a Hookit token, Sentry's on a V5 token, and absent on V4 and other launchpads", async () => {
+    const [hk, v5, v4, other] = [addr(0xb1), addr(0xb2), addr(0xb3), addr(0xb4)]
+    await insertEvents(sql, [
+      launch({ token: hk, launchpad: "hookit", ticker: "HK1", name: "Hk", blockNumber: "1002" }),
+      launch({
+        token: v5,
+        launchpad: "sentrylauncher",
+        poolManager: "0x6e4723a612831afb9f5b2a5ae22723c37aab9560",
+        ticker: "SV5",
+        name: "Sv5",
+        blockNumber: "1003",
+      }),
+      launch({
+        token: v4,
+        launchpad: "sentrylauncher",
+        poolManager: UNISWAP_V4_POOL_MANAGER,
+        ticker: "SV4",
+        name: "Sv4",
+        blockNumber: "1004",
+      }),
+      launch({
+        token: other,
+        launchpad: "inkypump",
+        ticker: "OTH",
+        name: "Oth",
+        blockNumber: "1005",
+      }),
+    ])
+    expect(await lineOf(hk)).toBe(HOOKIT_POINTS)
+    expect(await lineOf(v5)).toContain("Earns Sentry Ink Points</a></b>")
+    expect(await lineOf(v4)).toBe("")
+    expect(await lineOf(other)).toBe("")
   })
 })

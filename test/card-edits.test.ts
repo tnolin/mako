@@ -345,3 +345,20 @@ it("does nothing for a token with no card (synthetic)", async () => {
   for (const f of Object.values(api)) expect(f).not.toHaveBeenCalled()
   expect(await listDeliveries(sql)).toEqual([])
 })
+
+it("keeps the points line on a NEW TOKEN card after a details update (synthetic)", async () => {
+  await chats()
+  const v5 = { ...L, poolManager: "0x6e4723a612831afb9f5b2a5ae22723c37aab9560" } as typeof L
+  await insertEvents(sql, [{ ...v5, blockTimestamp: Math.floor(Date.now() / 1000) }], {
+    writtenAt: Math.floor(Date.now() / 1000),
+  })
+  await poll()
+  await insertEvents(sql, [details()])
+  await poll()
+  await sender()()
+  const captions = (
+    api.sendPhoto.mock.calls as unknown as [number, unknown, { caption: string }][]
+  ).map((c) => c[2].caption)
+  expect(captions).toHaveLength(2)
+  for (const c of captions) expect(c.split("\n")[3]).toContain("Earns Sentry Ink Points")
+})

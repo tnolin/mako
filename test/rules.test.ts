@@ -452,6 +452,29 @@ describe("pool trades", () => {
     ])
   })
 
+  const hookitPool = () => {
+    const hl = { ...L, launchpad: "hookit" } as typeof L
+    return [hl, trade({ txHash: hl.txHash, trader: C }), bond({ launchpad: "hookit" })]
+  }
+
+  it("a Hookit pool BIG BUY carries the points program", async () => {
+    const cs = await run([
+      ...hookitPool(),
+      swap({ quoteAmount: eth(0.4), quoteLiquidity: eth(8.4) }),
+    ])
+    expect((pick(cs, "big")!.card as Card).points).toBe("hookit")
+  })
+
+  it("a Hookit pool BIG SELL has no points program", async () => {
+    const cs = await run([
+      ...hookitPool(),
+      swap({ side: "sell", quoteAmount: eth(0.4), quoteLiquidity: eth(3.6) }),
+    ])
+    const b = pick(cs, "big")!
+    expect(b.card.title).toBe("BIG SELL")
+    expect((b.card as Card).points).toBeUndefined()
+  })
+
   it("no pool BIG under $1,000: a $999 trade sends nothing, a $1,000 one sends", async () => {
     // At $2,500 per ETH, each 5% of its pool's quote side before the trade.
     const worth = (usd: number) => {

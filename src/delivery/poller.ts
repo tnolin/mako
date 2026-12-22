@@ -195,11 +195,12 @@ export async function write(
         priority: r.priority,
         event_ts: new Date(r.eventTs * 1000),
         send_after: r.needsLink ? new Date(r.needsLink * 1000) : null,
-        card: tx.json(
-          (r.needsLink
-            ? { ...r.payload, needsLink: true }
-            : r.payload) as unknown as postgres.JSONValue,
-        ),
+        card: tx.json({
+          ...r.payload,
+          ...(r.needsLink ? { needsLink: true } : {}),
+          ...(r.released ? { released: true } : {}),
+          ...(r.rearm ? { rearm: true } : {}),
+        } as unknown as postgres.JSONValue),
       }))
       await tx`insert into bot.deliveries ${tx(chunk)} on conflict (chat_id, dedupe_key) do nothing`
     }

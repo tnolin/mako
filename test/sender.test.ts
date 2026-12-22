@@ -53,7 +53,6 @@ async function enqueue(
     ageMin?: number
     thread?: number | null
     key?: string
-    token?: string
     /** Seconds from now until the row may be sent; negative is in the past. */
     sendAfterSec?: number
     /**
@@ -67,7 +66,7 @@ async function enqueue(
   const age = `${o.ageMin ?? 0} minutes`
   await sql`
     insert into bot.deliveries (chat_id, chat_type, thread_id, alert, token, dedupe_key, priority, event_ts, send_after, card, created_at)
-    values (${chatId}, ${o.chatType ?? "supergroup"}, ${o.thread ?? null}, ${alert}, ${o.token ?? "0xd1"}, ${o.key ?? `${alert}:${Math.random()}`},
+    values (${chatId}, ${o.chatType ?? "supergroup"}, ${o.thread ?? null}, ${alert}, '0xd1', ${o.key ?? `${alert}:${Math.random()}`},
             ${o.priority ?? 5}, now() - ${age}::interval,
             now() + ${sendAfter}::interval, ${sql.json(card as unknown as postgres.JSONValue)},
             ${o.queuedLate ? sql`now()` : sql`now() - ${age}::interval`})`
@@ -80,8 +79,7 @@ const statuses = async () =>
   ).map((r) => `${r.alert}:${r.status}`)
 
 it("sends each chat's highest priority first and spaces groups 3 s apart", async () => {
-  // Another token's: a token's own NEW TOKEN would go before its other alerts.
-  await enqueue(-1, "new", { priority: 5, token: "0xd2" })
+  await enqueue(-1, "new", { priority: 5 })
   await enqueue(-1, "devsell", { priority: 0 })
   await enqueue(-1, "bonding", { priority: 2 })
   const s = sender()

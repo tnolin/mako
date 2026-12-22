@@ -105,9 +105,8 @@ async function withSharedLink(
  */
 const forLaunch = (l: LaunchEvent, cs: Candidate[], ctx: RuleCtx): Candidate[] => {
   const unlinked = creatorLinks(l).length === 0
-  const linkDeadline = launchpadOf(l.launchpad).linksAfterLaunch
-    ? l.blockTimestamp + LINK_HOLD_S
-    : 0
+  const linksLater = launchpadOf(l.launchpad).linksAfterLaunch === true
+  const linkDeadline = linksLater ? l.blockTimestamp + LINK_HOLD_S : 0
   return cs.map((c) => {
     const image = !c.card.imageUrl ? collectionImage(ctx.nft, l.token) : null
     return {
@@ -115,6 +114,7 @@ const forLaunch = (l: LaunchEvent, cs: Candidate[], ctx: RuleCtx): Candidate[] =
       customHook: l.customHook === true,
       ...(unlinked ? { unlinked: true as const } : {}),
       ...(unlinked && c.eventTs < linkDeadline ? { linkDeadline } : {}),
+      ...(linksLater ? { linksLater: true as const } : {}),
       ...(image ? { card: { ...c.card, imageUrl: image } as Candidate["card"] } : {}),
     }
   })

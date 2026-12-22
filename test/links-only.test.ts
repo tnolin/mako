@@ -2,7 +2,7 @@ import type { LaunchDetailsEvent, LaunchEvent } from "@ink-indexer/events"
 import { afterAll, beforeEach, describe, expect, inject, it, vi } from "vitest"
 import type { Sql } from "../src/db"
 import { pollOnce, write } from "../src/delivery/poller"
-import { route } from "../src/delivery/recipients"
+import { loadAudience, route } from "../src/delivery/recipients"
 import { createSender } from "../src/delivery/sender"
 import type { PendingRow } from "../src/platforms/telegram/send"
 import type { Prices } from "../src/prices"
@@ -334,7 +334,10 @@ describe("early alerts of a token still waiting for links", () => {
     expect([held!.alert, held!.after?.getTime()]).toEqual(["big", (at + 60) * 1000])
     expect(await tick()).toEqual([])
     await emit(details({ blockTimestamp: at + 30 }))
-    await poll()
+    const pumpArm = new PumpArm()
+    await poll({ pumpArm })
+    // Only a released PUMPING counts for PUMPING's once-per-rise.
+    expect(pumpArm.draft().fired(TOKEN, "1")).toBe(false)
     expect((await tick()).map((r) => r.alert)).toEqual(["big"])
   })
 
@@ -466,6 +469,63 @@ describe("early alerts of a token still waiting for links", () => {
     ])
   })
 
+  /** Thirteen Sentry launches without links, enough for a flood; TOKEN is the twelfth. */
+  const flooded = (at: number) =>
+    Array.from({ length: 13 }, (_, i) =>
+      sentryLaunch({
+        token: i === 11 ? TOKEN : addr(0xf000 + i),
+        creator: addr(0xc000 + i),
+        name: `N${i}`,
+        ticker: `T${i}`,
+        txHash: hash(0xf000 + i),
+        blockTimestamp: at,
+        links: NONE,
+      }),
+    )
+
+  describe("a held PUMPING on a curve", () => {
+    const queue = async () => {
+      await addUser(sql, 1, prefs("all"))
+      const held = {
+        eventId: "1",
+        chatId: "1",
+        chatType: "private" as const,
+        threadId: null,
+        alert: "pumping" as const,
+        token: TOKEN,
+        dedupeKey: `pump:${TOKEN}`,
+        priority: PRIORITY.pumping,
+        eventTs: nowS(),
+        payload: { type: "text" as const, html: "x" },
+        supersedesBonding: false,
+        needsLink: nowS() + 60,
+      }
+      await write(sql, [held], null)
+    }
+
+    it("does not start the hourly limit when dropped (synthetic)", async () => {
+      await queue()
+      const counted = async () => (await loadAudience(sql, [TOKEN])).lastPump.size
+      expect(await counted()).toBe(1)
+      await expire()
+      await tick()
+      expect(await counted()).toBe(0)
+    })
+
+    it("holds back no pool PUMPING (synthetic)", async () => {
+      await queue()
+      expect((await loadAudience(sql, [TOKEN])).heldPump?.size).toBe(0)
+    })
+
+    it("leaves the pool re-arm state alone when released (synthetic)", async () => {
+      await queue()
+      const pumpArm = new PumpArm()
+      await emit(details())
+      await poll({ pumpArm })
+      expect(pumpArm.draft().fired(TOKEN, "1")).toBe(false)
+    })
+  })
+
   describe("once links arrive", () => {
     /** Releases a held NEW TOKEN and BIG BUY of one Sentry token. */
     const release = async () => {
@@ -488,10 +548,41 @@ describe("early alerts of a token still waiting for links", () => {
       expect((await tick()).map((r) => r.alert)).toEqual(["big"])
     })
 
-    it("a chat with the filter off also gets NEW TOKEN first (synthetic)", async () => {
+    it("a chat with the filter off keeps the priority order (synthetic)", async () => {
       await addUser(sql, 1, prefs("off"))
       const at = launched()
       await emit(newSentry(NONE, { blockTimestamp: at }), bigBuy(at + 10))
+      await poll()
+      expect((await tick()).map((r) => r.alert)).toEqual(["big", "new"])
+    })
+
+    it("a chat with the filter off keeps that order for a buy read with the details (synthetic)", async () => {
+      await addUser(sql, 1, prefs("off"))
+      const at = launched()
+      await emit(newSentry(NONE, { blockTimestamp: at }))
+      await poll()
+      await emit(details({ blockTimestamp: at + 30 }), bigBuy(at + 31))
+      await poll()
+      expect((await tick()).map((r) => r.alert)).toEqual(["big", "new"])
+    })
+
+    it("a chat with the filter off gets a flooded token's BIG BUY without the grouped card (synthetic)", async () => {
+      await addUser(sql, 1, prefs("off"))
+      // Launched now, so the card's minute has not ended.
+      const at = nowS()
+      await emit(...flooded(at), bigBuy(at))
+      await poll()
+      const sent = await tick()
+      expect(sent.filter((r) => r.alert === "big")).toHaveLength(1)
+      expect(sent.filter((r) => r.card.type === "newtokens")).toEqual([])
+    })
+
+    it("New Tokens: a BIG BUY read with the details follows the held NEW TOKEN (synthetic)", async () => {
+      await addUser(sql, 1, prefs("new"))
+      const at = launched()
+      await emit(newSentry(NONE, { blockTimestamp: at }))
+      await poll()
+      await emit(details({ blockTimestamp: at + 30 }), bigBuy(at + 31))
       await poll()
       expect((await tick()).map((r) => r.alert)).toEqual(["new", "big"])
     })
@@ -520,19 +611,7 @@ describe("early alerts of a token still waiting for links", () => {
     it("a grouped NEW TOKENS card with the token sends first (synthetic)", async () => {
       await addUser(sql, 1, prefs("all"))
       const at = launched()
-      const token = (i: number) => (i === 11 ? TOKEN : addr(0xf000 + i))
-      const launches = Array.from({ length: 13 }, (_, i) =>
-        sentryLaunch({
-          token: token(i),
-          creator: addr(0xc000 + i),
-          name: `N${i}`,
-          ticker: `T${i}`,
-          txHash: hash(0xf000 + i),
-          blockTimestamp: at,
-          links: NONE,
-        }),
-      )
-      await emit(...launches, bigBuy(at + 10))
+      await emit(...flooded(at), bigBuy(at + 10))
       await poll()
       await emit(details({ blockTimestamp: at + 30 }))
       await poll()
@@ -669,6 +748,27 @@ describe("launch floods", () => {
     const card = sent.map((r) => r.card).find((c) => c.type === "newtokens")
     expect(card?.type === "newtokens" && card.entries.map((e) => e.token)).toEqual([addr(0xf00b)])
     expect(card?.type === "newtokens" && card.entries[0]).not.toHaveProperty("needsLink")
+  })
+
+  it("moves a grouped card up once every held entry has its links (synthetic)", async () => {
+    await addUser(sql, 1, prefs("new"))
+    await emit(...flood("sentrylauncher", () => NONE))
+    await poll()
+    const wait = async () => {
+      const [r] = await sql<{ s: number }[]>`
+        select extract(epoch from send_after - event_ts)::int as s from bot.deliveries
+        where card->>'type' = 'newtokens'`
+      return r!.s
+    }
+    const links = (i: number) =>
+      details({ token: addr(0xf000 + i), txHash: `launchpad:details:${i}` as never })
+    expect(await wait()).toBe(60)
+    await emit(links(10), links(11))
+    await poll()
+    expect(await wait()).toBe(60)
+    await emit(links(12))
+    await poll()
+    expect(await wait()).toBe(30)
   })
 
   it("sends no grouped card when no links arrive (synthetic)", async () => {

@@ -6,6 +6,7 @@ import type { Row } from "../history"
 import type { Logger } from "../log"
 import { creatorLinks, httpsImage } from "../rules/card"
 import { sharedLinkWarning, withSharedWarning } from "../shared-link"
+import { BATCH_GRACE_S } from "./flood"
 
 export type ReleasedPump = { token: string; chatId: string }
 
@@ -38,8 +39,8 @@ export async function cardPatch(
 
 /**
  * Updates the token's NEW TOKEN cards, queued and sent. A sent one is marked for an edit of its message. Links
- * release every alert and grouped entry held for them. Applying a patch again changes nothing. Returns the
- * held PUMPING alerts it released.
+ * release every alert and grouped entry held for them, and a grouped card with no entry left to wait for moves
+ * back to its usual time. Applying a patch again changes nothing. Returns the held pool PUMPING alerts it released.
  */
 export async function applyPatch(
   tx: postgres.TransactionSql,
@@ -47,10 +48,10 @@ export async function applyPatch(
 ): Promise<ReleasedPump[]> {
   const linked = p.links.length > 0
   const released = linked
-    ? await tx<{ chatId: string; alert: string }[]>`
-        update bot.deliveries set card = card - 'needsLink', send_after = null
+    ? await tx<{ chatId: string; rearm: boolean }[]>`
+        update bot.deliveries set card = card - 'needsLink' || '{"released": true}', send_after = null
         where token = ${p.token} and status = 'pending' and card ? 'needsLink'
-        returning chat_id::text as "chatId", alert`
+        returning chat_id::text as "chatId", card ? 'rearm' as rearm`
     : []
   const rows = await tx<{ id: string; card: Extract<Payload, { type: "card" }> }[]>`
     select id::text, card from bot.deliveries
@@ -63,7 +64,12 @@ export async function applyPatch(
       update bot.deliveries
       set card = jsonb_set(card, '{entries}', (
         select jsonb_agg(case when e->>'token' = ${p.token} then e - 'needsLink' else e end order by n)
-        from jsonb_array_elements(card->'entries') with ordinality as x(e, n)))
+        from jsonb_array_elements(card->'entries') with ordinality as x(e, n))),
+        send_after = case
+          when exists (
+            select 1 from jsonb_array_elements(card->'entries') e
+            where e ? 'needsLink' and e->>'token' <> ${p.token}) then send_after
+          else least(send_after, event_ts + ${BATCH_GRACE_S} * interval '1 second') end
       where status = 'pending' and card @> ${tx.json(held)}`
   }
   for (const r of rows) {
@@ -81,7 +87,5 @@ export async function applyPatch(
       set card = ${next}, edit_due = status = 'sent' and message_id is not null, attempts = 0
       where id = ${r.id} and card <> ${next}`
   }
-  return released
-    .filter((r) => r.alert === "pumping")
-    .map((r) => ({ token: p.token, chatId: r.chatId }))
+  return released.filter((r) => r.rearm).map((r) => ({ token: p.token, chatId: r.chatId }))
 }

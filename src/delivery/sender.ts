@@ -277,9 +277,9 @@ export function createSender(deps: SenderDeps) {
         where status = 'pending' and (send_after is null or send_after <= now())
           -- A deadline can pass between the drop above and this read.
           and not jsonb_path_exists(card, '$.**.needsLink')
-          -- A token's other alerts follow its NEW TOKEN, single or grouped. Once that row is sent, skipped or
-          -- failed, nothing holds them back.
-          and not (alert <> 'new' and exists (
+          -- An alert released from a Links only hold, or read just after, follows its token's NEW TOKEN, single
+          -- or grouped. Once that row is sent, skipped or failed, nothing holds it back.
+          and not (card ? 'released' and alert <> 'new' and exists (
             select 1 from bot.deliveries n
             where n.chat_id = d.chat_id and n.status = 'pending' and n.alert = 'new'
               and (n.token = d.token

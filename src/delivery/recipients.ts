@@ -28,6 +28,10 @@ export type Delivery = {
   supersedesBonding: boolean
   /** Waiting for its token's links until this time (epoch seconds): sent once they arrive, else dropped. */
   needsLink?: number
+  /** Sends after its token's pending NEW TOKEN. */
+  released?: true
+  /** A held pool PUMPING: it counts for its once-per-rise only when released. */
+  rearm?: true
   holds?: Candidate["holds"]
   /** MCAP TARGET: the target to clear in the same transaction; the row is written only if it is still set. */
   clearTarget?: { owner: NonNullable<Candidate["recipient"]>; usd: number; setAt: string }
@@ -232,6 +236,9 @@ export function route(
       supersedesBonding: c.supersedesBonding ?? false,
       holds: c.holds,
       ...(held ? { needsLink: c.linkDeadline } : {}),
+      ...(held && c.pump ? { rearm: true as const } : {}),
+      // Links already known, but a filtered chat's NEW TOKEN may still be waiting from when they weren't.
+      ...(c.linksLater && !c.unlinked && s.linksOnly !== "off" ? { released: true as const } : {}),
       ...(c.recipient && c.mcapTarget
         ? { clearTarget: { owner: c.recipient, usd: c.mcapTarget.usd, setAt: c.mcapTarget.setAt } }
         : {}),
@@ -385,17 +392,20 @@ export async function loadAudience(
         select chat_id::text as "chatId", target from bot.chat_token_watches where target = any(${tokens})`
     : []
   // Curve PUMPING's cooldown is an hour, and only a candidate within its queue window can still be sent, so two
-  // hours of deliveries cover it. Bonded PUMPING re-arms in memory and reads only the rows still held.
+  // hours of deliveries cover it. A row dropped for want of links was never sent, so it cools nothing. Bonded
+  // PUMPING re-arms in memory and reads only the rows still held.
   const pumps = tokens.length
     ? await sql<{ chatId: string; token: string; ts: number; key: string }[]>`
         select chat_id::text as "chatId", token, extract(epoch from event_ts)::int as ts, dedupe_key as key
         from bot.deliveries where alert = 'pumping' and token = any(${tokens}) and status <> 'superseded'
+          and not (status = 'skipped' and card ? 'needsLink')
           and event_ts > to_timestamp(${nowS - 2 * 3600})`
     : []
   const held = tokens.length
     ? await sql<{ chatId: string; token: string }[]>`
         select chat_id::text as "chatId", token from bot.deliveries
-        where alert = 'pumping' and token = any(${tokens}) and status = 'pending' and card ? 'needsLink'`
+        where alert = 'pumping' and token = any(${tokens}) and status = 'pending' and card ? 'needsLink'
+          and card ? 'rearm'`
     : []
   type OwnerRow = { userId: string | null; chatId: string | null; contract: string }
   type SentRow = { chatId: string; token: string; ts: number; key: string }

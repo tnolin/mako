@@ -38,6 +38,8 @@ export type Candidate = {
    * instead of skipping it.
    */
   linkDeadline?: number
+  /** The token's links follow its launch, so its NEW TOKEN may have waited for them. */
+  linksLater?: true
   /** PUMPING only reaches watchers: the token is below the feed minimums. */
   feedBlocked?: true
   /** PUMPING of a token with no launch event: at most once an hour per token in each chat, beside the re-arm. */

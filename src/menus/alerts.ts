@@ -3,6 +3,7 @@ import type postgres from "postgres"
 import { logAction } from "../actions"
 import type { ChatType } from "../delivery/recipients"
 import { clean, escapeHtml } from "../format"
+import { LAUNCHPADS } from "../launchpads"
 import {
   BIGSALE_STEPS,
   ethTrim,
@@ -20,6 +21,8 @@ import {
   ALERTS,
   type AlertKind,
   BIG_STEPS,
+  LINKS_ONLY,
+  type LinksOnly,
   MARKS,
   NFT_ALL_ALERTS,
   NFT_WATCHED_ALERTS,
@@ -151,6 +154,7 @@ const PICKER_SCREEN: Record<string, Screen> = {
   big: "tk",
   pumpPct: "tk",
   pumpFloor: "tk",
+  linksOnly: "tk",
   minted: "na",
   bigsale: "nw",
   under: "nw",
@@ -179,6 +183,11 @@ type Picker = {
 const eth = (w: Value) => `${ethTrim(String(w))} ETH`
 const gain = (v: Value) => `+${pct(Number(v))}`
 const kUsd = (v: Value) => `$${Number(v) / 1000}K`
+const LINKS_ONLY_LABEL: Record<LinksOnly, string> = {
+  off: "Off",
+  new: "New Tokens",
+  all: "All Tokens",
+}
 const marks = (v: Value[]) => v.map((m) => pct(Number(m))).join(", ") || "none"
 const PICKERS: Record<string, Picker> = {
   bonding: {
@@ -218,6 +227,15 @@ const PICKERS: Record<string, Picker> = {
     get: (s) => [s.alerts.pumping.floorUsd],
     set: (s, [v]) => {
       s.alerts.pumping.floorUsd = v as (typeof PUMP_FLOOR_STEPS)[number]
+    },
+  },
+  linksOnly: {
+    values: LINKS_ONLY,
+    label: (v) => LINKS_ONLY_LABEL[v as LinksOnly],
+    button: (s) => `Links only: ${LINKS_ONLY_LABEL[s.linksOnly]}`,
+    get: (s) => [s.linksOnly],
+    set: (s, [v]) => {
+      s.linksOnly = v as LinksOnly
     },
   },
   minted: {
@@ -307,7 +325,23 @@ const PICKER_TEXT: Record<string, string> = {
   sweep: "SWEEP - Sends when one wallet buys this many NFTs within 10 mins:",
   sale: "SOLD - Sends when an item on your watchlist sells for at least this amount:",
 }
+/** Picker screens with their own markup, sent as written. */
+const PICKER_HTML: Record<string, string> = {
+  linksOnly: [
+    "<b>Links only</b>",
+    "<b>What is a link?</b> An X, Telegram, or website link the dev set when the token was created. These links are shown at the bottom of each alert under the contract address. At least one link is required to bypass this filter.",
+    "",
+    "<b>New Tokens:</b> A NEW TOKEN alert without any links is skipped. Other alerts like BONDING, PUMPING, etc are still delivered.",
+    "",
+    "<b>All Tokens:</b> MAKO will not send any alerts for any token with no link.",
+    "",
+    "<b>Watched Tokens:</b> Ignores this filter and always sends alerts to you.",
+    "",
+    `<b>Please note:</b> Tokens launched on ${LAUNCHPADS.sentrylauncher.name} display links about 30 seconds after a new token is created. If this setting is enabled, new tokens may take up to 1 minute before being sent to you or your group.`,
+  ].join("\n"),
+}
 const pickerText = (kind: string): string => {
+  if (PICKER_HTML[kind]) return PICKER_HTML[kind]
   const title = PICKER_TITLE[kind]
   const text = escapeHtml(PICKER_TEXT[kind]!)
   return title ? `<b>${escapeHtml(title)}</b>\n${text}` : text
@@ -374,6 +408,7 @@ async function renderScreen(ctx: Context, sc: Scope, screen: Screen): Promise<vo
   const open = (k: string) => btn(PICKERS[k]!.button(s), `al:${id}:p:${k}`)
   if (screen === "tk") {
     kb.push([open("bonding")], [open("big")], [open("pumpPct")], [open("pumpFloor")])
+    kb.push([open("linksOnly")])
   } else if (screen === "na") {
     kb.push([open("minted")])
   } else {
@@ -518,6 +553,8 @@ export function registerAlerts(bot: Bot, deps: BotDeps): void {
     const now = p.get(sc.settings)
     p.set(sc.settings, p.multi ? (now.includes(v) ? now.filter((x) => x !== v) : [...now, v]) : [v])
     await sc.save(sc.settings)
+    // Answered before the screen is redrawn, so the tap shows the new choice as a toast.
+    if (kind === "linksOnly") await ctx.answerCallbackQuery({ text: p.button(sc.settings) })
     await renderPicker(ctx, sc, kind)
   })
   pm.callbackQuery(new RegExp(`^al:([^:]+):reset:(${SCREEN_PATTERN})$`), async (ctx) => {

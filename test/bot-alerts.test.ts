@@ -150,10 +150,61 @@ describe("token alerts", () => {
       ["BIG BUY/SELL at: 5%"],
       ["PUMPING after bond: +20%"],
       ["PUMPING min mcap: $50K"],
+      ["Links only: Off"],
       ["Reset to default"],
       ["Back"],
     ])
     expect(find(screen(), "Back").callback_data).toBe("al:u")
+  })
+
+  const LINKS_ONLY_TEXT = [
+    "<b>Links only</b>",
+    "",
+    "<b>What is a link?</b> An X, Telegram, or website link the dev set when the token was created. These links are shown at the bottom of each alert under the contract address. At least one link is required to bypass this filter.",
+    "",
+    "<b>New Tokens:</b> A NEW TOKEN alert without any links is skipped. Other alerts like BONDING, PUMPING, etc are still delivered.",
+    "",
+    "<b>All Tokens:</b> MAKO will not send any alerts for any token with no link.",
+    "",
+    "<b>Watched Tokens:</b> Ignores this filter and always sends alerts to you.",
+    "",
+    "<b>Please note:</b> Tokens launched on Sentry display links about 30 seconds after a new token is created. If this setting is enabled, new tokens may take up to 1 minute before being sent to you or your group.",
+  ].join("\n")
+
+  it.each([
+    ["a DM", "u"],
+    ["a group", String(G.id)],
+  ])("Links only picker and row for %s", async (_, id) => {
+    await addUser(sql, 100)
+    await addChat(sql, G.id, "supergroup")
+    const stored = async () =>
+      (id === "u" ? await userSettings() : await chatSettings(G.id)).linksOnly
+    await h.tap(`al:${id}:tk`)
+    expect(find(screen(), "Links only: Off").callback_data).toBe(`al:${id}:p:linksOnly`)
+    await h.tap(`al:${id}:p:linksOnly`)
+    expect(screen().text).toBe(LINKS_ONLY_TEXT)
+    expect(labels(screen())).toEqual([["Off", "New Tokens", "All Tokens"], ["Back"]])
+    expect(rows(screen())[0]!.map((b) => b.style)).toEqual(["success", undefined, undefined])
+    expect(find(screen(), "Back").callback_data).toBe(`al:${id}:tk`)
+    for (const [i, value, label] of [
+      [1, "new", "New Tokens"],
+      [2, "all", "All Tokens"],
+      [0, "off", "Off"],
+    ] as const) {
+      await h.tap(`al:${id}:p:linksOnly:${i}`)
+      expect(await stored()).toBe(value)
+      expect(find(screen(), label).style).toBe("success")
+      const toasts = h.calls.flatMap((c) =>
+        c.method === "answerCallbackQuery" ? [c.payload.text] : [],
+      )
+      expect(toasts).toContain(`Links only: ${label}`)
+      await h.tap(`al:${id}:tk`)
+      expect(labels(screen()).flat()).toContain(`Links only: ${label}`)
+      await h.tap(`al:${id}:p:linksOnly`)
+    }
+    await h.tap(`al:${id}:p:linksOnly:2`)
+    await h.tap(`al:${id}:reset:tk`)
+    expect(await stored()).toBe("off")
   })
 
   it("the alert and Image buttons toggle independently, and show green when on", async () => {

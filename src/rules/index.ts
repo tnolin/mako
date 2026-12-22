@@ -21,7 +21,7 @@ import {
   swapsOf,
   tradesOf,
 } from "../history"
-import { SENTRY } from "../launchpads"
+import { LINK_HOLD_S, launchpadOf, SENTRY } from "../launchpads"
 import { auctionRules } from "../nft/rules/auction"
 import { marketRules } from "../nft/rules/market"
 import { mintRules } from "../nft/rules/mint"
@@ -30,7 +30,7 @@ import { sharedLinkWarning, withSharedWarning } from "../shared-link"
 import { big, bigSwap } from "./big"
 import { bonded } from "./bonded"
 import { bonding } from "./bonding"
-import { collectionImage } from "./card"
+import { collectionImage, creatorLinks } from "./card"
 import { devSell, devSellSwap } from "./devsell"
 import { mcapTargets } from "./mcap"
 import { isSerialLauncher, newToken } from "./new-token"
@@ -99,18 +99,26 @@ async function withSharedLink(
 }
 
 /**
- * Marks each candidate with whether its token's launch uses a custom hook, which keeps it out of feeds. A card
+ * Marks each candidate with whether its token's launch uses a custom hook, which keeps it out of feeds, and whether
+ * the token has no links. A card
  * without an image takes the image of the NFT collection paired with the token (a Chimera launch has none of its own).
  */
-const forLaunch = (l: LaunchEvent, cs: Candidate[], ctx: RuleCtx): Candidate[] =>
-  cs.map((c) => {
+const forLaunch = (l: LaunchEvent, cs: Candidate[], ctx: RuleCtx): Candidate[] => {
+  const unlinked = creatorLinks(l).length === 0
+  const linksLater = launchpadOf(l.launchpad).linksAfterLaunch === true
+  const linkDeadline = linksLater ? l.blockTimestamp + LINK_HOLD_S : 0
+  return cs.map((c) => {
     const image = !c.card.imageUrl ? collectionImage(ctx.nft, l.token) : null
     return {
       ...c,
       customHook: l.customHook === true,
+      ...(unlinked ? { unlinked: true as const } : {}),
+      ...(unlinked && c.eventTs < linkDeadline ? { linkDeadline } : {}),
+      ...(linksLater ? { linksLater: true as const } : {}),
       ...(image ? { card: { ...c.card, imageUrl: image } as Candidate["card"] } : {}),
     }
   })
+}
 
 /**
  * Candidate alerts for one confirmed event. Reads indexer.events, and for MCAP TARGET the market cap targets on
@@ -144,6 +152,9 @@ export async function rulesFor(
     // Checked before the other queries: the creator's best market cap is slowest for the creators dropped here.
     if (isSerialLauncher(p, stats)) return []
     if (sentry && (await duplicateLaunches(ctx.sql, [ev.id])).has(ev.id)) return []
+    // The details may be stored already (a backlog after a restart): then the launch has its links.
+    const merged = creatorLinks(p).length === 0 ? await launchOf(ctx.sql, p.token) : null
+    const listed = merged ? { ...p, links: merged.p.links, imageUrl: merged.p.imageUrl } : p
     const [trades, swaps, best, sameName] = await Promise.all([
       tradesOf(ctx.sql, p.token),
       // A token that starts in a pool makes its dev buy as a swap in the launch transaction.
@@ -153,8 +164,16 @@ export async function rulesFor(
     ])
     return withSharedLink(
       forLaunch(
-        p,
-        [newToken(ev as Row<LaunchEvent>, trades, swaps, { ...stats, best, sameName }, ctx.prices)],
+        listed,
+        [
+          newToken(
+            { ...(ev as Row<LaunchEvent>), p: listed },
+            trades,
+            swaps,
+            { ...stats, best, sameName },
+            ctx.prices,
+          ),
+        ],
         ctx,
       ),
       ev,

@@ -28,7 +28,12 @@ export type Button = { text: string; url?: string; data?: string; on?: true }
 
 /** What a delivery row carries in its `card` column. */
 export type Payload =
-  | { type: "card"; card: Card; image: boolean }
+  /**
+   * `needsLink` holds an alert until its token's links arrive; without them it is never sent. `released` sends it
+   * after its token's pending NEW TOKEN. `rearm` marks a held pool PUMPING, which counts for its once-per-rise
+   * when it is released.
+   */
+  | { type: "card"; card: Card; image: boolean; needsLink?: true; released?: true; rearm?: true }
   | { type: "nftalert"; card: NftAlertCard; image: boolean }
   | { type: "text"; html: string; buttons?: Button[][] }
   /** A text card with an image: a Telegram file id or a URL. It is sent as text when the image cannot be. */
@@ -45,5 +50,6 @@ export type Payload =
       /** Launchpad display name. */
       launchpad: string
       /** Oldest first; names and tickers already cleaned. */
-      entries: { token: string; name: string; ticker: string }[]
+      /** `needsLink` as on a card: the entry is dropped unless the token's links arrive before sending. */
+      entries: { token: string; name: string; ticker: string; needsLink?: true }[]
     }

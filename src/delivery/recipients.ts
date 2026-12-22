@@ -26,6 +26,12 @@ export type Delivery = {
   eventTs: number
   payload: Payload
   supersedesBonding: boolean
+  /** Waiting for its token's links until this time (epoch seconds): sent once they arrive, else dropped. */
+  needsLink?: number
+  /** Sends after its token's pending NEW TOKEN. */
+  released?: true
+  /** A held pool PUMPING: it counts for its once-per-rise only when released. */
+  rearm?: true
   holds?: Candidate["holds"]
   /** MCAP TARGET: the target to clear in the same transaction; the row is written only if it is still set. */
   clearTarget?: { owner: NonNullable<Candidate["recipient"]>; usd: number; setAt: string }
@@ -44,6 +50,8 @@ export type Audience = {
   mute: Map<string, Set<string>>
   /** `${chatId}:${token}` → the PUMPING alerts queued there: event time and dedupe key. */
   lastPump: Map<string, { ts: number; key: string }[]>
+  /** `${chatId}:${token}` with a PUMPING waiting for links: no second one is queued beside it. */
+  heldPump?: Set<string>
   /** contract → the users (bot.users.id) and chats that watch it. */
   watches: Map<string, Owners>
   /** contract → the users and chats that muted it. */
@@ -102,6 +110,17 @@ export function chatWatchAccepts(s: Settings, c: Candidate): boolean {
   if (c.alert === "big") return (c.sizeBps ?? 0) >= s.alerts.big.pctBps
   return true
 }
+
+/** Whether a chat's Links only filter skips this alert of a token without links. */
+const filtersOut = (s: Settings, alert: AlertKind): boolean =>
+  s.linksOnly === "all" || (s.linksOnly === "new" && alert === "new")
+
+/**
+ * False when the Links only filter skips the candidate for good. A watched token passes, and so does an alert
+ * whose token can still get links: it is queued held.
+ */
+const passesLinks = (s: Settings, c: Candidate, watching: boolean): boolean =>
+  !c.unlinked || watching || !filtersOut(s, c.alert) || c.linkDeadline !== undefined
 
 const isNft = (c: Candidate): boolean => "contract" in c.card
 
@@ -178,7 +197,9 @@ export function route(
     )
   const cooling = (chatId: string, c: Candidate) =>
     c.pump
-      ? pumps.fired(c.pump.token, chatId) || (c.hourlyPump === true && sentThisHour(chatId, c))
+      ? pumps.fired(c.pump.token, chatId) ||
+        aud.heldPump?.has(`${chatId}:${c.target}`) === true ||
+        (c.hourlyPump === true && sentThisHour(chatId, c))
       : c.alert === "pumping" && sentThisHour(chatId, c)
   const push = (
     c: Candidate,
@@ -186,8 +207,14 @@ export function route(
     chatType: ChatType,
     threadId: number | null,
     s: Settings,
+    watching = true,
   ) => {
-    if (c.pump) pumps.mark(c.pump.token, chatId, c.eventId)
+    const held = c.linkDeadline !== undefined && !watching && filtersOut(s, c.alert)
+    // A held PUMPING may never be shown, so the re-arm state takes it only when it is released.
+    if (c.pump && held) {
+      aud.heldPump ??= new Set()
+      aud.heldPump.add(`${chatId}:${c.target}`)
+    } else if (c.pump) pumps.mark(c.pump.token, chatId, c.eventId)
     else if (c.alert === "pumping") {
       const k = `${chatId}:${c.target}`
       aud.lastPump.set(k, [...(aud.lastPump.get(k) ?? []), { ts: c.eventTs, key: c.dedupeKey }])
@@ -208,6 +235,10 @@ export function route(
           : { type: "card", card: c.card, image: wantsImage(s, c.alert) },
       supersedesBonding: c.supersedesBonding ?? false,
       holds: c.holds,
+      ...(held ? { needsLink: c.linkDeadline } : {}),
+      ...(held && c.pump ? { rearm: true as const } : {}),
+      // A filtered chat's NEW TOKEN may be waiting for links, and this alert follows it.
+      ...(c.linksLater && filtersOut(s, "new") ? { released: true as const } : {}),
       ...(c.recipient && c.mcapTarget
         ? { clearTarget: { owner: c.recipient, usd: c.mcapTarget.usd, setAt: c.mcapTarget.setAt } }
         : {}),
@@ -311,10 +342,11 @@ export function route(
         cs.filter(
           (c) =>
             (feedAccepts(u.settings, c) || (watching && watchAccepts(u.settings, c))) &&
+            passesLinks(u.settings, c, watching) &&
             !cooling(u.chatId, c),
         ),
       )
-      if (c) push(c, u.chatId, "private", null, u.settings)
+      if (c) push(c, u.chatId, "private", null, u.settings, watching)
     }
     for (const ch of aud.chats) {
       const watching = chatWatchers?.has(ch.chatId) ?? false
@@ -323,6 +355,7 @@ export function route(
           (c) =>
             (feedAccepts(ch.settings, c) || (watching && chatWatchAccepts(ch.settings, c))) &&
             !ch.settings.pausedRoutes?.includes(c.alert) &&
+            passesLinks(ch.settings, c, watching) &&
             !cooling(ch.chatId, c),
         ),
       )
@@ -331,7 +364,7 @@ export function route(
         ch.chatType === "channel"
           ? null
           : (ch.settings.routes?.[c.alert] ?? ch.settings.thread ?? null)
-      push(c, ch.chatId, ch.chatType, thread, ch.settings)
+      push(c, ch.chatId, ch.chatType, thread, ch.settings, watching)
     }
   }
   return out
@@ -359,12 +392,20 @@ export async function loadAudience(
         select chat_id::text as "chatId", target from bot.chat_token_watches where target = any(${tokens})`
     : []
   // Curve PUMPING's cooldown is an hour, and only a candidate within its queue window can still be sent, so two
-  // hours of deliveries cover it. Bonded PUMPING re-arms in memory and reads none.
+  // hours of deliveries cover it. A row dropped for want of links was never sent, so it cools nothing. Bonded
+  // PUMPING re-arms in memory and reads only the rows still held.
   const pumps = tokens.length
     ? await sql<{ chatId: string; token: string; ts: number; key: string }[]>`
         select chat_id::text as "chatId", token, extract(epoch from event_ts)::int as ts, dedupe_key as key
         from bot.deliveries where alert = 'pumping' and token = any(${tokens}) and status <> 'superseded'
+          and not (status = 'skipped' and card ? 'needsLink')
           and event_ts > to_timestamp(${nowS - 2 * 3600})`
+    : []
+  const held = tokens.length
+    ? await sql<{ chatId: string; token: string }[]>`
+        select chat_id::text as "chatId", token from bot.deliveries
+        where alert = 'pumping' and token = any(${tokens}) and status = 'pending' and card ? 'needsLink'
+          and card ? 'rearm'`
     : []
   type OwnerRow = { userId: string | null; chatId: string | null; contract: string }
   type SentRow = { chatId: string; token: string; ts: number; key: string }
@@ -434,6 +475,7 @@ export async function loadAudience(
     chatWatch,
     mute,
     lastPump,
+    heldPump: new Set(held.map((r) => `${r.chatId}:${r.token}`)),
     watches: owners(nftWatches),
     nftMutes: owners(nftMuteRows),
     listingSent,
@@ -441,20 +483,41 @@ export async function loadAudience(
   }
 }
 
+/** A chat that gets NEW TOKEN. */
+export type NewTokenChat = {
+  chatId: string
+  chatType: ChatType
+  threadId: number | null
+  /** Its Links only filter is on. */
+  linksOnly?: boolean
+  /** The tokens it watches: the filter never applies to them. */
+  watches?: (token: string) => boolean
+}
+
 /** Chats that get NEW TOKEN: users and active chats with it on and its route not paused, with their topic. */
-export function newTokenChats(
-  aud: Audience,
-): { chatId: string; chatType: ChatType; threadId: number | null }[] {
-  const out: { chatId: string; chatType: ChatType; threadId: number | null }[] = []
+export function newTokenChats(aud: Audience): NewTokenChat[] {
+  const out: NewTokenChat[] = []
   for (const u of aud.users) {
     if (u.settings.alerts.new.on)
-      out.push({ chatId: u.chatId, chatType: "private", threadId: null })
+      out.push({
+        chatId: u.chatId,
+        chatType: "private",
+        threadId: null,
+        linksOnly: filtersOut(u.settings, "new"),
+        watches: (token) => aud.watch.get(token)?.has(u.userId) ?? false,
+      })
   }
   for (const c of aud.chats) {
     if (!c.settings.alerts.new.on || c.settings.pausedRoutes?.includes("new")) continue
     const threadId =
       c.chatType === "channel" ? null : (c.settings.routes?.new ?? c.settings.thread ?? null)
-    out.push({ chatId: c.chatId, chatType: c.chatType, threadId })
+    out.push({
+      chatId: c.chatId,
+      chatType: c.chatType,
+      threadId,
+      linksOnly: filtersOut(c.settings, "new"),
+      watches: (token) => aud.chatWatch.get(token)?.has(c.chatId) ?? false,
+    })
   }
   return out
 }

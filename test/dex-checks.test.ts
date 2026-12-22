@@ -349,6 +349,52 @@ describe("the PUMPING feed", () => {
   })
 })
 
+describe("Links only", () => {
+  const X = { socials: [{ type: "twitter", url: "https://x.com/inku" }] }
+  const chat = (linksOnly: "off" | "new" | "all", id = CHAT) =>
+    addChat(sql, id, "supergroup", { ...basicPreset("supergroup"), linksOnly })
+  /** INKU rising, listed on a pool list; its recorded entry has no links. */
+  const rise = async (o: Raw = {}) => {
+    fake = fakeDex({ pairs: { [WETH]: "pairs-weth", [NATIVE]: "pairs-eth" } })
+    checks = start()
+    await check(at(600_000, { priceChange: { m5: 25 }, ...o }))
+  }
+
+  it("All Tokens skips a token without links; the other values send it (synthetic)", async () => {
+    await chat("off", -1001)
+    await chat("new", -1002)
+    await chat("all", -1003)
+    await rise()
+    expect((await sent()).sort()).toEqual(["-1001 pumping", "-1002 pumping"])
+  })
+
+  it("All Tokens sends a linked one at once, with its links on the card (synthetic)", async () => {
+    await chat("all")
+    await rise({ info: X })
+    expect(await sent()).toEqual(["-1001 pumping"])
+    expect((await card()).links).toEqual([{ label: "X", url: "https://x.com/inku" }])
+    const [r] = await sql<{ after: Date | null }[]>`select send_after as after from bot.deliveries`
+    expect(r!.after).toBeNull()
+  })
+
+  it("a watched token is sent without links (synthetic)", async () => {
+    await chat("all")
+    await watchToken(sql, CHAT, INKU)
+    await rise()
+    expect(await sent()).toEqual(["-1001 pumping"])
+  })
+
+  it("MCAP TARGET shows the links too (synthetic)", async () => {
+    const id = await watcher()
+    await sql`
+      update bot.subscriptions set target_usd = 700000, target_up = true, target_set_usd = 500000,
+        target_set_at = to_timestamp(${clock}) where user_id = ${id}`
+    await rise({ info: X, marketCap: 800_000 })
+    const i = (await listDeliveries(sql)).findIndex((d) => d.alert === "mcap")
+    expect((await card(i)).links.map((l) => l.label)).toEqual(["X"])
+  })
+})
+
 describe("with DexScreener not answering", () => {
   it("leaves the event poller's alerts on time", async () => {
     await addUser(sql, 101)

@@ -2,8 +2,9 @@ import type { LaunchEvent } from "@ink-indexer/events"
 import type { Payload } from "../cards/card"
 import { clean } from "../format"
 import type { Row } from "../history"
-import { launchpadOf } from "../launchpads"
-import type { ChatType } from "./recipients"
+import { LINK_HOLD_S, launchpadOf } from "../launchpads"
+import { creatorLinks } from "../rules/card"
+import type { NewTokenChat } from "./recipients"
 
 /** More than this many launches on one launchpad within FLOOD_WINDOW_S is a flood. */
 export const FLOOD_LAUNCHES = 10
@@ -81,7 +82,7 @@ export function uncertainStarts(
 
 export type FloodRow = {
   chatId: string
-  chatType: ChatType
+  chatType: NewTokenChat["chatType"]
   threadId: number | null
   dedupeKey: string
   /** Epoch seconds. */
@@ -91,24 +92,25 @@ export type FloodRow = {
   payload: Payload
 }
 
-type Target = { chatId: string; chatType: ChatType; threadId: number | null }
-
 const noticeHtml = (name: string) =>
   `Lots of new tokens are launching on ${name} at once. To avoid spam, NEW TOKEN alerts are grouped into one message per minute until it slows down.`
 
 /**
  * The deliveries that replace individual NEW TOKEN alerts for launches in flood: one notice per flood and
- * one card per minute bucket, for every chat that gets NEW TOKEN. `flooded` is in event-id order.
+ * one card per minute bucket, for every chat that gets NEW TOKEN. `flooded` is in event-id order. A chat with the
+ * Links only filter gets only the tokens with links or that it watches; where links follow the launch, the others
+ * are held on its card, which then waits LINK_HOLD_S after the minute.
  */
 export function floodRows(
   flooded: Row<LaunchEvent>[],
   starts: Map<string, string>,
-  to: Target[],
+  to: NewTokenChat[],
 ): FloodRow[] {
   const notices = new Map<string, { name: string; ts: number }>()
+  type Entry = { token: string; name: string; ticker: string; unlinked: boolean }
   const cards = new Map<
     string,
-    { lp: string; minute: number; entries: { token: string; name: string; ticker: string }[] }
+    { lp: string; minute: number; linksLater: boolean; entries: Entry[] }
   >()
   for (const l of flooded) {
     const lp = l.p.launchpad
@@ -120,16 +122,22 @@ export function floodRows(
     if (l.p.customHook) continue
     const minute = Math.floor(l.p.blockTimestamp / BATCH_S)
     const ck = `newtokens:${lp}:${minute}`
-    const card = cards.get(ck) ?? { lp: name, minute, entries: [] }
+    const card = cards.get(ck) ?? {
+      lp: name,
+      minute,
+      linksLater: launchpadOf(lp).linksAfterLaunch === true,
+      entries: [],
+    }
     card.entries.push({
       token: l.p.token,
       name: clean(l.p.name, BATCH_NAME_MAX),
       ticker: clean(l.p.ticker, 32) || "?",
+      unlinked: creatorLinks(l.p).length === 0,
     })
     cards.set(ck, card)
   }
   const out: FloodRow[] = []
-  for (const t of to) {
+  for (const { linksOnly, watches, ...t } of to) {
     for (const [key, n] of notices) {
       out.push({
         ...t,
@@ -140,13 +148,19 @@ export function floodRows(
       })
     }
     for (const [key, c] of cards) {
+      const entries = c.entries.flatMap(({ unlinked, ...e }) => {
+        if (!unlinked || !linksOnly || watches?.(e.token)) return [e]
+        return c.linksLater ? [{ ...e, needsLink: true as const }] : []
+      })
+      if (entries.length === 0) continue
       const end = (c.minute + 1) * BATCH_S
       out.push({
         ...t,
         dedupeKey: key,
         eventTs: end,
-        sendAfter: end + BATCH_GRACE_S,
-        payload: { type: "newtokens", launchpad: c.lp, entries: c.entries },
+        // By chat and launchpad, not by the entries: a later batch may add a held one to this card.
+        sendAfter: end + (linksOnly && c.linksLater ? LINK_HOLD_S : BATCH_GRACE_S),
+        payload: { type: "newtokens", launchpad: c.lp, entries },
       })
     }
   }

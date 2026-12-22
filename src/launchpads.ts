@@ -6,7 +6,12 @@ export type Launchpad = {
   refEnv: string | null
   /** The page that tags a visitor with a referral code, or the launchpad home without one. */
   referralUrl: (code?: string) => string
+  /** A token's links arrive in a `launchpad.details` event after its launch. */
+  linksAfterLaunch?: true
 }
+
+/** How long after its launch an alert may wait for its token's links, where they arrive after the launch. */
+export const LINK_HOLD_S = 60
 
 // Chimera has no public token page, so every token opens the home page.
 const CHIMERA_HOME = "https://www.chimeras.ink/"
@@ -57,6 +62,7 @@ export const LAUNCHPADS = {
     refParam: null,
     refEnv: null,
     referralUrl: () => "https://www.sentry.trading",
+    linksAfterLaunch: true,
   },
 } satisfies Record<string, Launchpad>
 

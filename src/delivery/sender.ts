@@ -270,20 +270,24 @@ export function createSender(deps: SenderDeps) {
       while (recent.length > 0 && recent[0]! <= t - 1000) recent.shift()
       const budget = Math.min(MAX_IN_FLIGHT, PER_SECOND - recent.length)
       if (budget <= 0) return
+      // `w` is a marked alert waiting on the NEW TOKEN row `n`, single or grouped.
+      const waits = sql`
+        w.card ? 'released' and w.alert <> 'new' and w.status = 'pending'
+        and n.alert = 'new' and n.status = 'pending' and n.chat_id = w.chat_id
+        and (n.token = w.token or n.card->'entries' @> jsonb_build_array(jsonb_build_object('token', w.token)))`
+      // A NEW TOKEN takes the priority of the most urgent alert waiting on it, so the wait can't make that one late.
       const heads = await sql<(PendingRow & { priority: number; created_at: Date })[]>`
         select distinct on (chat_id) id::text, chat_id::text, chat_type, thread_id, alert, token, card, attempts,
-               priority, created_at
+               least(priority, (select min(w.priority) from bot.deliveries w, bot.deliveries n
+                                where n.id = d.id and ${waits})) as priority,
+               created_at
         from bot.deliveries d
         where status = 'pending' and (send_after is null or send_after <= now())
           -- A deadline can pass between the drop above and this read.
           and not jsonb_path_exists(card, '$.**.needsLink')
-          -- An alert released from a Links only hold, or read just after, follows its token's NEW TOKEN, single
-          -- or grouped. Once that row is sent, skipped or failed, nothing holds it back.
-          and not (card ? 'released' and alert <> 'new' and exists (
-            select 1 from bot.deliveries n
-            where n.chat_id = d.chat_id and n.status = 'pending' and n.alert = 'new'
-              and (n.token = d.token
-                or n.card->'entries' @> jsonb_build_array(jsonb_build_object('token', d.token)))))
+          -- An alert released from a Links only hold, or queued beside one, follows its token's NEW TOKEN. Once
+          -- that row is sent, skipped or failed, nothing holds it back.
+          and not exists (select 1 from bot.deliveries w, bot.deliveries n where w.id = d.id and ${waits})
         order by chat_id, priority, created_at, event_ts`
       // Across chats, the most urgent heads go first when the global budget can't cover them all.
       const ready = heads

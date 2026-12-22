@@ -526,6 +526,145 @@ describe("early alerts of a token still waiting for links", () => {
     })
   })
 
+  describe("New Tokens, an alert of a token still waiting for links", () => {
+    const queue = async () => {
+      await addUser(sql, 1, prefs("new"))
+      const at = launched()
+      await emit(newSentry(NONE, { blockTimestamp: at }), bigBuy(at + 20))
+      await poll()
+      return at
+    }
+
+    it("follows the held NEW TOKEN once links arrive (synthetic)", async () => {
+      const at = await queue()
+      expect(await tick()).toEqual([])
+      await emit(details({ blockTimestamp: at + 30 }))
+      await poll()
+      expect((await tick()).map((r) => r.alert)).toEqual(["new", "big"])
+    })
+
+    it("is sent once the NEW TOKEN is dropped (synthetic)", async () => {
+      await queue()
+      await expire()
+      expect((await tick()).map((r) => r.alert)).toEqual(["big"])
+    })
+  })
+
+  it("New Tokens: a launch that carries its links keeps the priority order (synthetic)", async () => {
+    await addUser(sql, 1, prefs("new"))
+    const at = nowS()
+    await emit(
+      launch({ token: TOKEN, links: X, blockTimestamp: at }),
+      swap({ token: TOKEN, quoteAmount: String(ETH / 2n), blockTimestamp: at }),
+    )
+    await poll()
+    expect((await tick()).map((r) => r.alert)).toEqual(["big", "new"])
+  })
+
+  describe("a NEW TOKEN with alerts waiting on it, in a busy chat", () => {
+    /** `n` ready BIG BUY rows of other tokens, queued after everything already there. */
+    const others = async (n: number) => {
+      for (let i = 0; i < n; i++)
+        await sql`
+          insert into bot.deliveries (chat_id, chat_type, alert, token, dedupe_key, priority, event_ts, card)
+          values (1, 'private', 'big', ${addr(0xbb00 + i)}, ${`other:${i}`}, ${PRIORITY.big}, now(),
+                  ${sql.json({ type: "text", html: "x" })})`
+    }
+    const names = (rows: PendingRow[]) =>
+      rows.map((r) =>
+        r.card.type === "newtokens" ? "newtokens" : r.token === TOKEN ? r.alert : "other",
+      )
+    /** Sends one message of the chat per call, 5 s apart. */
+    const pacer = () => {
+      const sent: PendingRow[] = []
+      let t = Date.now()
+      const sender = createSender({
+        sql,
+        send: async (r) => {
+          sent.push(r)
+          return { ok: true, messageId: 1 }
+        },
+        notify: async () => {},
+        log: () => {},
+        report: () => {},
+        now: () => t,
+      })
+      return {
+        sent,
+        next: async () => {
+          t += 5000
+          await sender.tick()
+        },
+      }
+    }
+
+    it("takes their priority, so they are sent inside their window (synthetic)", async () => {
+      await addUser(sql, 1, prefs("all"))
+      const at = launched()
+      await emit(newSentry(NONE, { blockTimestamp: at }), bigBuy(at + 10))
+      await poll()
+      await emit(details({ blockTimestamp: at + 30 }))
+      await poll()
+      await others(5)
+      const s = pacer()
+      await s.next()
+      await s.next()
+      // Three minutes on, what has not been sent is late.
+      await sql`update bot.deliveries set event_ts = event_ts - interval '3 minutes' where status = 'pending'`
+      await s.next()
+      expect(names(s.sent)).toEqual(["new", "big"])
+    })
+
+    it("a grouped NEW TOKENS card takes their priority too (synthetic)", async () => {
+      await addUser(sql, 1, prefs("all"))
+      const at = launched()
+      await emit(...flooded(at), bigBuy(at + 10))
+      await poll()
+      await emit(details({ blockTimestamp: at + 30 }))
+      await poll()
+      await sql`delete from bot.deliveries where alert = 'new' and card->>'type' <> 'newtokens'`
+      await expire()
+      await others(5)
+      const s = pacer()
+      await s.next()
+      await s.next()
+      expect(names(s.sent)).toEqual(["newtokens", "big"])
+    })
+
+    it.each([
+      ["was not released", { released: false }],
+      ["is another chat's", { chat: 2 }],
+      ["is already sent", { status: "sent" }],
+      ["is another token's", { token: addr(0xdead) }],
+    ])("keeps its own priority when the other alert %s (synthetic)", async (_, o) => {
+      const {
+        released = true,
+        chat = 1,
+        status = "pending",
+        token = TOKEN,
+      } = o as { released?: boolean; chat?: number; status?: string; token?: string }
+      const row = (
+        chatId: number,
+        alert: string,
+        ca: string,
+        priority: number,
+        state: string,
+        card: object,
+      ) => sql`
+        insert into bot.deliveries (chat_id, chat_type, alert, token, dedupe_key, priority, event_ts, card, status, send_after)
+        values (${chatId}, 'private', ${alert}, ${ca}, ${`${alert}:${ca}:${priority}`}, ${priority}, now(),
+                ${sql.json(card as never)}, ${state},
+                ${priority === 0 ? sql`now() + interval '1 hour'` : null})`
+      const text = { type: "text", html: "x" }
+      await row(1, "new", TOKEN, PRIORITY.new, "pending", text)
+      await row(chat, "devsell", token, 0, status, released ? { ...text, released: true } : text)
+      await row(1, "big", addr(0xbb00), PRIORITY.big, "pending", text)
+      const s = pacer()
+      await s.next()
+      expect(s.sent.map((r) => r.alert)).toEqual(["big"])
+    })
+  })
+
   describe("once links arrive", () => {
     /** Releases a held NEW TOKEN and BIG BUY of one Sentry token. */
     const release = async () => {

@@ -237,8 +237,8 @@ export function route(
       holds: c.holds,
       ...(held ? { needsLink: c.linkDeadline } : {}),
       ...(held && c.pump ? { rearm: true as const } : {}),
-      // Links already known, but a filtered chat's NEW TOKEN may still be waiting from when they weren't.
-      ...(c.linksLater && !c.unlinked && s.linksOnly !== "off" ? { released: true as const } : {}),
+      // A filtered chat's NEW TOKEN may be waiting for links, and this alert follows it.
+      ...(c.linksLater && filtersOut(s, "new") ? { released: true as const } : {}),
       ...(c.recipient && c.mcapTarget
         ? { clearTarget: { owner: c.recipient, usd: c.mcapTarget.usd, setAt: c.mcapTarget.setAt } }
         : {}),

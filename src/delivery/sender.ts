@@ -271,10 +271,17 @@ export function createSender(deps: SenderDeps) {
       const heads = await sql<(PendingRow & { priority: number; created_at: Date })[]>`
         select distinct on (chat_id) id::text, chat_id::text, chat_type, thread_id, alert, token, card, attempts,
                priority, created_at
-        from bot.deliveries
+        from bot.deliveries d
         where status = 'pending' and (send_after is null or send_after <= now())
           -- A deadline can pass between the drop above and this read.
           and not jsonb_path_exists(card, '$.**.needsLink')
+          -- A released alert follows its token's NEW TOKEN, single or grouped. Once that row is sent, skipped
+          -- or failed, nothing holds it back.
+          and not (card ? 'released' and alert <> 'new' and exists (
+            select 1 from bot.deliveries n
+            where n.chat_id = d.chat_id and n.status = 'pending' and n.alert = 'new'
+              and (n.token = d.token
+                or n.card->'entries' @> jsonb_build_array(jsonb_build_object('token', d.token)))))
         order by chat_id, priority, created_at, event_ts`
       // Across chats, the most urgent heads go first when the global budget can't cover them all.
       const ready = heads

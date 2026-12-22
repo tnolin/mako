@@ -42,7 +42,7 @@ export async function applyPatch(tx: postgres.TransactionSql, p: CardPatch): Pro
   const linked = p.links.length > 0
   if (linked)
     await tx`
-      update bot.deliveries set card = card - 'needsLink', send_after = null
+      update bot.deliveries set card = card - 'needsLink' || '{"released": true}', send_after = null
       where token = ${p.token} and status = 'pending' and card ? 'needsLink'`
   const rows = await tx<{ id: string; card: Extract<Payload, { type: "card" }> }[]>`
     select id::text, card from bot.deliveries

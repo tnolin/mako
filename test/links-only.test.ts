@@ -407,6 +407,76 @@ describe("early alerts of a token still waiting for links", () => {
     await tick()
     expect(await cooling()).toBe(0)
   })
+  describe("once links arrive", () => {
+    /** Releases a held NEW TOKEN and BIG BUY of one Sentry token. */
+    const release = async () => {
+      await addUser(sql, 1, prefs("all"))
+      const at = launched()
+      await emit(newSentry(NONE, { blockTimestamp: at }), bigBuy(at + 10))
+      await poll()
+      await emit(details({ blockTimestamp: at + 30 }))
+      await poll()
+    }
+
+    it("NEW TOKEN sends before the token's other alerts (synthetic)", async () => {
+      await release()
+      expect((await tick()).map((r) => r.alert)).toEqual(["new", "big"])
+    })
+
+    it.each(["skipped", "failed"])("a %s NEW TOKEN blocks nothing (synthetic)", async (state) => {
+      await release()
+      await sql`update bot.deliveries set status = ${state}, summarized = true where alert = 'new'`
+      expect((await tick()).map((r) => r.alert)).toEqual(["big"])
+    })
+
+    it("alerts that were never held keep their priority order (synthetic)", async () => {
+      await addUser(sql, 1, prefs("off"))
+      const at = launched()
+      await emit(newSentry(NONE, { blockTimestamp: at }), bigBuy(at + 10))
+      await poll()
+      expect((await tick()).map((r) => r.alert)).toEqual(["big", "new"])
+    })
+
+    it("another chat's waiting NEW TOKEN blocks nothing (synthetic)", async () => {
+      await addChat(sql, -1001, "supergroup", prefs("all", "supergroup"))
+      await release()
+      // The DM's own NEW TOKEN is out of the way; the group's still waits.
+      await sql`update bot.deliveries set status = 'sent' where alert = 'new' and chat_id = 1`
+      await sql`
+        update bot.deliveries set send_after = now() + interval '1 minute'
+        where alert = 'new' and chat_id = -1001`
+      expect((await tick()).map((r) => `${r.chat_id}:${r.alert}`)).toEqual(["1:big"])
+    })
+
+    it("a grouped NEW TOKENS card with the token sends first (synthetic)", async () => {
+      await addUser(sql, 1, prefs("all"))
+      const at = launched()
+      const token = (i: number) => (i === 11 ? TOKEN : addr(0xf000 + i))
+      const launches = Array.from({ length: 13 }, (_, i) =>
+        sentryLaunch({
+          token: token(i),
+          creator: addr(0xc000 + i),
+          name: `N${i}`,
+          ticker: `T${i}`,
+          txHash: hash(0xf000 + i),
+          blockTimestamp: at,
+          links: NONE,
+        }),
+      )
+      await emit(...launches, bigBuy(at + 10))
+      await poll()
+      await emit(details({ blockTimestamp: at + 30 }))
+      await poll()
+      const sent = async () =>
+        (await tick()).flatMap((r) =>
+          r.card.type === "newtokens" ? ["newtokens"] : r.alert === "big" ? ["big"] : [],
+        )
+      // The card waits for its minute, and the BIG BUY waits for the card.
+      expect(await sent()).toEqual([])
+      await expire()
+      expect(await sent()).toEqual(["newtokens", "big"])
+    })
+  })
 })
 
 describe("launch floods", () => {

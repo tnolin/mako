@@ -12,6 +12,7 @@ Chats can skip tokens without an X, Telegram or website link. Sentry lists a tok
 - The setting is per chat: Off, New Tokens or All Tokens. A watched token is never filtered.
 - For a launchpad marked `linksAfterLaunch`, an alert the chat filters, for a token with no link yet and an event within 60 seconds of the launch, is queued with `needsLink` and a `send_after` of 60 seconds after the launch. A details event with a link releases every row held for the token at once. At the deadline a row that still needs a link is skipped.
 - A grouped NEW TOKENS card holds single entries the same way and waits up to 60 seconds after its minute.
+- Released alerts send after the chat's pending NEW TOKEN for that token, whatever their priority. A NEW TOKEN that is sent, skipped or failed holds nothing back.
 - Once a link is known, alerts for the token are queued with no hold. A skipped held alert starts no PUMPING cooldown.
 
 ## Consequences

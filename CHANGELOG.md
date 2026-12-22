@@ -2,6 +2,13 @@
 
 Notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.17.0] - 2026-12-22
+
+### Added
+
+- Links only setting on Token alerts, set per chat: Off (the default), New Tokens or All Tokens. New Tokens skips NEW TOKEN alerts for tokens without an X, Telegram or website link; All Tokens skips every token alert for them. Watched tokens always send.
+- With Links only on, a Sentry NEW TOKEN waits up to 1 minute for the token's links.
+
 ## [0.16.0] - 2026-12-22
 
 ### Added

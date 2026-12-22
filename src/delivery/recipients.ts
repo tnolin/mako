@@ -1,5 +1,6 @@
 import type { Payload } from "../cards/card"
 import type { Sql } from "../db"
+import { launchpadOf } from "../launchpads"
 import { FLOOR_COOLDOWN_S, LISTING_CAP, LISTING_CAP_WINDOW_S } from "../nft/policy"
 import type { Candidate } from "../rules/index"
 import { PumpArm, type PumpDraft } from "../rules/pump-arm"
@@ -26,6 +27,8 @@ export type Delivery = {
   eventTs: number
   payload: Payload
   supersedesBonding: boolean
+  /** A NEW TOKEN waiting for its token's links: it is sent once they arrive, else dropped. */
+  needsLink?: true
   holds?: Candidate["holds"]
   /** MCAP TARGET: the target to clear in the same transaction; the row is written only if it is still set. */
   clearTarget?: { owner: NonNullable<Candidate["recipient"]>; usd: number; setAt: string }
@@ -102,6 +105,20 @@ export function chatWatchAccepts(s: Settings, c: Candidate): boolean {
   if (c.alert === "big") return (c.sizeBps ?? 0) >= s.alerts.big.pctBps
   return true
 }
+
+/** Whether a chat's Links only filter skips this alert of a token without links. */
+const filtersOut = (s: Settings, alert: AlertKind): boolean =>
+  s.linksOnly === "all" || (s.linksOnly === "new" && alert === "new")
+
+const linksAfterLaunch = (c: Candidate): boolean =>
+  "launchpadKey" in c.card && launchpadOf(c.card.launchpadKey).linksAfterLaunch === true
+
+/**
+ * False when the Links only filter skips the candidate for good. A watched token passes, and so does a NEW TOKEN
+ * that can still get links: it is queued held.
+ */
+const passesLinks = (s: Settings, c: Candidate, watching: boolean): boolean =>
+  !c.unlinked || watching || !filtersOut(s, c.alert) || (c.alert === "new" && linksAfterLaunch(c))
 
 const isNft = (c: Candidate): boolean => "contract" in c.card
 
@@ -186,6 +203,7 @@ export function route(
     chatType: ChatType,
     threadId: number | null,
     s: Settings,
+    watching = true,
   ) => {
     if (c.pump) pumps.mark(c.pump.token, chatId, c.eventId)
     else if (c.alert === "pumping") {
@@ -208,6 +226,7 @@ export function route(
           : { type: "card", card: c.card, image: wantsImage(s, c.alert) },
       supersedesBonding: c.supersedesBonding ?? false,
       holds: c.holds,
+      ...(c.unlinked && !watching && filtersOut(s, c.alert) ? { needsLink: true as const } : {}),
       ...(c.recipient && c.mcapTarget
         ? { clearTarget: { owner: c.recipient, usd: c.mcapTarget.usd, setAt: c.mcapTarget.setAt } }
         : {}),
@@ -311,10 +330,11 @@ export function route(
         cs.filter(
           (c) =>
             (feedAccepts(u.settings, c) || (watching && watchAccepts(u.settings, c))) &&
+            passesLinks(u.settings, c, watching) &&
             !cooling(u.chatId, c),
         ),
       )
-      if (c) push(c, u.chatId, "private", null, u.settings)
+      if (c) push(c, u.chatId, "private", null, u.settings, watching)
     }
     for (const ch of aud.chats) {
       const watching = chatWatchers?.has(ch.chatId) ?? false
@@ -323,6 +343,7 @@ export function route(
           (c) =>
             (feedAccepts(ch.settings, c) || (watching && chatWatchAccepts(ch.settings, c))) &&
             !ch.settings.pausedRoutes?.includes(c.alert) &&
+            passesLinks(ch.settings, c, watching) &&
             !cooling(ch.chatId, c),
         ),
       )
@@ -331,7 +352,7 @@ export function route(
         ch.chatType === "channel"
           ? null
           : (ch.settings.routes?.[c.alert] ?? ch.settings.thread ?? null)
-      push(c, ch.chatId, ch.chatType, thread, ch.settings)
+      push(c, ch.chatId, ch.chatType, thread, ch.settings, watching)
     }
   }
   return out
@@ -441,20 +462,41 @@ export async function loadAudience(
   }
 }
 
+/** A chat that gets NEW TOKEN. */
+export type NewTokenChat = {
+  chatId: string
+  chatType: ChatType
+  threadId: number | null
+  /** Its Links only filter is on. */
+  linksOnly?: boolean
+  /** The tokens it watches: the filter never applies to them. */
+  watches?: (token: string) => boolean
+}
+
 /** Chats that get NEW TOKEN: users and active chats with it on and its route not paused, with their topic. */
-export function newTokenChats(
-  aud: Audience,
-): { chatId: string; chatType: ChatType; threadId: number | null }[] {
-  const out: { chatId: string; chatType: ChatType; threadId: number | null }[] = []
+export function newTokenChats(aud: Audience): NewTokenChat[] {
+  const out: NewTokenChat[] = []
   for (const u of aud.users) {
     if (u.settings.alerts.new.on)
-      out.push({ chatId: u.chatId, chatType: "private", threadId: null })
+      out.push({
+        chatId: u.chatId,
+        chatType: "private",
+        threadId: null,
+        linksOnly: filtersOut(u.settings, "new"),
+        watches: (token) => aud.watch.get(token)?.has(u.userId) ?? false,
+      })
   }
   for (const c of aud.chats) {
     if (!c.settings.alerts.new.on || c.settings.pausedRoutes?.includes("new")) continue
     const threadId =
       c.chatType === "channel" ? null : (c.settings.routes?.new ?? c.settings.thread ?? null)
-    out.push({ chatId: c.chatId, chatType: c.chatType, threadId })
+    out.push({
+      chatId: c.chatId,
+      chatType: c.chatType,
+      threadId,
+      linksOnly: filtersOut(c.settings, "new"),
+      watches: (token) => aud.chatWatch.get(token)?.has(c.chatId) ?? false,
+    })
   }
   return out
 }

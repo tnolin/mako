@@ -35,8 +35,8 @@ export async function cardPatch(
 }
 
 /**
- * Updates the token's NEW TOKEN cards, queued and sent. A sent one is marked for an edit of its message. Applying
- * a patch again changes nothing.
+ * Updates the token's NEW TOKEN cards, queued and sent. A sent one is marked for an edit of its message. Links
+ * release a card or a grouped entry held for them. Applying a patch again changes nothing.
  */
 export async function applyPatch(tx: postgres.TransactionSql, p: CardPatch): Promise<void> {
   const rows = await tx<{ id: string; card: Extract<Payload, { type: "card" }> }[]>`
@@ -44,6 +44,16 @@ export async function applyPatch(tx: postgres.TransactionSql, p: CardPatch): Pro
     where token = ${p.token} and alert = 'new' and status in ('pending', 'sent')
       and card->>'type' = 'card'
     for update`
+  const linked = p.links.length > 0
+  if (linked) {
+    const held = { entries: [{ token: p.token, needsLink: true }] }
+    await tx`
+      update bot.deliveries
+      set card = jsonb_set(card, '{entries}', (
+        select jsonb_agg(case when e->>'token' = ${p.token} then e - 'needsLink' else e end order by n)
+        from jsonb_array_elements(card->'entries') with ordinality as x(e, n)))
+      where status = 'pending' and card @> ${tx.json(held)}`
+  }
   for (const r of rows) {
     const { warnings: before = [], ...old } = r.card.card
     const warnings = p.shared === undefined ? before : withSharedWarning(before, p.shared)
@@ -53,10 +63,16 @@ export async function applyPatch(tx: postgres.TransactionSql, p: CardPatch): Pro
       imageUrl: p.imageUrl ?? old.imageUrl,
       ...(warnings.length > 0 ? { warnings } : {}),
     }
-    const next = tx.json({ ...r.card, card } as unknown as postgres.JSONValue)
+    const { needsLink, ...payload } = r.card
+    const release = needsLink === true && linked
+    const next = tx.json({
+      ...(release ? payload : r.card),
+      card,
+    } as unknown as postgres.JSONValue)
     await tx`
       update bot.deliveries
-      set card = ${next}, edit_due = status = 'sent' and message_id is not null, attempts = 0
+      set card = ${next}, edit_due = status = 'sent' and message_id is not null, attempts = 0,
+        send_after = case when ${release} then null else send_after end
       where id = ${r.id} and card <> ${next}`
   }
 }

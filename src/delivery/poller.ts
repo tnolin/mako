@@ -23,6 +23,7 @@ import {
   type FloodRow,
   floodRows,
   floodStarts,
+  LINK_HOLD_S,
   MAX_LOOKBACK_S,
   uncertainStarts,
 } from "./flood"
@@ -175,7 +176,7 @@ export async function write(
       if (r.clearTarget && !(await clearTarget(tx, r.token, r.clearTarget))) continue
       rows.push(r)
     }
-    // 9 columns per row; 1,000 rows stays well under Postgres' 65,535 parameters.
+    // 10 columns per row; 1,000 rows stays well under Postgres' 65,535 parameters.
     for (let i = 0; i < rows.length; i += 1000) {
       const chunk = rows.slice(i, i + 1000).map((r) => ({
         chat_id: r.chatId,
@@ -186,7 +187,12 @@ export async function write(
         dedupe_key: r.dedupeKey,
         priority: r.priority,
         event_ts: new Date(r.eventTs * 1000),
-        card: tx.json(r.payload as unknown as postgres.JSONValue),
+        send_after: r.needsLink ? new Date((r.eventTs + LINK_HOLD_S) * 1000) : null,
+        card: tx.json(
+          (r.needsLink
+            ? { ...r.payload, needsLink: true }
+            : r.payload) as unknown as postgres.JSONValue,
+        ),
       }))
       await tx`insert into bot.deliveries ${tx(chunk)} on conflict (chat_id, dedupe_key) do nothing`
     }
@@ -329,7 +335,8 @@ async function processBatch(
       patches.push(await cardPatch(sql, ev as Row<LaunchDetailsEvent>, log))
   }
   const flooded = launches.filter((l) => starts.has(l.id))
-  const aud = await loadAudience(sql, [...new Set(cands.map((c) => c.target))], now())
+  const tokens = [...cands.map((c) => c.target), ...flooded.map((l) => l.p.token)]
+  const aud = await loadAudience(sql, [...new Set(tokens)], now())
   const pumps = (deps.pumpArm ?? new PumpArm()).draft()
   const deliveries = route(cands, aud, pumps)
   const floods = flooded.length === 0 ? [] : floodRows(flooded, starts, newTokenChats(aud))

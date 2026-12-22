@@ -55,6 +55,23 @@ export function createSender(deps: SenderDeps) {
       where status = 'pending' and event_ts < now() - ${window}`
   }
 
+  /** At a held card's deadline, what still waits for links has none: entries leave their card, empty cards go. */
+  async function dropUnlinked() {
+    await sql`
+      update bot.deliveries
+      set card = jsonb_set(card, '{entries}', coalesce((
+        select jsonb_agg(e order by n)
+        from jsonb_array_elements(card->'entries') with ordinality as x(e, n)
+        where not e ? 'needsLink'), '[]'::jsonb))
+      where status = 'pending' and send_after <= now()
+        and jsonb_path_exists(card, '$.entries[*].needsLink')`
+    // Marked summarized: a filtered alert says nothing about volume.
+    await sql`
+      update bot.deliveries set status = 'skipped', summarized = true
+      where status = 'pending' and send_after <= now()
+        and (card ? 'needsLink' or card->'entries' = '[]'::jsonb)`
+  }
+
   async function throttledCheck(chatId: string) {
     const [s] = await sql<{ n: number }[]>`
       select count(*)::int as n from bot.deliveries
@@ -242,6 +259,7 @@ export function createSender(deps: SenderDeps) {
   return {
     async tick() {
       await lateDrop()
+      await dropUnlinked()
       const t = now()
       if (t - summarizedAt >= SUMMARY_EVERY_MS) {
         summarizedAt = t
@@ -255,6 +273,8 @@ export function createSender(deps: SenderDeps) {
                priority, created_at
         from bot.deliveries
         where status = 'pending' and (send_after is null or send_after <= now())
+          -- A deadline can pass between the drop above and this read.
+          and not jsonb_path_exists(card, '$.**.needsLink')
         order by chat_id, priority, created_at, event_ts`
       // Across chats, the most urgent heads go first when the global budget can't cover them all.
       const ready = heads

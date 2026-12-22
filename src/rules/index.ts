@@ -30,7 +30,7 @@ import { sharedLinkWarning, withSharedWarning } from "../shared-link"
 import { big, bigSwap } from "./big"
 import { bonded } from "./bonded"
 import { bonding } from "./bonding"
-import { collectionImage } from "./card"
+import { collectionImage, creatorLinks } from "./card"
 import { devSell, devSellSwap } from "./devsell"
 import { mcapTargets } from "./mcap"
 import { isSerialLauncher, newToken } from "./new-token"
@@ -99,7 +99,8 @@ async function withSharedLink(
 }
 
 /**
- * Marks each candidate with whether its token's launch uses a custom hook, which keeps it out of feeds. A card
+ * Marks each candidate with whether its token's launch uses a custom hook, which keeps it out of feeds, and whether
+ * the token has no links. A card
  * without an image takes the image of the NFT collection paired with the token (a Chimera launch has none of its own).
  */
 const forLaunch = (l: LaunchEvent, cs: Candidate[], ctx: RuleCtx): Candidate[] =>
@@ -108,6 +109,7 @@ const forLaunch = (l: LaunchEvent, cs: Candidate[], ctx: RuleCtx): Candidate[] =
     return {
       ...c,
       customHook: l.customHook === true,
+      ...(creatorLinks(l).length === 0 ? { unlinked: true as const } : {}),
       ...(image ? { card: { ...c.card, imageUrl: image } as Candidate["card"] } : {}),
     }
   })

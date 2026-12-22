@@ -49,6 +49,9 @@ export type PumpBps = (typeof PUMP_BONDED_STEPS)[number]
 /** PUMPING after bonding: the lowest market cap in USD a feed receives alerts for. */
 export const PUMP_FLOOR_STEPS = [25_000, 50_000, 100_000, 250_000] as const
 export type PumpFloorUsd = (typeof PUMP_FLOOR_STEPS)[number]
+/** Which alerts need a token to have an X, Telegram or website link: none, NEW TOKEN, or every token alert. */
+export const LINKS_ONLY = ["off", "new", "all"] as const
+export type LinksOnly = (typeof LINKS_ONLY)[number]
 export type { NftMark }
 
 /** The chat types a Settings object is made for: the NFT defaults differ between a DM and a group. */
@@ -82,6 +85,7 @@ export type Settings = {
     /** MINT REMINDER: DMs only, and no image switch. */
     reminder: { on: boolean }
   }
+  linksOnly: LinksOnly
   /** Chats: default topic (null = General). */
   thread?: number | null
   /** Chats: per-alert topic. */
@@ -259,6 +263,7 @@ export function basicPreset(chatType: ChatType): Settings {
       sale: { on: false, image: true, minWei: DEFAULT_SALE_WEI },
       reminder: { on: true },
     },
+    linksOnly: "off",
   }
 }
 
@@ -283,6 +288,7 @@ export function resetScreen(
   const out = structuredClone(s)
   const d = basicPreset(chatType)
   for (const k of SCREEN_KINDS[screen]) (out.alerts as Record<string, unknown>)[k] = d.alerts[k]
+  if (screen === "token") out.linksOnly = d.linksOnly
   return out
 }
 
@@ -322,6 +328,7 @@ export function readSettings(raw: unknown, chatType: ChatType): Settings {
   A.floor.pctBps = pick(FLOOR_STEPS, o("floor").pctBps, A.floor.pctBps)
   A.sweep.items = pick(SWEEP_STEPS, o("sweep").items, A.sweep.items)
   A.sale.minWei = pick<string>(SALE_STEPS, o("sale").minWei, A.sale.minWei)
+  s.linksOnly = pick(LINKS_ONLY, raw.linksOnly, s.linksOnly)
   if (typeof raw.thread === "number" || raw.thread === null) s.thread = raw.thread
   if (isObj(raw.routes)) {
     s.routes = Object.fromEntries(

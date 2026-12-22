@@ -31,6 +31,8 @@ export type Candidate = {
   supersedesBonding?: boolean
   /** The token's launch uses a custom hook, so no feed carries it; watchers still do. */
   customHook?: boolean
+  /** The token has no X, Telegram or website link, so a chat's Links only filter may skip it. */
+  unlinked?: true
   /** PUMPING only reaches watchers: the token is below the feed minimums. */
   feedBlocked?: true
   /** PUMPING of a token with no launch event: at most once an hour per token in each chat, beside the re-arm. */

@@ -23,7 +23,6 @@ import {
   type FloodRow,
   floodRows,
   floodStarts,
-  LINK_HOLD_S,
   MAX_LOOKBACK_S,
   uncertainStarts,
 } from "./flood"
@@ -187,7 +186,7 @@ export async function write(
         dedupe_key: r.dedupeKey,
         priority: r.priority,
         event_ts: new Date(r.eventTs * 1000),
-        send_after: r.needsLink ? new Date((r.eventTs + LINK_HOLD_S) * 1000) : null,
+        send_after: r.needsLink ? new Date(r.needsLink * 1000) : null,
         card: tx.json(
           (r.needsLink
             ? { ...r.payload, needsLink: true }

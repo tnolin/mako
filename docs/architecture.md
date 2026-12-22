@@ -97,7 +97,7 @@ Alert settings are edited in the user's DM, for the user and for each group or c
 - A Watched only alert reaches a chat only when it watches the collection, the alert is on and the thresholds hold.
 - A user's token watch sends every token alert except NEW TOKEN. A group's token watch does the same, with the group's BONDING marks and BIG BUY/SELL percentage. Bonded PUMPING uses the watcher's own threshold and skips the market cap minimum.
 - MCAP TARGET goes only to the user or chat whose target fired, beside any other alert for the same event, and clears the target in the same transaction as the delivery.
-- Links only (off by default, ADR 0035) skips NEW TOKEN, or every token alert, for a token without an X, Telegram or website link. It never applies to a token the chat watches. A Sentry NEW TOKEN is held up to 60 seconds for the links.
+- Links only (off by default, ADR 0035) skips NEW TOKEN, or every token alert, for a token without an X, Telegram or website link. It never applies to a token the chat watches. A filtered Sentry alert from the first 60 seconds after launch is held until the links arrive, or dropped at 60 seconds.
 - One alert per event per chat, the highest priority first. Paused and topic routes apply to every kind.
 - Defaults depend on the chat type: the All collections alerts are on in DMs and off in groups and channels. The Watched only alerts are on everywhere except SOLD.
 - At most 3 UNDER FLOOR or RARE LISTING alerts per collection per chat per hour, and one FLOOR MOVE per collection and direction per chat every 6 hours. UNDER FLOOR and RARE LISTING need a floor read within 15 minutes of the listing (ADR 0018).

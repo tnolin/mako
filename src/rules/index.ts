@@ -21,7 +21,7 @@ import {
   swapsOf,
   tradesOf,
 } from "../history"
-import { SENTRY } from "../launchpads"
+import { LINK_HOLD_S, launchpadOf, SENTRY } from "../launchpads"
 import { auctionRules } from "../nft/rules/auction"
 import { marketRules } from "../nft/rules/market"
 import { mintRules } from "../nft/rules/mint"
@@ -103,16 +103,22 @@ async function withSharedLink(
  * the token has no links. A card
  * without an image takes the image of the NFT collection paired with the token (a Chimera launch has none of its own).
  */
-const forLaunch = (l: LaunchEvent, cs: Candidate[], ctx: RuleCtx): Candidate[] =>
-  cs.map((c) => {
+const forLaunch = (l: LaunchEvent, cs: Candidate[], ctx: RuleCtx): Candidate[] => {
+  const unlinked = creatorLinks(l).length === 0
+  const linkDeadline = launchpadOf(l.launchpad).linksAfterLaunch
+    ? l.blockTimestamp + LINK_HOLD_S
+    : 0
+  return cs.map((c) => {
     const image = !c.card.imageUrl ? collectionImage(ctx.nft, l.token) : null
     return {
       ...c,
       customHook: l.customHook === true,
-      ...(creatorLinks(l).length === 0 ? { unlinked: true as const } : {}),
+      ...(unlinked ? { unlinked: true as const } : {}),
+      ...(unlinked && c.eventTs < linkDeadline ? { linkDeadline } : {}),
       ...(image ? { card: { ...c.card, imageUrl: image } as Candidate["card"] } : {}),
     }
   })
+}
 
 /**
  * Candidate alerts for one confirmed event. Reads indexer.events, and for MCAP TARGET the market cap targets on

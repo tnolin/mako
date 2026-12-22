@@ -10,6 +10,9 @@ export type Launchpad = {
   linksAfterLaunch?: true
 }
 
+/** How long after its launch an alert may wait for its token's links, where they arrive after the launch. */
+export const LINK_HOLD_S = 60
+
 // Chimera has no public token page, so every token opens the home page.
 const CHIMERA_HOME = "https://www.chimeras.ink/"
 

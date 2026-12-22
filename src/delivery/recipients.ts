@@ -1,6 +1,5 @@
 import type { Payload } from "../cards/card"
 import type { Sql } from "../db"
-import { launchpadOf } from "../launchpads"
 import { FLOOR_COOLDOWN_S, LISTING_CAP, LISTING_CAP_WINDOW_S } from "../nft/policy"
 import type { Candidate } from "../rules/index"
 import { PumpArm, type PumpDraft } from "../rules/pump-arm"
@@ -27,8 +26,8 @@ export type Delivery = {
   eventTs: number
   payload: Payload
   supersedesBonding: boolean
-  /** A NEW TOKEN waiting for its token's links: it is sent once they arrive, else dropped. */
-  needsLink?: true
+  /** Waiting for its token's links until this time (epoch seconds): sent once they arrive, else dropped. */
+  needsLink?: number
   holds?: Candidate["holds"]
   /** MCAP TARGET: the target to clear in the same transaction; the row is written only if it is still set. */
   clearTarget?: { owner: NonNullable<Candidate["recipient"]>; usd: number; setAt: string }
@@ -110,15 +109,12 @@ export function chatWatchAccepts(s: Settings, c: Candidate): boolean {
 const filtersOut = (s: Settings, alert: AlertKind): boolean =>
   s.linksOnly === "all" || (s.linksOnly === "new" && alert === "new")
 
-const linksAfterLaunch = (c: Candidate): boolean =>
-  "launchpadKey" in c.card && launchpadOf(c.card.launchpadKey).linksAfterLaunch === true
-
 /**
- * False when the Links only filter skips the candidate for good. A watched token passes, and so does a NEW TOKEN
- * that can still get links: it is queued held.
+ * False when the Links only filter skips the candidate for good. A watched token passes, and so does an alert
+ * whose token can still get links: it is queued held.
  */
 const passesLinks = (s: Settings, c: Candidate, watching: boolean): boolean =>
-  !c.unlinked || watching || !filtersOut(s, c.alert) || (c.alert === "new" && linksAfterLaunch(c))
+  !c.unlinked || watching || !filtersOut(s, c.alert) || c.linkDeadline !== undefined
 
 const isNft = (c: Candidate): boolean => "contract" in c.card
 
@@ -226,7 +222,9 @@ export function route(
           : { type: "card", card: c.card, image: wantsImage(s, c.alert) },
       supersedesBonding: c.supersedesBonding ?? false,
       holds: c.holds,
-      ...(c.unlinked && !watching && filtersOut(s, c.alert) ? { needsLink: true as const } : {}),
+      ...(c.linkDeadline !== undefined && !watching && filtersOut(s, c.alert)
+        ? { needsLink: c.linkDeadline }
+        : {}),
       ...(c.recipient && c.mcapTarget
         ? { clearTarget: { owner: c.recipient, usd: c.mcapTarget.usd, setAt: c.mcapTarget.setAt } }
         : {}),
@@ -380,11 +378,13 @@ export async function loadAudience(
         select chat_id::text as "chatId", target from bot.chat_token_watches where target = any(${tokens})`
     : []
   // Curve PUMPING's cooldown is an hour, and only a candidate within its queue window can still be sent, so two
-  // hours of deliveries cover it. Bonded PUMPING re-arms in memory and reads none.
+  // hours of deliveries cover it. Bonded PUMPING re-arms in memory and reads none. A row dropped for want of
+  // links was never sent, so it cools nothing.
   const pumps = tokens.length
     ? await sql<{ chatId: string; token: string; ts: number; key: string }[]>`
         select chat_id::text as "chatId", token, extract(epoch from event_ts)::int as ts, dedupe_key as key
         from bot.deliveries where alert = 'pumping' and token = any(${tokens}) and status <> 'superseded'
+          and not (status = 'skipped' and card ? 'needsLink')
           and event_ts > to_timestamp(${nowS - 2 * 3600})`
     : []
   type OwnerRow = { userId: string | null; chatId: string | null; contract: string }

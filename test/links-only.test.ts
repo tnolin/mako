@@ -1,8 +1,8 @@
 import type { LaunchDetailsEvent, LaunchEvent } from "@ink-indexer/events"
 import { afterAll, beforeEach, describe, expect, inject, it, vi } from "vitest"
 import type { Sql } from "../src/db"
-import { pollOnce } from "../src/delivery/poller"
-import { route } from "../src/delivery/recipients"
+import { pollOnce, write } from "../src/delivery/poller"
+import { loadAudience, route } from "../src/delivery/recipients"
 import { createSender } from "../src/delivery/sender"
 import type { PendingRow } from "../src/platforms/telegram/send"
 import type { Prices } from "../src/prices"
@@ -307,6 +307,105 @@ describe("other token alerts", () => {
     )
     await poll()
     expect(await status()).toEqual(["bonding:pending"])
+  })
+})
+
+describe("early alerts of a token still waiting for links", () => {
+  /** A chat that gets the trade alerts but no NEW TOKEN, so each row below is the trade's. */
+  const trades = (linksOnly: LinksOnly): Settings => ({
+    ...prefs(linksOnly),
+    alerts: { ...prefs(linksOnly).alerts, new: { on: false, image: true } },
+  })
+  const launched = () => nowS() - 40
+  const bigBuy = (at: number) =>
+    trade({
+      launchpad: "sentrylauncher",
+      token: TOKEN,
+      soldBps: 1000,
+      quoteAmount: String(ETH * 5n),
+      blockTimestamp: at,
+    })
+  const rows = () =>
+    sql<{ alert: string; status: string; after: Date | null }[]>`
+      select alert, status, send_after as after from bot.deliveries order by id`
+
+  it("All Tokens holds a BIG BUY until 60 s after launch and sends it when links arrive (synthetic)", async () => {
+    await addUser(sql, 1, trades("all"))
+    const at = launched()
+    await emit(newSentry(NONE, { blockTimestamp: at }), bigBuy(at + 10))
+    await poll()
+    const [held] = await rows()
+    expect([held!.alert, held!.after?.getTime()]).toEqual(["big", (at + 60) * 1000])
+    expect(await tick()).toEqual([])
+    await emit(details({ blockTimestamp: at + 30 }))
+    await poll()
+    expect((await tick()).map((r) => r.alert)).toEqual(["big"])
+  })
+
+  it("drops the held BIG BUY when no links arrive (synthetic)", async () => {
+    await addUser(sql, 1, trades("all"))
+    const at = launched()
+    await emit(newSentry(NONE, { blockTimestamp: at }), bigBuy(at + 10))
+    await poll()
+    await expire()
+    expect(await tick()).toEqual([])
+    expect(await status()).toEqual(["big:skipped"])
+  })
+
+  it("does not hold a BIG BUY once the links are known (synthetic)", async () => {
+    await addUser(sql, 1, trades("all"))
+    const at = launched()
+    await emit(newSentry(NONE, { blockTimestamp: at }), details({ blockTimestamp: at + 30 }))
+    await poll()
+    await emit(bigBuy(at + 35))
+    await poll()
+    expect((await rows()).map((r) => [r.alert, r.after])).toEqual([["big", null]])
+  })
+
+  it("skips a BIG BUY made 60 s or more after launch with no links (synthetic)", async () => {
+    await addUser(sql, 1, trades("all"))
+    const at = nowS() - 90
+    await emit(newSentry(NONE, { blockTimestamp: at }), bigBuy(at + 60))
+    await poll()
+    expect(await rows()).toEqual([])
+  })
+
+  it("leaves New Tokens and watched tokens with no hold (synthetic)", async () => {
+    await addUser(sql, 1, trades("new"))
+    const u = await addUser(sql, 2, trades("all"))
+    await subscribe(sql, u, "watch", TOKEN)
+    const at = launched()
+    await emit(newSentry(NONE, { blockTimestamp: at }), bigBuy(at + 10))
+    await poll()
+    expect((await rows()).map((r) => [r.alert, r.after])).toEqual([
+      ["big", null],
+      ["big", null],
+    ])
+  })
+
+  it("a dropped PUMPING does not start the hourly cooldown (synthetic)", async () => {
+    await addUser(sql, 1, prefs("all"))
+    const held = {
+      eventId: "1",
+      chatId: "1",
+      chatType: "private" as const,
+      threadId: null,
+      alert: "pumping" as const,
+      token: TOKEN,
+      dedupeKey: `pumping:${TOKEN}`,
+      priority: PRIORITY.pumping,
+      eventTs: nowS(),
+      payload: { type: "text" as const, html: "x" },
+      supersedesBonding: false,
+      needsLink: nowS() + 60,
+    }
+    await write(sql, [held], null)
+    const cooling = async () => (await loadAudience(sql, [TOKEN])).lastPump.size
+    // While it waits it counts, so a second pump is not queued beside it.
+    expect(await cooling()).toBe(1)
+    await expire()
+    await tick()
+    expect(await cooling()).toBe(0)
   })
 })
 

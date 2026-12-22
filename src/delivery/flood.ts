@@ -2,7 +2,7 @@ import type { LaunchEvent } from "@ink-indexer/events"
 import type { Payload } from "../cards/card"
 import { clean } from "../format"
 import type { Row } from "../history"
-import { launchpadOf } from "../launchpads"
+import { LINK_HOLD_S, launchpadOf } from "../launchpads"
 import { creatorLinks } from "../rules/card"
 import type { NewTokenChat } from "./recipients"
 
@@ -91,9 +91,6 @@ export type FloodRow = {
   sendAfter: number | null
   payload: Payload
 }
-
-/** How long a NEW TOKEN may wait for its token's links, from its launch. */
-export const LINK_HOLD_S = 60
 
 const noticeHtml = (name: string) =>
   `Lots of new tokens are launching on ${name} at once. To avoid spam, NEW TOKEN alerts are grouped into one message per minute until it slows down.`

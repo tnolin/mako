@@ -28,7 +28,7 @@ export type Button = { text: string; url?: string; data?: string; on?: true }
 
 /** What a delivery row carries in its `card` column. */
 export type Payload =
-  /** `needsLink` holds a NEW TOKEN until its token's links arrive; without them it is never sent. */
+  /** `needsLink` holds an alert until its token's links arrive; without them it is never sent. */
   | { type: "card"; card: Card; image: boolean; needsLink?: true }
   | { type: "nftalert"; card: NftAlertCard; image: boolean }
   | { type: "text"; html: string; buttons?: Button[][] }

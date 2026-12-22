@@ -36,15 +36,19 @@ export async function cardPatch(
 
 /**
  * Updates the token's NEW TOKEN cards, queued and sent. A sent one is marked for an edit of its message. Links
- * release a card or a grouped entry held for them. Applying a patch again changes nothing.
+ * release every alert and grouped entry held for them. Applying a patch again changes nothing.
  */
 export async function applyPatch(tx: postgres.TransactionSql, p: CardPatch): Promise<void> {
+  const linked = p.links.length > 0
+  if (linked)
+    await tx`
+      update bot.deliveries set card = card - 'needsLink', send_after = null
+      where token = ${p.token} and status = 'pending' and card ? 'needsLink'`
   const rows = await tx<{ id: string; card: Extract<Payload, { type: "card" }> }[]>`
     select id::text, card from bot.deliveries
     where token = ${p.token} and alert = 'new' and status in ('pending', 'sent')
       and card->>'type' = 'card'
     for update`
-  const linked = p.links.length > 0
   if (linked) {
     const held = { entries: [{ token: p.token, needsLink: true }] }
     await tx`
@@ -63,16 +67,10 @@ export async function applyPatch(tx: postgres.TransactionSql, p: CardPatch): Pro
       imageUrl: p.imageUrl ?? old.imageUrl,
       ...(warnings.length > 0 ? { warnings } : {}),
     }
-    const { needsLink, ...payload } = r.card
-    const release = needsLink === true && linked
-    const next = tx.json({
-      ...(release ? payload : r.card),
-      card,
-    } as unknown as postgres.JSONValue)
+    const next = tx.json({ ...r.card, card } as unknown as postgres.JSONValue)
     await tx`
       update bot.deliveries
-      set card = ${next}, edit_due = status = 'sent' and message_id is not null, attempts = 0,
-        send_after = case when ${release} then null else send_after end
+      set card = ${next}, edit_due = status = 'sent' and message_id is not null, attempts = 0
       where id = ${r.id} and card <> ${next}`
   }
 }

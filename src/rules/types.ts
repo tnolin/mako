@@ -33,6 +33,11 @@ export type Candidate = {
   customHook?: boolean
   /** The token has no X, Telegram or website link, so a chat's Links only filter may skip it. */
   unlinked?: true
+  /**
+   * Set on an unlinked alert whose links can still arrive (epoch seconds): a filtered chat holds it until then
+   * instead of skipping it.
+   */
+  linkDeadline?: number
   /** PUMPING only reaches watchers: the token is below the feed minimums. */
   feedBlocked?: true
   /** PUMPING of a token with no launch event: at most once an hour per token in each chat, beside the re-arm. */

@@ -8,7 +8,14 @@ import type {
 } from "@ink-indexer/events"
 import type postgres from "postgres"
 import type { Sql } from "../db"
-import { eventsAfter, launchesAround, maxEventId, type Row, type Written } from "../history"
+import {
+  detailLinks,
+  eventsAfter,
+  launchesAround,
+  maxEventId,
+  type Row,
+  type Written,
+} from "../history"
 import type { TokenLaunchpads } from "../launchpads"
 import type { Logger } from "../log"
 import { loadNftState, type NftState } from "../nft/state"
@@ -17,7 +24,7 @@ import type { DevHolds, HoldsReq } from "../rpc"
 import { type Candidate, rulesFor, withDevHolds } from "../rules/index"
 import { PumpArm } from "../rules/pump-arm"
 import { PRIORITY } from "../settings"
-import { applyPatch, type CardPatch, cardPatch } from "./details"
+import { applyPatch, type CardPatch, cardPatch, type ReleasedPump } from "./details"
 import {
   FLOOD_WINDOW_S,
   type FloodRow,
@@ -149,7 +156,8 @@ export async function write(
   cursor: string | null,
   floods: FloodRow[] = [],
   patches: CardPatch[] = [],
-): Promise<void> {
+): Promise<ReleasedPump[]> {
+  const released: ReleasedPump[] = []
   await sql.begin(async (tx) => {
     // The audience was read before this write (DEV SELL waits on RPC), so a user may have deleted their
     // data since. A DM row needs a live user; the share lock makes Delete my data wait for this commit
@@ -227,11 +235,13 @@ export async function write(
             (bot.deliveries.card->'entries') || coalesce((
               select jsonb_agg(e) from jsonb_array_elements(excluded.card->'entries') e
               where not (bot.deliveries.card->'entries' @> jsonb_build_array(jsonb_build_object('token', e->>'token')))
-            ), '[]'::jsonb))
+            ), '[]'::jsonb)),
+            -- A chat that turned Links only on since the card was made needs the longer wait.
+            send_after = greatest(bot.deliveries.send_after, excluded.send_after)
           where bot.deliveries.status = 'pending'`
     }
     // After the inserts: a launch and its details can be read in one batch.
-    for (const p of patches) await applyPatch(tx, p)
+    for (const p of patches) released.push(...(await applyPatch(tx, p)))
     for (const r of rows.filter((r) => r.supersedesBonding)) {
       await tx`
         update bot.deliveries set status = 'superseded'
@@ -242,6 +252,7 @@ export async function write(
       insert into bot.state (key, value) values ('events_cursor', ${cursor})
       on conflict (key) do update set value = excluded.value`
   })
+  return released
 }
 
 // shortcut: a fixed batch of 500 events per pass (a full batch runs again at once), and an event whose
@@ -338,7 +349,21 @@ async function processBatch(
   const aud = await loadAudience(sql, [...new Set(tokens)], now())
   const pumps = (deps.pumpArm ?? new PumpArm()).draft()
   const deliveries = route(cands, aud, pumps)
-  const floods = flooded.length === 0 ? [] : floodRows(flooded, starts, newTokenChats(aud))
+  const listed = await detailLinks(
+    sql,
+    flooded.map((l) => l.p.token),
+  )
+  const floods =
+    flooded.length === 0
+      ? []
+      : floodRows(
+          flooded.map((l) => {
+            const links = listed.get(l.p.token)
+            return links ? { ...l, p: { ...l.p, links } } : l
+          }),
+          starts,
+          newTokenChats(aud),
+        )
   // DEV SELL and bonded PUMPING show the creator's balance, read over RPC.
   const dev = deliveries.filter((d) => d.holds)
   const rest = deliveries.filter((d) => !d.holds)
@@ -356,7 +381,9 @@ async function processBatch(
     return m === null || id < m ? id : m
   }, null)
   const firstCursor = firstDev === null ? lastId : String(firstDev - 1n)
-  await write(sql, rest, firstCursor, floods, patches)
+  // A held PUMPING counts for its once-per-rise only when it is released to be shown.
+  for (const r of await write(sql, rest, firstCursor, floods, patches))
+    pumps.mark(r.token, r.chatId, firstCursor)
   // The re-arm state takes the changes of the events the cursor has passed, so a failed second write is routed
   // again from the state the events before it left.
   pumps.commit(firstCursor)

@@ -46,6 +46,8 @@ export type Audience = {
   mute: Map<string, Set<string>>
   /** `${chatId}:${token}` → the PUMPING alerts queued there: event time and dedupe key. */
   lastPump: Map<string, { ts: number; key: string }[]>
+  /** `${chatId}:${token}` with a PUMPING waiting for links: no second one is queued beside it. */
+  heldPump?: Set<string>
   /** contract → the users (bot.users.id) and chats that watch it. */
   watches: Map<string, Owners>
   /** contract → the users and chats that muted it. */
@@ -191,7 +193,9 @@ export function route(
     )
   const cooling = (chatId: string, c: Candidate) =>
     c.pump
-      ? pumps.fired(c.pump.token, chatId) || (c.hourlyPump === true && sentThisHour(chatId, c))
+      ? pumps.fired(c.pump.token, chatId) ||
+        aud.heldPump?.has(`${chatId}:${c.target}`) === true ||
+        (c.hourlyPump === true && sentThisHour(chatId, c))
       : c.alert === "pumping" && sentThisHour(chatId, c)
   const push = (
     c: Candidate,
@@ -201,7 +205,12 @@ export function route(
     s: Settings,
     watching = true,
   ) => {
-    if (c.pump) pumps.mark(c.pump.token, chatId, c.eventId)
+    const held = c.linkDeadline !== undefined && !watching && filtersOut(s, c.alert)
+    // A held PUMPING may never be shown, so the re-arm state takes it only when it is released.
+    if (c.pump && held) {
+      aud.heldPump ??= new Set()
+      aud.heldPump.add(`${chatId}:${c.target}`)
+    } else if (c.pump) pumps.mark(c.pump.token, chatId, c.eventId)
     else if (c.alert === "pumping") {
       const k = `${chatId}:${c.target}`
       aud.lastPump.set(k, [...(aud.lastPump.get(k) ?? []), { ts: c.eventTs, key: c.dedupeKey }])
@@ -222,9 +231,7 @@ export function route(
           : { type: "card", card: c.card, image: wantsImage(s, c.alert) },
       supersedesBonding: c.supersedesBonding ?? false,
       holds: c.holds,
-      ...(c.linkDeadline !== undefined && !watching && filtersOut(s, c.alert)
-        ? { needsLink: c.linkDeadline }
-        : {}),
+      ...(held ? { needsLink: c.linkDeadline } : {}),
       ...(c.recipient && c.mcapTarget
         ? { clearTarget: { owner: c.recipient, usd: c.mcapTarget.usd, setAt: c.mcapTarget.setAt } }
         : {}),
@@ -378,14 +385,17 @@ export async function loadAudience(
         select chat_id::text as "chatId", target from bot.chat_token_watches where target = any(${tokens})`
     : []
   // Curve PUMPING's cooldown is an hour, and only a candidate within its queue window can still be sent, so two
-  // hours of deliveries cover it. Bonded PUMPING re-arms in memory and reads none. A row dropped for want of
-  // links was never sent, so it cools nothing.
+  // hours of deliveries cover it. Bonded PUMPING re-arms in memory and reads only the rows still held.
   const pumps = tokens.length
     ? await sql<{ chatId: string; token: string; ts: number; key: string }[]>`
         select chat_id::text as "chatId", token, extract(epoch from event_ts)::int as ts, dedupe_key as key
         from bot.deliveries where alert = 'pumping' and token = any(${tokens}) and status <> 'superseded'
-          and not (status = 'skipped' and card ? 'needsLink')
           and event_ts > to_timestamp(${nowS - 2 * 3600})`
+    : []
+  const held = tokens.length
+    ? await sql<{ chatId: string; token: string }[]>`
+        select chat_id::text as "chatId", token from bot.deliveries
+        where alert = 'pumping' and token = any(${tokens}) and status = 'pending' and card ? 'needsLink'`
     : []
   type OwnerRow = { userId: string | null; chatId: string | null; contract: string }
   type SentRow = { chatId: string; token: string; ts: number; key: string }
@@ -455,6 +465,7 @@ export async function loadAudience(
     chatWatch,
     mute,
     lastPump,
+    heldPump: new Set(held.map((r) => `${r.chatId}:${r.token}`)),
     watches: owners(nftWatches),
     nftMutes: owners(nftMuteRows),
     listingSent,

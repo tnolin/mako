@@ -54,7 +54,7 @@ MAKO currently works with:
 | BIG BUY / BIG SELL | One trade of 5% or more of the token's bond target, or, in a pool (after bonding, or from launch for Hookit, Chimera and Sentry tokens), of its pool's liquidity and worth at least $1,000. 2.5% or 10% can be chosen in My alerts. |
 | MCAP TARGET | A watched token's market cap reaches the target set with `/watch <token> <amount>`. Sent once, then the target is cleared. |
 
-**Links only** is a per-chat setting, off by default, for tokens without an X, Telegram or website link: New Tokens skips their NEW TOKEN alerts, and All Tokens skips every token alert for them. Watched tokens always send.
+**Links only** is a per-chat setting, off by default, for tokens without an X, Telegram or website link: New Tokens skips their NEW TOKEN alerts, and All Tokens skips every token alert for them, DexScreener tokens included. Watched tokens always send.
 
 A token from none of the launchpads under Platforms has PUMPING and MCAP TARGET, checked about once a minute.
 

@@ -7,6 +7,8 @@ import type { Logger } from "../log"
 import { creatorLinks, httpsImage } from "../rules/card"
 import { sharedLinkWarning, withSharedWarning } from "../shared-link"
 
+export type ReleasedPump = { token: string; chatId: string }
+
 /** What a details event changes on its token's NEW TOKEN cards. */
 export type CardPatch = {
   token: string
@@ -36,14 +38,20 @@ export async function cardPatch(
 
 /**
  * Updates the token's NEW TOKEN cards, queued and sent. A sent one is marked for an edit of its message. Links
- * release every alert and grouped entry held for them. Applying a patch again changes nothing.
+ * release every alert and grouped entry held for them. Applying a patch again changes nothing. Returns the
+ * held PUMPING alerts it released.
  */
-export async function applyPatch(tx: postgres.TransactionSql, p: CardPatch): Promise<void> {
+export async function applyPatch(
+  tx: postgres.TransactionSql,
+  p: CardPatch,
+): Promise<ReleasedPump[]> {
   const linked = p.links.length > 0
-  if (linked)
-    await tx`
-      update bot.deliveries set card = card - 'needsLink' || '{"released": true}', send_after = null
-      where token = ${p.token} and status = 'pending' and card ? 'needsLink'`
+  const released = linked
+    ? await tx<{ chatId: string; alert: string }[]>`
+        update bot.deliveries set card = card - 'needsLink', send_after = null
+        where token = ${p.token} and status = 'pending' and card ? 'needsLink'
+        returning chat_id::text as "chatId", alert`
+    : []
   const rows = await tx<{ id: string; card: Extract<Payload, { type: "card" }> }[]>`
     select id::text, card from bot.deliveries
     where token = ${p.token} and alert = 'new' and status in ('pending', 'sent')
@@ -73,4 +81,7 @@ export async function applyPatch(tx: postgres.TransactionSql, p: CardPatch): Pro
       set card = ${next}, edit_due = status = 'sent' and message_id is not null, attempts = 0
       where id = ${r.id} and card <> ${next}`
   }
+  return released
+    .filter((r) => r.alert === "pumping")
+    .map((r) => ({ token: p.token, chatId: r.chatId }))
 }

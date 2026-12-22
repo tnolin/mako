@@ -57,7 +57,7 @@ function dexCard(alert: "pumping" | "mcap", title: string, t: DexToken, rows: Ca
     launchpad: "DexScreener",
     launchpadKey: DEXSCREENER,
     rows,
-    links: [],
+    links: t.links,
     token: t.address,
     imageUrl: t.imageUrl,
   }
@@ -67,6 +67,9 @@ const poolAge = (t: DexToken, now: number): Card["rows"] =>
   t.poolCreatedAt === null ? [] : [["pool age", age(now - t.poolCreatedAt)]]
 const hourVolume = (t: DexToken): Card["rows"] =>
   t.volume1h === null ? [] : [["volume", `${usd(t.volume1h)} (1h)`]]
+
+/** Marks a token without links, which a chat's Links only filter may skip. */
+const unlinked = (t: DexToken) => (t.links.length === 0 ? { unlinked: true as const } : {})
 
 /** What a token needs for feeds to get its PUMPING, beside each chat's own market cap minimum. */
 const FEED_MIN = { volume24h: 25_000, volume1h: 5_000, liquidity: 10_000 }
@@ -102,6 +105,7 @@ export function dexPumping(t: DexToken, r: Reading, now: number, eventId: string
     pump: { token: t.address, gainBps: r.gainBps, ...(observeOnly ? { observeOnly } : {}) },
     hourlyPump: true,
     ...(busy(t) ? {} : { feedBlocked: true }),
+    ...unlinked(t),
     card: dexCard("pumping", "PUMPING", t, rows),
   }
 }

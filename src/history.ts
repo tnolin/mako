@@ -69,6 +69,18 @@ export async function launchOf(sql: Sql, token: string): Promise<Row<LaunchEvent
   }
 }
 
+/** The links each of `tokens` got in a details event, for those that have one. */
+export async function detailLinks(
+  sql: Sql,
+  tokens: string[],
+): Promise<Map<string, LaunchEvent["links"]>> {
+  if (tokens.length === 0) return new Map()
+  const rows = await sql<{ entity: string; links: LaunchEvent["links"] }[]>`
+    select entity, payload->'links' as links from indexer.events
+    where entity = any(${tokens}) and type = 'launchpad.details' and confirmed`
+  return new Map(rows.map((r) => [r.entity, r.links]))
+}
+
 /** The highest market cap, per quote asset, of each token a creator launched before event `beforeId`. */
 export function athOfEarlier(
   sql: Sql,

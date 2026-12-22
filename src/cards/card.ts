@@ -29,8 +29,7 @@ export type Button = { text: string; url?: string; data?: string; on?: true }
 /** What a delivery row carries in its `card` column. */
 export type Payload =
   /** `needsLink` holds an alert until its token's links arrive; without them it is never sent. */
-  /** `released` marks one that was held: it sends after its token's NEW TOKEN. */
-  | { type: "card"; card: Card; image: boolean; needsLink?: true; released?: true }
+  | { type: "card"; card: Card; image: boolean; needsLink?: true }
   | { type: "nftalert"; card: NftAlertCard; image: boolean }
   | { type: "text"; html: string; buttons?: Button[][] }
   /** A text card with an image: a Telegram file id or a URL. It is sent as text when the image cannot be. */

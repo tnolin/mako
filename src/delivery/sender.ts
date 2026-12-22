@@ -81,6 +81,8 @@ export function createSender(deps: SenderDeps) {
       select alert, count(*)::int as n from bot.deliveries
       where chat_id = ${chatId} and status = 'skipped' and alert not in ('summary', 'notice')
         and created_at > now() - interval '1 hour'
+        -- Dropped by Links only, not by volume.
+        and not card ? 'needsLink' and card->'entries' is distinct from '[]'::jsonb
       group by alert order by n desc, alert`
     const total = feeds.reduce((a, f) => a + f.n, 0)
     if (feeds[0])
@@ -275,9 +277,9 @@ export function createSender(deps: SenderDeps) {
         where status = 'pending' and (send_after is null or send_after <= now())
           -- A deadline can pass between the drop above and this read.
           and not jsonb_path_exists(card, '$.**.needsLink')
-          -- A released alert follows its token's NEW TOKEN, single or grouped. Once that row is sent, skipped
-          -- or failed, nothing holds it back.
-          and not (card ? 'released' and alert <> 'new' and exists (
+          -- A token's other alerts follow its NEW TOKEN, single or grouped. Once that row is sent, skipped or
+          -- failed, nothing holds them back.
+          and not (alert <> 'new' and exists (
             select 1 from bot.deliveries n
             where n.chat_id = d.chat_id and n.status = 'pending' and n.alert = 'new'
               and (n.token = d.token

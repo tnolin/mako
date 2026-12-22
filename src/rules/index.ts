@@ -152,6 +152,9 @@ export async function rulesFor(
     // Checked before the other queries: the creator's best market cap is slowest for the creators dropped here.
     if (isSerialLauncher(p, stats)) return []
     if (sentry && (await duplicateLaunches(ctx.sql, [ev.id])).has(ev.id)) return []
+    // The details may be stored already (a backlog after a restart): then the launch has its links.
+    const merged = creatorLinks(p).length === 0 ? await launchOf(ctx.sql, p.token) : null
+    const listed = merged ? { ...p, links: merged.p.links, imageUrl: merged.p.imageUrl } : p
     const [trades, swaps, best, sameName] = await Promise.all([
       tradesOf(ctx.sql, p.token),
       // A token that starts in a pool makes its dev buy as a swap in the launch transaction.
@@ -161,8 +164,16 @@ export async function rulesFor(
     ])
     return withSharedLink(
       forLaunch(
-        p,
-        [newToken(ev as Row<LaunchEvent>, trades, swaps, { ...stats, best, sameName }, ctx.prices)],
+        listed,
+        [
+          newToken(
+            { ...(ev as Row<LaunchEvent>), p: listed },
+            trades,
+            swaps,
+            { ...stats, best, sameName },
+            ctx.prices,
+          ),
+        ],
         ctx,
       ),
       ev,

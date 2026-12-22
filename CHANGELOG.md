@@ -8,6 +8,11 @@ Notable changes are listed here. The format follows [Keep a Changelog](https://k
 
 - Links only setting on Token alerts, set per chat: Off (the default), New Tokens or All Tokens. New Tokens skips NEW TOKEN alerts for tokens without an X, Telegram or website link; All Tokens skips every token alert for them. Watched tokens always send.
 - With Links only on, Sentry alerts from a token's first minute wait for its links: NEW TOKEN with New Tokens, every token alert with All Tokens.
+- DexScreener PUMPING and MCAP TARGET cards show the token's links under the contract address, and All Tokens skips those without one.
+
+### Changed
+
+- A token's NEW TOKEN alert, or the grouped card naming it, is sent before its other alerts.
 
 ## [0.16.0] - 2026-12-22
 

@@ -95,13 +95,26 @@ describe("tokens named after an upcoming launch", () => {
     await insertEvents(sql, [
       lx(1, "Primordia", "PRIM"),
       lx(2, "PRIMORDIA", "P2"),
-      lx(3, "Other", "Primordia Inu"),
+      lx(3, "Other", "p.r.i.m.o.r.d.i.a"),
       buy(1),
       buy(2),
       buy(3),
     ])
     await poll()
     expect(await alerts()).toEqual([])
+  })
+
+  it("holds only an exact name, not a longer one that contains it", async () => {
+    await chats()
+    await upcoming("CAT")
+    await insertEvents(sql, [
+      lx(1, "CAT", "A"),
+      lx(2, "cat", "B"),
+      lx(3, "C.A.T", "C"),
+      lx(4, "CAT BEARS", "BEARS"),
+    ])
+    await poll()
+    expect(await alerts()).toEqual([`${GROUP} new ${addr(4)}`, `101 new ${addr(4)}`])
   })
 
   it("alerts an unrelated name as before", async () => {
@@ -112,7 +125,7 @@ describe("tokens named after an upcoming launch", () => {
     expect(await alerts()).toEqual([`${GROUP} new ${addr(4)}`, `101 new ${addr(4)}`])
   })
 
-  it("alerts the confirmed address after /live and keeps skipping the other contracts", async () => {
+  it("holds nothing after /live: the confirmed address and a same-name copy both alert", async () => {
     await chats(addr(1), addr(2))
     await upcoming("Primordia")
     await live("Primordia", addr(1), null)
@@ -124,9 +137,10 @@ describe("tokens named after an upcoming launch", () => {
     ])
     await poll()
     const got = await alerts()
-    expect(got.filter((a) => a.endsWith(addr(2)))).toEqual([])
-    expect(got).toContain(`101 big ${addr(1)}`)
-    expect(got).toContain(`${GROUP} new ${addr(1)}`)
+    for (const n of [1, 2]) {
+      expect(got).toContain(`101 big ${addr(n)}`)
+      expect(got).toContain(`${GROUP} new ${addr(n)}`)
+    }
   })
 
   it("stops skipping once the launch is removed", async () => {
@@ -142,7 +156,7 @@ describe("tokens named after an upcoming launch", () => {
     await chats()
     await upcoming("Primordia")
     const many = Array.from({ length: 14 }, (_, i) =>
-      lx(10 + i, i === 12 ? "Primordia Inu" : `Token ${i}`, `T${i}`),
+      lx(10 + i, i === 12 ? "Primordia" : `Token ${i}`, `T${i}`),
     )
     await insertEvents(sql, many)
     await poll()
@@ -186,7 +200,7 @@ describe("collections named after an upcoming launch", () => {
     const u = await chats()
     await sql`insert into bot.nft_watches (user_id, contract) values (${u}, ${C})`
     await upcoming("Primordia")
-    await insertEvents(sql, [nftCollection({ name: "PRIMORDIA Genesis" }), sale(C)])
+    await insertEvents(sql, [nftCollection({ name: "PRIMORDIA" }), sale(C)])
     await poll()
     expect(await alerts()).toEqual([])
   })
@@ -204,7 +218,7 @@ describe("collections named after an upcoming launch", () => {
     expect(await alerts()).toEqual([])
   })
 
-  it("alerts the confirmed collection after /live, and not another of the same name", async () => {
+  it("alerts the confirmed collection and another of the same name after /live", async () => {
     const other = addr(0xc7)
     const u = await chats()
     for (const c of [C, other])
@@ -219,8 +233,8 @@ describe("collections named after an upcoming launch", () => {
     ])
     await poll()
     const got = await alerts()
-    expect(got.filter((a) => a.endsWith(other))).toEqual([])
     expect(got).toContain(`101 sale ${C}`)
+    expect(got).toContain(`101 sale ${other}`)
   })
 
   it("queues no mint reminder for a matching collection", async () => {

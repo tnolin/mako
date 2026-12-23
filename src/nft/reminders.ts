@@ -104,7 +104,7 @@ export async function queueReminders(deps: RemindersDeps): Promise<void> {
   const held = await upcomingHold(deps.sql)
   for (const st of nft.upcoming(now, lead + WINDOW_S)) {
     const drop = st.drop!
-    if (held(drop.contract, collectionNames(st))) continue
+    if (held(collectionNames(st))) continue
     for (const stage of drop.stages) {
       const ahead = stage.startTime - now
       if (isTeamStage(stage) || ahead < lead - WINDOW_S || ahead > lead + WINDOW_S) continue
@@ -119,7 +119,7 @@ export async function queueReminders(deps: RemindersDeps): Promise<void> {
   }
   for (const st of nft.auctionsEnding(now, AUCTION_REMINDER_LEAD_S, WINDOW_S)) {
     const a = st.auction!
-    if (held(a.contract, collectionNames(st))) continue
+    if (held(collectionNames(st))) continue
     const rate = deps.prices.usd(NATIVE)
     await queueDm(
       deps.sql,

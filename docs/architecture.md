@@ -93,7 +93,7 @@ Alert settings are edited in the user's DM, for the user and for each group or c
 **Routing**
 
 - Muted first: a muted token or collection never sends anything, and a token or collection is watched, muted or neither.
-- While a launch added with `/upcoming` is listed, no alert goes to any chat for a token or collection whose name, ticker or symbol contains the launch's name (ADR 0036). The addresses confirmed with `/live` are exempt.
+- Until a launch added with `/upcoming` is confirmed with `/live`, no alert goes to any chat for a token or collection whose name, ticker or symbol is the launch's name, compared by letters and digits only (ADR 0036).
 - An All collections alert reaches a chat when the collection passes MAKO's quality checks and the alert is on, or when the chat watches the collection. A watch ignores the switch and the quality checks, and keeps the thresholds.
 - A Watched only alert reaches a chat only when it watches the collection, the alert is on and the thresholds hold.
 - A user's token watch sends every token alert except NEW TOKEN. A group's token watch does the same, with the group's BONDING marks and BIG BUY/SELL percentage. Bonded PUMPING uses the watcher's own threshold and skips the market cap minimum.

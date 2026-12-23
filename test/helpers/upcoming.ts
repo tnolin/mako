@@ -27,5 +27,5 @@ export async function upcomingBot(sql: Sql, over: Partial<BotDeps> = {}) {
     operatorId: OPERATOR,
     ...over,
   })
-  return { h: harness(bot), report, nft }
+  return { h: harness(bot), api: bot.api, report, nft }
 }

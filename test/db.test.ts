@@ -16,6 +16,7 @@ it("creates the bot schema once", async () => {
   const tables = await sql<{ table_name: string }[]>`
     select table_name from information_schema.tables where table_schema = 'bot' order by 1`
   expect(tables.map((t) => t.table_name)).toEqual([
+    "announcements",
     "chat_token_watches",
     "chats",
     "collection_mutes",

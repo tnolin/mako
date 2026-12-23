@@ -86,6 +86,8 @@ export type Settings = {
     reminder: { on: boolean }
   }
   linksOnly: LinksOnly
+  /** Whether the chat receives announcements. */
+  announcements: boolean
   /** Chats: default topic (null = General). */
   thread?: number | null
   /** Chats: per-alert topic. */
@@ -126,6 +128,8 @@ export const PRIORITY = {
   floor: 4,
   new: 5,
   sale: 5,
+  // Operator announcements go after every alert.
+  announce: 9,
 } as const
 
 /** Kinds that may wait 30 minutes in the queue instead of 3. */
@@ -264,6 +268,7 @@ export function basicPreset(chatType: ChatType): Settings {
       reminder: { on: true },
     },
     linksOnly: "off",
+    announcements: true,
   }
 }
 
@@ -329,6 +334,7 @@ export function readSettings(raw: unknown, chatType: ChatType): Settings {
   A.sweep.items = pick(SWEEP_STEPS, o("sweep").items, A.sweep.items)
   A.sale.minWei = pick<string>(SALE_STEPS, o("sale").minWei, A.sale.minWei)
   s.linksOnly = pick(LINKS_ONLY, raw.linksOnly, s.linksOnly)
+  if (typeof raw.announcements === "boolean") s.announcements = raw.announcements
   if (typeof raw.thread === "number" || raw.thread === null) s.thread = raw.thread
   if (isObj(raw.routes)) {
     s.routes = Object.fromEntries(

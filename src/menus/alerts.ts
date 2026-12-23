@@ -501,7 +501,21 @@ async function renderHub(ctx: Context, deps: BotDeps, sc: Scope): Promise<void> 
     [btn("Token alerts", `al:${sc.id}:tk`), btn("NFT alerts", `al:${sc.id}:na`)],
     [btn("Watched tokens", `gl:${sc.id}:t`), btn("Watched NFTs", `gl:${sc.id}:n`)],
     row,
+    [announcementsButton(sc.id, s)],
     [btn("Back", "gc")],
+  ])
+}
+
+export const announcementsButton = (id: string, s: Settings) =>
+  btn(`Announcements: ${s.announcements ? "On" : "Off"}`, `as:${id}`)
+
+/** The Settings screen of a DM. The announcements row needs the user's stored settings. */
+export async function showSettings(ctx: Context, deps: BotDeps): Promise<void> {
+  const user = await findUser(deps.sql, ctx.from!.id)
+  await show(ctx, "<b>Settings</b>", [
+    [btn("Groups & channels", "gc"), btn("Delete my data", "dd")],
+    ...(user ? [[announcementsButton("u", user.settings)]] : []),
+    [btn("Menu", "m")],
   ])
 }
 
@@ -524,6 +538,21 @@ export const openChatSettings = (ctx: Context, deps: BotDeps, chatId: string) =>
 export function registerAlerts(bot: Bot, deps: BotDeps): void {
   const pm = bot.chatType("private")
   pm.command("alerts", (ctx) => alertsScreen(ctx, deps, "u", true))
+  pm.callbackQuery(/^as:(-?\d+|u)$/, async (ctx) => {
+    const sc = await scopeFor(ctx, deps, ctx.match[1]!)
+    if (!sc) return
+    sc.settings.announcements = !sc.settings.announcements
+    await sc.save(sc.settings)
+    // Turning them off also stops the ones still waiting to be sent.
+    if (!sc.settings.announcements) {
+      const chat = sc.kind === "user" ? ctx.from.id : sc.id
+      await deps.sql`
+        update bot.deliveries set status = 'skipped', summarized = true
+        where chat_id = ${chat} and alert = 'announce' and status = 'pending'`
+    }
+    if (sc.kind === "user") await showSettings(ctx, deps)
+    else await renderHub(ctx, deps, sc)
+  })
   pm.callbackQuery(/^al:([^:]+)$/, (ctx) => alertsScreen(ctx, deps, ctx.match[1]!))
   pm.callbackQuery(new RegExp(`^al:([^:]+):(${SCREEN_PATTERN})$`), async (ctx) => {
     const sc = await scopeFor(ctx, deps, ctx.match[1]!)

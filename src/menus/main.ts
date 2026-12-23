@@ -10,6 +10,7 @@ import {
   NFT_WATCHED_ALERTS,
   TOKEN_ALERTS,
 } from "../settings"
+import { showSettings } from "./alerts"
 import type { BotDeps } from "./deps"
 import { deleteUserData } from "./users"
 
@@ -190,12 +191,7 @@ export function registerMain(bot: Bot, deps: BotDeps): void {
     // Alerts Explained ends with Help alone.
     return show(ctx, HELP[page], page === "alerts" ? [[btn("Help", "h")]] : back(isDm(ctx)))
   })
-  pm.callbackQuery("st", (ctx) =>
-    show(ctx, "<b>Settings</b>", [
-      [btn("Groups & channels", "gc"), btn("Delete my data", "dd")],
-      [btn("Menu", "m")],
-    ]),
-  )
+  pm.callbackQuery("st", (ctx) => showSettings(ctx, deps))
   const confirm = (): Kb => [[btn("Yes, delete", "dd:yes"), btn("Cancel", "st")]]
   pm.command("deletedata", (ctx) => show(ctx, DELETE_CONFIRM, confirm()))
   pm.callbackQuery("dd", (ctx) => show(ctx, DELETE_CONFIRM, confirm()))

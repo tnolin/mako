@@ -40,7 +40,8 @@ export function createSend(
   api: Pick<
     Api,
     "sendMessage" | "sendPhoto" | "editMessageText" | "editMessageCaption" | "editMessageMedia"
-  >,
+  > &
+    Partial<Pick<Api, "pinChatMessage">>,
   opts: {
     linksBase: string
     botUsername: string
@@ -54,36 +55,49 @@ export function createSend(
     const thread = row.thread_id ?? undefined
     try {
       const p = row.card
+      // An announcement keeps its message id, to delete it later, and is pinned in a group when asked to.
+      const posted = async (
+        announce: { pin: boolean } | undefined,
+        message: { message_id: number },
+      ): Promise<{ messageId?: number }> => {
+        if (!announce) return {}
+        if (announce.pin && (row.chat_type === "group" || row.chat_type === "supergroup"))
+          await api
+            .pinChatMessage?.(chat, message.message_id, { disable_notification: true })
+            .catch(() => {})
+        return { messageId: message.message_id }
+      }
       if (p.type === "text") {
-        await api.sendMessage(chat, p.html, {
+        const message = await api.sendMessage(chat, p.html, {
           parse_mode: "HTML",
           message_thread_id: thread,
           link_preview_options: { is_disabled: true },
           reply_markup: p.buttons ? toKeyboard(p.buttons) : undefined,
         })
-        return { ok: true }
+        return { ok: true, ...(await posted(p.announce, message)) }
       }
       if (p.type === "photo") {
         const markup = p.buttons ? toKeyboard(p.buttons) : undefined
         // An image Telegram rejects must not cost the recipient the card: the next image, then plain text.
+        let message = { message_id: 0 }
         const sent = await sendFirstPhoto(
           [p.image.fileId ?? p.image.url, p.fallback?.fileId ?? p.fallback?.url],
-          (image) =>
-            api.sendPhoto(chat, image, {
+          async (image) =>
+            (message = await api.sendPhoto(chat, image, {
               caption: p.html,
               parse_mode: "HTML",
               message_thread_id: thread,
               reply_markup: markup,
-            }),
+            })),
         )
-        if (sent) return { ok: true, photo: true }
-        await api.sendMessage(chat, p.html, {
+        if (sent) return { ok: true, photo: true, ...(await posted(p.announce, message)) }
+        message = await api.sendMessage(chat, p.html, {
           parse_mode: "HTML",
           message_thread_id: thread,
           link_preview_options: { is_disabled: true },
           reply_markup: markup,
         })
-        return { ok: true }
+        return { ok: true, ...(await posted(p.announce, message)) }
       }
       if (p.type === "newtokens") {
         await api.sendMessage(chat, renderNewTokens(p, opts.botUsername), {

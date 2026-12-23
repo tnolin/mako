@@ -52,7 +52,7 @@ export function createSender(deps: SenderDeps) {
     const window = sql`case when alert = any(${LONG}) then interval '30 minutes' else interval '3 minutes' end`
     await sql`
       update bot.deliveries set status = 'skipped', summarized = (created_at >= event_ts + ${window})
-      where status = 'pending' and event_ts < now() - ${window}`
+      where status = 'pending' and alert <> 'announce' and event_ts < now() - ${window}`
   }
 
   /** At a held card's deadline, what still waits for links has none: entries leave their card, empty cards go. */
@@ -79,7 +79,7 @@ export function createSender(deps: SenderDeps) {
     if ((s?.n ?? 0) < 3) return
     const feeds = await sql<{ alert: AlertKind; n: number }[]>`
       select alert, count(*)::int as n from bot.deliveries
-      where chat_id = ${chatId} and status = 'skipped' and alert not in ('summary', 'notice')
+      where chat_id = ${chatId} and status = 'skipped' and alert not in ('summary', 'notice', 'announce')
         and created_at > now() - interval '1 hour'
         -- Dropped by Links only, not by volume.
         and not card ? 'needsLink' and card->'entries' is distinct from '[]'::jsonb
@@ -188,6 +188,14 @@ export function createSender(deps: SenderDeps) {
       r.chat_type === "private" && ["removed", "rights", "topic"].includes(res.kind)
         ? "blocked"
         : res.kind
+    if (r.alert === "announce" && ["blocked", "removed", "rights", "topic"].includes(kind)) {
+      // Kept with its reason for /announcements, before the chat's queue is dropped below.
+      await sql`
+        update bot.deliveries set status = 'skipped', summarized = true, error = ${`${kind}: ${res.description}`}
+        where id = ${r.id}`
+      // An announcement goes to the main thread. A closed main thread says nothing about the alerts' topics.
+      if (kind === "topic") return
+    }
     switch (kind) {
       case "retry_after":
         nextAt.set(r.chat_id, now() + (res.retryAfter ?? 5) * 1000)

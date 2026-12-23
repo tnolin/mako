@@ -2,6 +2,7 @@ import { Bot } from "grammy"
 import type { UserFromGetMe } from "grammy/types"
 import { createFailureLimiter } from "../../delivery/limit"
 import { registerAlerts } from "../../menus/alerts"
+import { registerAnnounce } from "../../menus/announce"
 import { registerChats } from "../../menus/chats"
 import type { BotDeps } from "../../menus/deps"
 import { registerLists } from "../../menus/lists"
@@ -48,6 +49,7 @@ export function createBot(deps: BotDeps & { token: string; botInfo?: UserFromGet
   })
   registerUpcoming(bot, deps)
   registerLive(bot, deps)
+  registerAnnounce(bot, deps)
   registerStart(bot, deps)
   registerMain(bot, deps)
   registerLists(bot, deps)

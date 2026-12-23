@@ -461,6 +461,7 @@ describe("a group's settings in the DM", () => {
       ["Token alerts", "NFT alerts"],
       ["Watched tokens", "Watched NFTs"],
       ["Pause", "Remove MAKO"],
+      ["Announcements: On"],
       ["Back"],
     ])
     expect(
@@ -474,6 +475,7 @@ describe("a group's settings in the DM", () => {
       `gl:${G.id}:n`,
       `gc:${G.id}:pause`,
       `gc:${G.id}:remove`,
+      `as:${G.id}`,
       "gc",
     ])
   })

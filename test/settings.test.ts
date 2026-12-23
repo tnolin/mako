@@ -105,6 +105,7 @@ it("orders priorities as decided", () => {
     floor: 4,
     new: 5,
     sale: 5,
+    announce: 9,
   })
 })
 

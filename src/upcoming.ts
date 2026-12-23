@@ -2,7 +2,7 @@ import type { Sql } from "./db"
 import { clean } from "./format"
 
 /** First path parts the redirect server already serves; a launch whose slug is one of them is refused. */
-export const RESERVED_SLUGS = ["t", "n", "p", "inkypump"]
+export const RESERVED_SLUGS = ["t", "n", "p", "a", "inkypump"]
 export const SLUG_MAX = 40
 export const DESCRIPTION_MAX = 300
 export const NAME_MAX = 60

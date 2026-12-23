@@ -15,6 +15,7 @@ import { insertEvents, resetDb } from "./helpers/db"
 import { dexFixture, fakeDex, type Raw } from "./helpers/dex"
 import {
   addr,
+  bond,
   ETH,
   hash,
   launch,
@@ -22,6 +23,7 @@ import {
   nftDrop,
   nftLaunch,
   nftSale,
+  swap,
   T0,
   trade,
 } from "./helpers/events"
@@ -263,5 +265,22 @@ describe("PUMPING and BIG BUY from one swap", () => {
       "101 big null",
       "101 pumping null",
     ])
+  })
+
+  it("sends both for a pool swap (synthetic)", async () => {
+    await addUser(sql, 101)
+    const L = launch({ creator: addr(0xc1), txHash: hash(0x1a) })
+    await insertEvents(sql, [
+      L,
+      bond({ blockTimestamp: T0 + 10 }),
+      swap({ marketCap: String(20n * ETH), blockTimestamp: T0 + 40 }),
+    ])
+    await poll()
+    await sql`delete from bot.deliveries`
+    await insertEvents(sql, [
+      swap({ marketCap: String(40n * ETH), quoteAmount: String(ETH), blockTimestamp: T0 + 60 }),
+    ])
+    await poll()
+    expect(await alerts()).toEqual([`101 big ${L.token}`, `101 pumping ${L.token}`])
   })
 })

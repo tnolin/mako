@@ -2,41 +2,23 @@
 
 Notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow [Semantic Versioning](https://semver.org/).
 
-## [0.19.1] - 2026-12-23
+## [Unreleased]
 
-### Changed
-
-- The verified badge comes from the MAKO Verified emoji pack.
-
-## [0.19.0] - 2026-12-23
+## [0.17.1] - 2026-12-23
 
 ### Added
 
 - A verified badge after the ticker on token cards and after the name on NFT cards, for established tokens and collections and for those confirmed with `/live`.
 - Operator commands `/verify <address>` and `/unverify <address>` add and remove the badge.
-
-### Changed
-
-- Check marks such as ✓ and ✅ are removed from token and collection names, tickers and descriptions.
-- A collection with the verified badge no longer shows OpenSea's ✓ as well.
-
-## [0.18.0] - 2026-12-23
-
-### Added
-
 - Announcements from the operator with `/announce`, sent to DMs, groups, channels or any mix, with a photo, formatting, up to two link buttons and an option to pin in groups.
 - `/announcements` lists what was sent, failed or blocked and the taps on each button; `/unannounce` deletes an announcement everywhere within 48 hours.
 - An Announcements setting, On by default, in DM settings and in each group's and channel's settings.
 
 ### Changed
 
+- Check marks such as ✓ and ✅ are removed from token and collection names, tickers and descriptions.
+- A collection with the verified badge no longer shows OpenSea's ✓ as well.
 - Alerts for tokens and collections named after an `/upcoming` launch are held only when their name, ticker or symbol is exactly that name, ignoring case, spaces and punctuation. After `/live` none are held.
-
-## [0.17.1] - 2026-12-23
-
-### Changed
-
-- While a launch added with `/upcoming` is listed, no alert is sent for another token or NFT collection whose name, ticker or symbol contains its name. After `/live`, the confirmed addresses alert as usual.
 
 ### Fixed
 

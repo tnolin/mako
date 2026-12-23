@@ -2,6 +2,18 @@
 
 Notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.18.0] - 2026-12-23
+
+### Added
+
+- Announcements from the operator with `/announce`, sent to DMs, groups, channels or any mix, with a photo, formatting, up to two link buttons and an option to pin in groups.
+- `/announcements` lists what was sent, failed or blocked and the taps on each button; `/unannounce` deletes an announcement everywhere within 48 hours.
+- An Announcements setting, On by default, in DM settings and in each group's and channel's settings.
+
+### Changed
+
+- Alerts for tokens and collections named after an `/upcoming` launch are held only when their name, ticker or symbol is exactly that name, ignoring case, spaces and punctuation. After `/live` none are held.
+
 ## [0.17.1] - 2026-12-23
 
 ### Changed

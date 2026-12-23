@@ -351,15 +351,12 @@ async function processBatch(
   const shown = cands.filter(
     (c) =>
       !held(
-        c.target,
         "contract" in c.card
           ? [c.card.name, ...collectionNames(nft.get(c.target))]
           : [c.card.name, c.card.ticker],
       ),
   )
-  const flooded = launches.filter(
-    (l) => starts.has(l.id) && !held(l.p.token, [l.p.name, l.p.ticker]),
-  )
+  const flooded = launches.filter((l) => starts.has(l.id) && !held([l.p.name, l.p.ticker]))
   const tokens = [...shown.map((c) => c.target), ...flooded.map((l) => l.p.token)]
   const aud = await loadAudience(sql, [...new Set(tokens)], now())
   const pumps = (deps.pumpArm ?? new PumpArm()).draft()

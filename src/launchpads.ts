@@ -137,6 +137,24 @@ export function referralLink(
   return lp.referralUrl((lp.refEnv && env[lp.refEnv]) || undefined)
 }
 
+/** The link with the referral code added, when it leads to a launchpad that has a code set; else unchanged. */
+export function withReferral(
+  link: string,
+  env: Record<string, string | undefined> = process.env,
+  list: Record<string, Launchpad> = LAUNCHPADS,
+): string {
+  if (!URL.canParse(link)) return link
+  const url = new URL(link)
+  const host = (u: string) => new URL(u).hostname.replace(/^www\./, "")
+  for (const lp of Object.values(list)) {
+    const code = lp.refEnv ? env[lp.refEnv] : undefined
+    if (!code || !lp.refParam || host(url.href) !== host(lp.referralUrl())) continue
+    url.searchParams.set(lp.refParam, code)
+    return url.href
+  }
+  return link
+}
+
 /** "A", "A or B", "A, B or C". */
 export function launchpadNames(list: Record<string, Launchpad> = LAUNCHPADS): string {
   const names = Object.values(list).map((l) => l.name)

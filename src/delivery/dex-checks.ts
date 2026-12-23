@@ -104,7 +104,7 @@ export function createDexChecks(deps: DexCheckDeps) {
     for (const t of tokens) {
       const { history, healthy, reading } = readCheck(histories.get(t.address), t, ts)
       histories.set(t.address, history)
-      if (!healthy || !reading || held(t.address, [t.name, t.ticker])) continue
+      if (!healthy || !reading || held([t.name, t.ticker])) continue
       // Route takes one alert per event and chat, so every check of a token is its own event.
       const eventId = String(++seq)
       cands.push(dexPumping(t, reading, ts, eventId))

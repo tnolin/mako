@@ -76,6 +76,10 @@ async function dropPending(deps: BotDeps, chatId: number | string): Promise<void
 
 async function markRemoved(deps: BotDeps, chatId: number | string): Promise<void> {
   await deps.sql`update bot.chats set removed_at = now(), active = false where chat_id = ${chatId}`
+  // A queued announcement keeps the reason, which /announcements counts.
+  await deps.sql`
+    update bot.deliveries set error = 'removed: MAKO is no longer in the chat'
+    where chat_id = ${chatId} and alert = 'announce' and status = 'pending'`
   await dropPending(deps, chatId)
 }
 

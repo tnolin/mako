@@ -1,3 +1,4 @@
+import { buttonTargets } from "./announcements"
 import { buildDeps } from "./app"
 import { connect, migrate } from "./db"
 import { startDexChecks } from "./delivery/dex-checks"
@@ -10,7 +11,13 @@ import { createHealth } from "./health"
 import { createHeartbeat } from "./heartbeat"
 import { cursorBlock, tokenLaunchpads } from "./history"
 import { referralLink, TokenLaunchpads, tradeTarget } from "./launchpads"
-import { createLinkServer, logNftClick, logTradeClick, logUpcomingClick } from "./links"
+import {
+  createLinkServer,
+  logAnnounceClick,
+  logNftClick,
+  logTradeClick,
+  logUpcomingClick,
+} from "./links"
 import { log } from "./log"
 import { ABOUT, GROUP_COMMANDS, PRIVATE_COMMANDS, SHORT_ABOUT } from "./menus/main"
 import { startReminders } from "./nft/reminders"
@@ -129,6 +136,7 @@ const server = createLinkServer({
     target: (slug) => `https://t.me/${botUsername}?start=u_${slug}`,
     onClick: (slug) => logUpcomingClick(sql, slug),
   },
+  announce: { target: buttonTargets(sql), onClick: (id, n) => logAnnounceClick(sql, id, n) },
   target: tradeTarget(launchpads),
   join: () => referralLink("inkypump"),
   onClick: (ca, d) => logTradeClick(sql, ca, d),

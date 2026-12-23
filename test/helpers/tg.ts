@@ -18,7 +18,7 @@ type Chat = { id: number; type: "private" | "group" | "supergroup" | "channel"; 
 // biome-ignore lint/suspicious/noExplicitAny: Telegram payloads are untyped JSON in tests
 export type Payload = Record<string, any>
 export type Call = { method: string; payload: Payload }
-/** Return a value to answer the call, or `{ error: "description" }` to make Telegram fail it with a 400. */
+/** Return a value to answer the call, or `{ error: "description" }` to make Telegram fail it with a 400, plus any `parameters`. */
 type Responder = (payload: Payload) => unknown
 
 function defaults(method: string, p: Payload): unknown {
@@ -66,6 +66,7 @@ export function harness(bot: Bot) {
         ok: false,
         error_code: 400,
         description: String((r as { error: string }).error),
+        parameters: (r as { parameters?: object }).parameters ?? {},
       } as never
     }
     return { ok: true, result: r } as never

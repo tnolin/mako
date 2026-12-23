@@ -35,12 +35,14 @@ export type Payload =
    */
   | { type: "card"; card: Card; image: boolean; needsLink?: true; released?: true; rearm?: true }
   | { type: "nftalert"; card: NftAlertCard; image: boolean }
-  | { type: "text"; html: string; buttons?: Button[][] }
+  /** `announce` marks an operator announcement: its message id is kept, and it is pinned in a group when `pin` is set. */
+  | { type: "text"; html: string; buttons?: Button[][]; announce?: { pin: boolean } }
   /** A text card with an image: a Telegram file id or a URL. It is sent as text when the image cannot be. */
   | {
       type: "photo"
       html: string
       buttons?: Button[][]
+      announce?: { pin: boolean }
       image: { fileId?: string; url?: string }
       /** Sent when Telegram rejects `image`. */
       fallback?: { fileId?: string; url?: string }

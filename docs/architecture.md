@@ -93,7 +93,7 @@ Alert settings are edited in the user's DM, for the user and for each group or c
 **Routing**
 
 - Muted first: a muted token or collection never sends anything, and a token or collection is watched, muted or neither.
-- While a launch added with `/upcoming` is listed, no alert goes to any chat for a token or collection whose name, ticker or symbol contains the launch's name (ADR 0036). The addresses confirmed with `/live` are exempt.
+- Until a launch added with `/upcoming` is confirmed with `/live`, no alert goes to any chat for a token or collection whose name, ticker or symbol is the launch's name, compared by letters and digits only (ADR 0036).
 - An All collections alert reaches a chat when the collection passes MAKO's quality checks and the alert is on, or when the chat watches the collection. A watch ignores the switch and the quality checks, and keeps the thresholds.
 - A Watched only alert reaches a chat only when it watches the collection, the alert is on and the thresholds hold.
 - A user's token watch sends every token alert except NEW TOKEN. A group's token watch does the same, with the group's BONDING marks and BIG BUY/SELL percentage. Bonded PUMPING uses the watcher's own threshold and skips the market cap minimum.
@@ -102,7 +102,7 @@ Alert settings are edited in the user's DM, for the user and for each group or c
 - One alert per event per chat, the highest priority first. BIG BUY/SELL (ADR 0036), MCAP TARGET and the alerts a collection turning real owes are sent beside it. Paused and topic routes apply to every kind.
 - Defaults depend on the chat type: the All collections alerts are on in DMs and off in groups and channels. The Watched only alerts are on everywhere except SOLD.
 - At most 3 UNDER FLOOR or RARE LISTING alerts per collection per chat per hour, and one FLOOR MOVE per collection and direction per chat every 6 hours. UNDER FLOOR and RARE LISTING need a floor read within 15 minutes of the listing (ADR 0018).
-- Priorities, from first to last: DEV SELL; BONDED, MCAP TARGET, SOLD OUT, AUCTION ENDED; BONDING, MINT STARTING, AUCTION LIVE, MINT REMINDER, AUCTION ENDING SOON, RARE LISTING; PUMPING, UPCOMING MINT, MINTED, UNDER FLOOR, SWEEP, BIG SALE, NEW COLLECTION, UPCOMING AUCTION, MINIMUM BID RAISED; BIG BUY/SELL, FLOOR MOVE; NEW TOKEN, SOLD.
+- Priorities, from first to last: DEV SELL; BONDED, MCAP TARGET, SOLD OUT, AUCTION ENDED; BONDING, MINT STARTING, AUCTION LIVE, MINT REMINDER, AUCTION ENDING SOON, RARE LISTING; PUMPING, UPCOMING MINT, MINTED, UNDER FLOOR, SWEEP, BIG SALE, NEW COLLECTION, UPCOMING AUCTION, MINIMUM BID RAISED; BIG BUY/SELL, FLOOR MOVE; NEW TOKEN, SOLD; announcements.
 - A collection that turns real after its mint started gets one MINT STARTING that reads "started Nm ago", with no back-filled marks. One that turns real while its NFTX auction is upcoming or running also gets that auction's card.
 - Auction cards need the collection to pass the quality checks, watched or not. MINIMUM BID RAISED goes to watchers only. A card is labelled NFTX, and its View and Buy open NFTX, for NFTX sales, listings, floor moves, auctions and NOW ON NFTX, and for mint alerts of a collection with no OpenSea page (ADR 0026). SWEEP leaves out sales to an NFTX pool.
 - A user or chat watches up to 50 tokens and 50 collections, counted separately.
@@ -141,6 +141,23 @@ A currency with no fresh price shows no dollar value.
 
 The operator (`OPERATOR_TELEGRAM_ID`) adds a launch by name with `/upcoming` and confirms its addresses with `/live`, both in a private chat with the bot. Users and groups watch it by name before it has an address. Confirming stores the addresses, makes normal token and NFT watches from every watch, and queues one GO LIVE card per watcher at the highest priority. See [ADR 0034](adr/0034-upcoming-launch-watch.md).
 
+## Announcements
+
+The operator sends announcements in a private chat with the bot. Anyone else gets the reply for an unknown command. See [ADR 0037](adr/0037-operator-announcements.md).
+
+| Command | Result |
+| --- | --- |
+| `/announce <dm\|groups\|channels\|all> [pin]` | Previews the message on the lines after the command, or in a photo's caption, with a count of the chats it reaches. Buttons: Send test to me, Send, Cancel. Send expires after 10 minutes and works once. |
+| `/announcements` | The last 10: audience, messages sent, failed and blocked, taps per button, and whether it was deleted |
+| `/unannounce <number>` | After Confirm, deletes the message from every chat it reached and unpins it. Chats that blocked or removed MAKO, or moved to a new chat id, are reported as unreachable. Telegram allows this for 48 hours. |
+
+- Audiences can be comma-joined, for example `dm,groups`. Groups and channels that are paused or removed, users who blocked MAKO and chats with Announcements off are left out.
+- `pin` pins the message, without a notification, in groups where MAKO has the right to pin.
+- Bold, italic, underline, code and links, bare or inline, are kept. A text is at most 4096 characters and a caption 1024.
+- Trailing lines reading `button: <label> | <https link>` become link buttons: at most 2, labels of at most 24 characters. A link to a platform with a referral code gets the code, in the text and on a button.
+- A group gets the message in its main thread.
+- Every DM's Settings screen and every group's and channel's settings screen has an Announcements row, On by default.
+
 ## Interaction design
 
 Buttons are the main interface, and slash commands open the same screens. Pasting a token or collection address, or an OpenSea link, opens its card. An address is tried as a launch event, then an NFT collection, then on DexScreener.
@@ -155,13 +172,13 @@ Buttons are the main interface, and slash commands open the same screens. Pastin
 | 4 | Help |
 | 5 | Community · X |
 
-Tokens and NFTs list the discovery screens: Hot now, Near bonding and Recently bonded for tokens; Minting now, Upcoming and Trending for NFTs. My alerts holds Token alerts, NFT alerts (All collections and Watched only), and the Watched and Muted lists for tokens and NFTs. Settings holds Groups & channels and Delete my data. Help has four pages: Alerts explained, Group setup, Watched & Muted and Privacy.
+Tokens and NFTs list the discovery screens: Hot now, Near bonding and Recently bonded for tokens; Minting now, Upcoming and Trending for NFTs. My alerts holds Token alerts, NFT alerts (All collections and Watched only), and the Watched and Muted lists for tokens and NFTs. Settings holds Groups & channels, Delete my data and the Announcements switch. Help has four pages: Alerts explained, Group setup, Watched & Muted and Privacy.
 
 **Buttons:** an active state is green and reads Watching, Muted or Reminder set; tapping it undoes it. Alert switches are green when on and grey when off. Group buttons never change state: Watch and Remind me open the user's DM.
 
 **Token card buttons:** Trade, Watch, Refresh, Explorer. A token with no launch event has Chart, which opens DexScreener, in place of Trade.
 **NFT collection card buttons:** the 1h, 24h, 7d and 30d windows, Watch, Recent sales, View.
-**Group settings** open in the admin's DM from `/setup`'s Open settings button: Token alerts, NFT alerts, Watched tokens, Watched NFTs, Pause, Remove MAKO.
+**Group settings** open in the admin's DM from `/setup`'s Open settings button: Token alerts, NFT alerts, Watched tokens, Watched NFTs, Pause, Remove MAKO, Announcements.
 
 **Commands**
 
@@ -206,6 +223,7 @@ The bot owns the `bot` schema in the same Postgres as the indexer. It reads `ind
 | `commands_daily` | Daily command counts |
 | `user_actions` | Button and command events with no user column, for product metrics |
 | `notices` | Admin notices already sent to a chat, one per reason |
+| `announcements` | Operator announcements: text, image, buttons, audience, and when each was sent and deleted |
 | `upcoming` | Launches announced by name: slug, name, description, image, links, and the token and NFT addresses once confirmed |
 | `upcoming_watches` | A user's or a chat's watch of a launch by slug |
 | `upcoming_followers` | The watchers a confirmed launch was sent to, and which of their watches Confirm made |
@@ -216,7 +234,7 @@ The bot owns the `bot` schema in the same Postgres as the indexer. It reads `ind
 ## Reliability
 
 - Every send goes through a queue with per-destination throttles. Telegram allows about 30 messages per second overall and about 20 per minute to one group. A group over budget gets one summary message.
-- An alert that waits longer than its window is dropped from the queue and counted in one summary message per chat. The window is 3 minutes, or 30 for DEV SELL, BONDED, MCAP TARGET, the go-live card of an upcoming launch, UPCOMING MINT, MINTED, SOLD OUT, NEW COLLECTION, FLOOR MOVE, SWEEP, BIG SALE and SOLD. An alert that was already past its window when it was queued is dropped without being counted.
+- An alert that waits longer than its window is dropped from the queue and counted in one summary message per chat. The window is 3 minutes, or 30 for DEV SELL, BONDED, MCAP TARGET, the go-live card of an upcoming launch, UPCOMING MINT, MINTED, SOLD OUT, NEW COLLECTION, FLOOR MOVE, SWEEP, BIG SALE and SOLD. An alert that was already past its window when it was queued is dropped without being counted. Announcements have no window.
 - A curve trade or pool swap the indexer wrote more than 30 minutes after its block (a backfill, or catching up after an outage) never reaches the rules.
 - Launch floods: when a launchpad has more than 10 launches in 5 minutes, its individual NEW TOKEN alerts stop. Every chat with NEW TOKEN on gets one notice per flood, then one NEW TOKENS card per minute listing that minute's launches, until it slows down. Floods are worked out from the launch events alone, so a restart or replay gives the same result.
 - The NFT state is rebuilt from the cursor after a failed pass, so a collection turning real is seen once.
@@ -232,6 +250,7 @@ Outbound trade and marketplace links carry referral codes where the platform off
 - The Tokens screen links the launchpad through `go.makobot.xyz/inkypump`, which redirects to the launchpad's referral join page.
 - NFT buttons (View, Recent sales, the NFT card) open OpenSea through `go.makobot.xyz/n/…`. OpenSea links carry no referral code. NFTX cards open the NFTX page through `go.makobot.xyz/n/x/<slug>` and `go.makobot.xyz/n/xi/<slug>/<id>`, or `go.makobot.xyz/p/nftx` when a card has no slug. The NFTs screen links OpenSea and NFTX through `go.makobot.xyz/p/…`.
 - A launch announced by name has a short link, `go.makobot.xyz/<slug>`, which redirects to the bot's watch link for it. The slugs are held in memory and refreshed every minute.
+- An announcement's button opens `go.makobot.xyz/a/<number>/<button>`, which redirects to the button's link and counts the tap.
 - The redirects log a click with no user data. Clicks on the join link have no token and kind `join`.
 
 ## Decisions

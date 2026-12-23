@@ -7,6 +7,7 @@ import { NFTX_HOME, NFTX_INK } from "./nft/nftx"
 
 const PATH = /^\/t\/(0x[0-9a-fA-F]{40})$/
 const JOIN = "/inkypump"
+const ANNOUNCEMENT = /^\/a\/([0-9]{1,12})\/([12])$/
 const NFT_COLLECTION = /^\/n\/c\/([a-z0-9-]{1,100})$/
 const NFT_SALES = /^\/n\/s\/([a-z0-9-]{1,100})$/
 const NFT_ITEM = /^\/n\/i\/(0x[0-9a-fA-F]{40})\/([0-9]{1,78})$/
@@ -88,9 +89,15 @@ export function createLinkServer(deps: {
     target: (slug: string) => string
     onClick: (slug: string) => Promise<void>
   }
+  /** Announcement buttons: `/a/<id>/<n>` redirects to the button's link and counts the tap. */
+  announce?: {
+    target: (id: string, n: number) => Promise<string | null>
+    onClick: (id: string, n: number) => Promise<void>
+  }
   log: Logger
 }): Server {
   let writes = 0
+  let reads = 0
   return createServer((req, res) => {
     const url = parseTarget(req.url)
     const m = req.method === "GET" && url ? PATH.exec(url.pathname) : null
@@ -110,6 +117,31 @@ export function createLinkServer(deps: {
         .upcoming!.onClick(launch)
         .catch((err) => deps.log("warn", "click not logged", { error: String(err) }))
         .finally(() => writes--)
+      return
+    }
+    const button = req.method === "GET" && url ? ANNOUNCEMENT.exec(url.pathname) : null
+    if (button && deps.announce) {
+      const { target, onClick } = deps.announce
+      const [, id, n] = button as unknown as [string, string, string]
+      // The target may need a database read, and anyone can request a link, so reads in flight are capped.
+      if (reads >= MAX_CLICK_WRITES) return void res.writeHead(503).end()
+      reads++
+      const agent = req.headers["user-agent"] ?? ""
+      target(id, Number(n))
+        .then((to) => {
+          if (!to) return void res.writeHead(404, { "content-type": "text/plain" }).end("not found")
+          res.writeHead(302, { location: to, "cache-control": "no-store" }).end()
+          if (BOT_UA.test(agent) || writes >= MAX_CLICK_WRITES) return
+          writes++
+          onClick(id, Number(n))
+            .catch((err) => deps.log("warn", "click not logged", { error: String(err) }))
+            .finally(() => writes--)
+        })
+        .catch((err) => {
+          deps.log("warn", "announcement link not read", { error: String(err) })
+          res.writeHead(503).end()
+        })
+        .finally(() => reads--)
       return
     }
     if (!url || !(m || join || nft || platform)) {
@@ -156,6 +188,16 @@ export async function logTradeClick(
 /** Records a click on an upcoming launch's short link: the slug, no user data. */
 export async function logUpcomingClick(sql: Sql, slug: string): Promise<void> {
   await logAction(sql, { chatType: "private", action: "upcoming_click", token: slug })
+}
+
+/** Records a tap on an announcement button: the announcement and the button number, no user data. */
+export async function logAnnounceClick(sql: Sql, id: string, button: number): Promise<void> {
+  await logAction(sql, {
+    chatType: "private",
+    action: "announce_click",
+    token: id,
+    params: { b: button },
+  })
 }
 
 /** Records an NFT page click (a slug or a contract) with the delivery's alert kind and chat type. */

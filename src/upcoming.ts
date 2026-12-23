@@ -2,7 +2,7 @@ import type { Sql } from "./db"
 import { clean } from "./format"
 
 /** First path parts the redirect server already serves; a launch whose slug is one of them is refused. */
-export const RESERVED_SLUGS = ["t", "n", "p", "inkypump"]
+export const RESERVED_SLUGS = ["t", "n", "p", "a", "inkypump"]
 export const SLUG_MAX = 40
 export const DESCRIPTION_MAX = 300
 export const NAME_MAX = 60
@@ -20,24 +20,19 @@ export function slugOf(name: string): string {
 /** The letters and digits of a typed name, for comparing it with a launch's slug: case, spaces and punctuation drop out. */
 export const nameKey = (text: string): string => text.toLowerCase().replace(/[^a-z0-9]+/g, "")
 
-/** Whether alerts of this token or collection are held: `names` are its name, ticker and symbols. */
-export type UpcomingHold = (target: string, names: (string | null | undefined)[]) => boolean
+/** Whether alerts of a token or collection are held: `names` are its name, ticker and symbols. */
+export type UpcomingHold = (names: (string | null | undefined)[]) => boolean
 
 /**
- * Holds every token and collection with a name that contains the name of a launch in bot.upcoming, so copies of an
- * announced launch are not alerted. The confirmed addresses of a live launch are never held. Read once per batch.
+ * Until a launch in bot.upcoming is live, holds every token and collection with a name, ticker or symbol equal to the
+ * launch's name, so copies of an announced launch are not alerted. Read once per batch.
  */
 export async function upcomingHold(sql: Sql): Promise<UpcomingHold> {
-  const rows = await sql<{ name: string; token: string | null; nft: string | null }[]>`
-    select name, token, nft from bot.upcoming`
-  const keys = rows.map((r) => nameKey(r.name)).filter((k) => k !== "")
-  const confirmed = new Set(rows.flatMap((r) => [r.token, r.nft]))
-  return (target, names) =>
-    !confirmed.has(target) &&
-    names.some((n) => {
-      const key = nameKey(n ?? "")
-      return keys.some((k) => key.includes(k))
-    })
+  const rows = await sql<{ name: string }[]>`
+    select name from bot.upcoming where live_at is null`
+  // A name without a-z or 0-9 has an empty key, which would match every other such name.
+  const keys = new Set(rows.map((r) => nameKey(r.name)).filter((k) => k !== ""))
+  return (names) => names.some((n) => keys.has(nameKey(n ?? "")))
 }
 
 /** An `https` URL on `x.com` or `www.x.com`, or null. */

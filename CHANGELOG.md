@@ -19,7 +19,6 @@ Notable changes are listed here. The format follows [Keep a Changelog](https://k
 - Check marks such as ✓ and ✅ are removed from token and collection names, tickers and descriptions.
 - A collection with the verified badge no longer shows OpenSea's ✓ as well.
 - Alerts for tokens and collections named after an `/upcoming` launch are held only when their name, ticker or symbol is exactly that name, ignoring case, spaces and punctuation. After `/live` none are held.
-- While a launch added with `/upcoming` is listed, no alert is sent for another token or NFT collection whose name, ticker or symbol contains its name. After `/live`, the confirmed addresses alert as usual.
 
 ### Fixed
 

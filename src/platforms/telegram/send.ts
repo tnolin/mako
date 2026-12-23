@@ -2,6 +2,7 @@ import type { Api } from "grammy"
 import type { Payload } from "../../cards/card"
 import type { ChatType } from "../../delivery/recipients"
 import type { Viewer } from "../../delivery/viewer"
+import type { VerifiedKind } from "../../verified"
 import { classify, type Failure, sendFirstPhoto } from "./errors"
 import type { Images } from "./images"
 import {
@@ -48,6 +49,8 @@ export function createSend(
     images: Images
     /** DM alerts open with the buttons in the state the user already set. Absent: all inactive. */
     viewer?: Viewer
+    /** Whether an alert's token or collection carries the verified badge. Absent: none does. */
+    verified?: (kind: VerifiedKind, address: string) => Promise<boolean>
   },
 ): (row: PendingRow) => Promise<SendResult> {
   return async (row) => {
@@ -109,6 +112,10 @@ export function createSend(
       }
       // Best effort: a failed lookup sends the alert with inactive buttons.
       const mine = row.chat_type === "private" && opts.viewer ? opts.viewer : null
+      // Looked up at send time, so /verify and /unverify apply to cards already queued. A failed lookup
+      // sends the alert without the badge.
+      const verified = async (kind: VerifiedKind, address: string) =>
+        (await opts.verified?.(kind, address).catch(() => false)) ?? false
       if (p.type === "nftalert") {
         const state = await mine?.nft(chat, p.card.contract).catch(() => undefined)
         await opts.images.send(api, {
@@ -116,7 +123,7 @@ export function createSend(
           thread,
           imageKey: p.card.imageKey,
           imageUrl: p.image ? p.card.imageUrl : null,
-          html: renderNftAlert(p.card),
+          html: renderNftAlert(p.card, await verified("nft", p.card.contract)),
           reply_markup: nftAlertKeyboard(p.card, {
             linksBase: opts.linksBase,
             botUsername: opts.botUsername,
@@ -133,7 +140,7 @@ export function createSend(
         thread,
         imageKey: p.card.token,
         imageUrl: p.image ? p.card.imageUrl : null,
-        html: renderCard(p.card),
+        html: renderCard(p.card, await verified("token", p.card.token)),
         reply_markup: alertKeyboard(p.card, {
           linksBase: opts.linksBase,
           botUsername: opts.botUsername,

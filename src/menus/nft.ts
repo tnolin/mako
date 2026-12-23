@@ -30,7 +30,7 @@ import type { CollectionState } from "../nft/state"
 import { viewerState } from "../nft/watches"
 import { classify } from "../platforms/telegram/errors"
 import { CAPTION_MAX } from "../platforms/telegram/images"
-import { nftAlertKeyboard, renderNftAlert, renderRows } from "../platforms/telegram/render"
+import { nftAlertKeyboard, nftMark, renderNftAlert, renderRows } from "../platforms/telegram/render"
 import {
   btn,
   chosenBtn,
@@ -43,6 +43,7 @@ import {
 } from "../platforms/telegram/ui"
 import { NATIVE } from "../prices"
 import { findUpcomingByName } from "../upcoming"
+import { isVerified } from "../verified"
 import { REFRESH_COOLDOWN_MS, refreshCooldown } from "./cooldown"
 import { NOT_FOUND } from "./copy"
 import type { BotDeps } from "./deps"
@@ -165,8 +166,9 @@ export async function collectionCard(
   if (creator) rows.push(creator)
   const mint = mintRow(st, now)
   if (mint) rows.push(["mint", mint])
+  const mark = nftMark(await isVerified(deps.sql, "nft", contract), base.verified)
   const lines = [
-    `<b>${escapeHtml(stateName(st, contract))}${base.verified ? " ✓" : ""} · ${market}</b>`,
+    `<b>${escapeHtml(stateName(st, contract))}${mark} · ${market}</b>`,
     "",
     ...renderRows(rows),
     "",
@@ -246,8 +248,9 @@ async function sendLiveCard(ctx: Context, deps: BotDeps, contract: string): Prom
   if (d?.owners != null) rows.push(["holders", count(d.owners)])
   const stats = d && (d.floorWei ?? d.volume24hWei ?? d.sales24h ?? d.owners) !== null
   const name = clean(d?.name, 64) || shortAddr(contract)
+  const mark = nftMark(await isVerified(deps.sql, "nft", contract), d?.verified)
   const lines = [
-    `<b>${escapeHtml(name)}${d?.verified ? " ✓" : ""} · OpenSea</b>`,
+    `<b>${escapeHtml(name)}${mark} · OpenSea</b>`,
     "",
     ...renderRows(rows),
     ...(stats ? [] : [PARTIAL]),
@@ -311,7 +314,7 @@ async function sendUpcomingCard(ctx: Context, deps: BotDeps, contract: string): 
     thread: threadOf(ctx),
     imageKey: card.imageKey,
     imageUrl: card.imageUrl,
-    html: renderNftAlert(card),
+    html: renderNftAlert(card, await isVerified(deps.sql, "nft", contract)),
     reply_markup: nftAlertKeyboard(card, {
       chatType: ctx.chat!.type,
       linksBase: deps.linksBase,
@@ -458,8 +461,9 @@ export async function itemCard(
     rows.push([clean(t.type, 24).toLowerCase(), clean(t.value, 40)])
   // Labels pad to two past the longest.
   const w = Math.max(9, ...rows.map(([l]) => l.length + 2))
+  const mark = nftMark(await isVerified(deps.sql, "nft", contract), base.verified)
   const lines = [
-    `<b>${escapeHtml(stateName(st, contract))}${base.verified ? " ✓" : ""} #${escapeHtml(tokenId)} · OpenSea</b>`,
+    `<b>${escapeHtml(stateName(st, contract))}${mark} #${escapeHtml(tokenId)} · OpenSea</b>`,
     "",
     ...(noRank ? [NO_RANK] : []),
     ...rows.map(([l, v]) => `<code>${escapeHtml(l.padEnd(w))}${escapeHtml(v)}</code>`),

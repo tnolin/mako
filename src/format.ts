@@ -1,5 +1,8 @@
 const CONTROL = /[\p{Cc}‎‏‪-‮⁦-⁩]/gu
 
+/** Characters that could pass for the verified badge or OpenSea's check, with the emoji selector after them. */
+const CHECK_LIKE = /[✓✔☑✅√🗸🗹]\ufe0f*/gu
+
 /** HTML-escapes text for Telegram's HTML parse mode. */
 export function escapeHtml(s: string): string {
   return s
@@ -9,10 +12,10 @@ export function escapeHtml(s: string): string {
     .replaceAll('"', "&quot;")
 }
 
-/** Creator-written text: strips control and bidi characters, trims, cuts to `max` code points. */
+/** Creator-written text: strips control, bidi and check-like characters, trims, cuts to `max` code points. */
 export function clean(s: string | null | undefined, max: number): string {
   if (!s) return ""
-  const chars = [...s.replace(CONTROL, "").trim()]
+  const chars = [...s.replace(CONTROL, "").replace(CHECK_LIKE, "").trim()]
   return chars.length > max ? `${chars.slice(0, max - 1).join("")}…` : chars.join("")
 }
 

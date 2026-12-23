@@ -12,6 +12,7 @@ import { registerNft } from "../../menus/nft"
 import { registerStart } from "../../menus/start"
 import { registerToken } from "../../menus/token"
 import { registerUpcoming } from "../../menus/upcoming"
+import { registerVerify } from "../../menus/verify"
 import { registerWatches } from "../../menus/watches"
 import { registerWatchlist } from "../../menus/watchlist"
 
@@ -49,6 +50,7 @@ export function createBot(deps: BotDeps & { token: string; botInfo?: UserFromGet
   })
   registerUpcoming(bot, deps)
   registerLive(bot, deps)
+  registerVerify(bot, deps)
   registerAnnounce(bot, deps)
   registerStart(bot, deps)
   registerMain(bot, deps)

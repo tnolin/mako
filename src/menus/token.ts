@@ -7,7 +7,7 @@ import { bondOf, cursorBlock, DAY_BLOCKS, launchOf, swapsOf, tradesOf } from "..
 import { matchCollection } from "../nft/match"
 import { classify } from "../platforms/telegram/errors"
 import { CAPTION_MAX, captionLength } from "../platforms/telegram/images"
-import { optional, renderRows, tradeUrl } from "../platforms/telegram/render"
+import { badge, optional, renderRows, tradeUrl } from "../platforms/telegram/render"
 import { btn, findAddress, type Kb, link, show, stateBtn, threadOf } from "../platforms/telegram/ui"
 import { pointsLine } from "../points"
 import { deepestPool, isPoolId, latestPerPool, poolMcap, STATE_VIEWS, swapLiquidity } from "../pool"
@@ -16,6 +16,7 @@ import { hooksRow } from "../rules/hooks-row"
 import { acrossQuotes, devCounts, fills, windowStats, windowVolumeText } from "../rules/stats"
 import { searchTokens } from "../tokens"
 import { findUpcomingByName } from "../upcoming"
+import { isVerified } from "../verified"
 import { REFRESH_COOLDOWN_MS, refreshCooldown } from "./cooldown"
 import { LOOKUP_UNAVAILABLE, NOT_FOUND } from "./copy"
 import type { BotDeps } from "./deps"
@@ -73,7 +74,7 @@ async function dexTokenCard(deps: BotDeps, ca: string): Promise<TokenCard | null
   if (t.trades24h) rows.push(["trades", `${buysSells(t.trades24h.buys, t.trades24h.sells)} (24h)`])
   if (t.poolCreatedAt !== null) rows.push(["pool age", age(now - t.poolCreatedAt)])
   const lines = [
-    `<b>$${escapeHtml(t.ticker)}</b>`,
+    `<b>$${escapeHtml(t.ticker)}</b>${badge(await isVerified(deps.sql, "token", ca))}`,
     `${escapeHtml(t.name)} · DexScreener`,
     "",
     ...renderRows(rows),
@@ -163,7 +164,7 @@ export async function tokenCard(deps: BotDeps, ca: string): Promise<TokenCard | 
   const card = makeCard("new", "", l.p, rows, creatorLinks(l.p))
   const desc = clean(l.p.description, 200)
   const lines = [
-    `<b>$${escapeHtml(card.ticker)}</b>`,
+    `<b>$${escapeHtml(card.ticker)}</b>${badge(await isVerified(sql, "token", ca))}`,
     `${escapeHtml(card.name)} · ${escapeHtml(card.launchpad)}`,
     ...optional(pointsLine(card.points)),
     "",

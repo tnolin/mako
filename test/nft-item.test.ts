@@ -6,6 +6,7 @@ import { ethText } from "../src/nft/card"
 import { createItemReader, type ItemReader, USER_LOOKUPS_PER_MIN } from "../src/nft/opensea"
 import { loadNftState, type NftState } from "../src/nft/state"
 import { createBot } from "../src/platforms/telegram/bot"
+import { VERIFIED_BADGE } from "../src/points"
 import type { Prices } from "../src/prices"
 import { insertEvents, resetDb } from "./helpers/db"
 import { nftCollection, nftSale, nftStats } from "./helpers/events"
@@ -418,7 +419,7 @@ describe("NFT card", () => {
     const m = h.last("sendPhoto") ?? h.last("sendMessage")!
     const text = (m.caption ?? m.text) as string
     expect(text.split("\n").slice(0, 8)).toEqual([
-      "<b>WIRED ✓ #4164 · OpenSea</b>",
+      `<b>WIRED ${VERIFIED_BADGE} #4164 · OpenSea</b>`,
       "",
       // The labels pad to two past the longest ("breed inspiration" in this item's traits).
       `<code>${"rank".padEnd(19)}752 / 999</code>`,
@@ -489,7 +490,7 @@ describe("NFT card", () => {
   it("opens from a pasted item link and from the pick-list callback", async () => {
     await boot()
     await h.text(`https://opensea.io/item/ink/${WIRED}/4164`)
-    expect(h.last("sendPhoto")!.caption).toContain("<b>WIRED ✓ #4164 · OpenSea</b>")
+    expect(h.last("sendPhoto")!.caption).toContain(`<b>WIRED ${VERIFIED_BADGE} #4164 · OpenSea</b>`)
     h.clear()
     await h.tap(`ni:${WIRED}:77`)
     expect(h.last("sendPhoto")!.caption).toContain("#77")
@@ -558,16 +559,20 @@ describe("NFT card", () => {
   })
 
   it("sends the live card and the NFT card without waiting for Telegram to answer the tap", async () => {
+    // Without the spacing between OpenSea requests, the two cards take well under the waits below.
+    await sql`update indexer.opensea_budget set min_interval_ms = 0`
     await boot()
-    let release!: (v: boolean) => void
-    h.on("answerCallbackQuery", () => new Promise((r) => (release = r)))
-    const within = (p: Promise<unknown>) =>
-      Promise.race([p, new Promise((r) => setTimeout(r, 1000))])
-    await within(h.tap(`nc:${ELSE}:t24`))
-    expect(h.last("sendPhoto")?.caption).toContain("Elsewhere")
-    await within(h.tap(`ni:${WIRED}:4164`))
-    expect(h.last("sendPhoto")?.caption).toContain("#4164")
-    release(true)
+    const release: ((v: boolean) => void)[] = []
+    h.on("answerCallbackQuery", () => new Promise((r) => release.push(r)))
+    // A tap resolves only once its answer does, so each card is awaited instead of its tap.
+    const card = (text: string) =>
+      vi.waitFor(() => expect(h.last("sendPhoto")?.caption).toContain(text), { timeout: 4000 })
+    const live = h.tap(`nc:${ELSE}:t24`)
+    await card("Elsewhere")
+    const item = h.tap(`ni:${WIRED}:4164`)
+    await card("#4164")
+    for (const r of release) r(true)
+    await Promise.all([live, item])
   })
 
   it("uploads an item's new image again, and shares one upload between items with the same image", async () => {

@@ -7,6 +7,7 @@ import { EMPTY } from "../src/menus/lists"
 import { REFRESH_COOLDOWN_MS, refreshCooldown, tokenCard } from "../src/menus/token"
 import { createNftState } from "../src/nft/state"
 import { createBot } from "../src/platforms/telegram/bot"
+import { VERIFIED_BADGE } from "../src/points"
 import { UNISWAP_V4_POOL_MANAGER } from "../src/pool"
 import type { Prices } from "../src/prices"
 import { WIRED, WIRED_BUY, WIRED_POOL, WIRED_SQRT_PRICE, WIRED_TOKEN } from "./helpers/chimera"
@@ -862,7 +863,12 @@ describe("Hookit token card", () => {
     await h.text(`/t ${HKT.token}`)
     const m = h.last("sendPhoto") ?? h.last("sendMessage")!
     const text = (m.caption ?? m.text) as string
-    expect(lines(text).slice(0, 4)).toEqual(["<b>$HKT</b>", "HOOKIT · Hookit", HOOKIT_POINTS, ""])
+    expect(lines(text).slice(0, 4)).toEqual([
+      `<b>$HKT</b> ${VERIFIED_BADGE}`,
+      "HOOKIT · Hookit",
+      HOOKIT_POINTS,
+      "",
+    ])
     expect(lines(text).slice(4, 8)).toEqual([
       "<code>mcap      $250K</code>",
       "<code>liquidity $40.0K</code>",
@@ -1003,7 +1009,7 @@ describe("Chimera token card", () => {
     const m = h.last("sendPhoto") ?? h.last("sendMessage")!
     const text = (m.caption ?? m.text) as string
     const lines = text.split("\n")
-    expect(lines[0]).toBe("<b>$WIRED</b>")
+    expect(lines[0]).toBe(`<b>$WIRED</b> ${VERIFIED_BADGE}`)
     expect(lines[1]).toBe("WIRED · Chimera")
     expect(lines).toContain("<code>mcap      $2.2M</code>")
     expect(lines).toContain("<code>liquidity $205K</code>")

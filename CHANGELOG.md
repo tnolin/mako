@@ -2,6 +2,18 @@
 
 Notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.19.0] - 2026-12-23
+
+### Added
+
+- A verified badge after the ticker on token cards and after the name on NFT cards, for established tokens and collections and for those confirmed with `/live`.
+- Operator commands `/verify <address>` and `/unverify <address>` add and remove the badge.
+
+### Changed
+
+- Check marks such as ✓ and ✅ are removed from token and collection names, tickers and descriptions.
+- A collection with the verified badge no longer shows OpenSea's ✓ as well.
+
 ## [0.18.0] - 2026-12-23
 
 ### Added

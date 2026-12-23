@@ -27,6 +27,7 @@ import { createSend } from "./platforms/telegram/send"
 import { setButtonColours } from "./platforms/telegram/ui"
 import { DEFAULT_RPC, rpcBlockNumber } from "./rpc"
 import { initSentry } from "./sentry"
+import { isVerified } from "./verified"
 
 const env = process.env
 const need = (k: string): string => {
@@ -102,7 +103,13 @@ const stopReminders = startReminders({ sql, nft: () => nftState.current, prices,
 const notify = createNotify({ sql, api: bot.api, botUsername, log })
 const stopSender = startSender({
   sql,
-  send: createSend(bot.api, { linksBase, botUsername, images, viewer: createViewer(sql) }),
+  send: createSend(bot.api, {
+    linksBase,
+    botUsername,
+    images,
+    viewer: createViewer(sql),
+    verified: (kind, address) => isVerified(sql, kind, address),
+  }),
   notify,
   log,
   report,

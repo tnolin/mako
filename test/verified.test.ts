@@ -13,7 +13,7 @@ import { addr, launch, nftCollection, nftDrop, nftStats } from "./helpers/events
 import { testImages } from "./helpers/images"
 import { OPERATOR, upcomingBot } from "./helpers/upcoming"
 
-const BADGE = '<tg-emoji emoji-id="6150023203684098422">✔️</tg-emoji>'
+const BADGE = '<tg-emoji emoji-id="6152068016138887422">✔️</tg-emoji>'
 const MIGRATION = readFileSync("src/migrations/0015_verified.sql", "utf8")
 /** Hex letters, so a mixed-case form differs from the stored one. */
 const TOKEN = addr(0xabc1)

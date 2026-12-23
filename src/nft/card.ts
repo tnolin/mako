@@ -54,6 +54,17 @@ export const walletText = (a: string): string =>
 export const stateName = (st: CollectionState | null | undefined, contract: string): string =>
   clean(st?.col?.name, 64) || clean(st?.nftxLaunch?.tokenName, 64) || shortAddr(contract)
 
+/** Every name and symbol the state knows for a collection and the token launched with it. */
+export const collectionNames = (
+  st: CollectionState | null | undefined,
+): (string | null | undefined)[] => [
+  st?.col?.name,
+  st?.launch?.tokenName,
+  st?.launch?.tokenSymbol,
+  st?.nftxLaunch?.tokenName,
+  st?.nftxLaunch?.tokenSymbol,
+]
+
 /** Dollars: cents under $10, the usual money style above. */
 export const usdText = (n: number): string => (n < 10 ? `$${n.toFixed(2)}` : usd(n))
 

@@ -90,7 +90,7 @@ it("reads no event past maxId and leaves the cursor at the last one it read", as
   expect(await cursor()).toBe(ids[0])
   expect(await pollOnce(deps({ maxId: ids[0] }))).toBe(0)
   expect(await pollOnce(deps())).toBe(1)
-  expect(await byChat()).toEqual({ "101": ["new:pending", "bonding:pending"] })
+  expect(await byChat()).toEqual({ "101": ["new:pending", "big:pending", "bonding:pending"] })
 })
 
 it("routes to feeds, DM watchers, groups with topics and channels, minus mutes", async () => {
@@ -109,10 +109,10 @@ it("routes to feeds, DM watchers, groups with topics and channels, minus mutes",
   await insertEvents(sql, [L, trade({ soldBps: 8100, quoteAmount: eth(0.5) })])
   await pollOnce(deps())
   expect(await byChat()).toEqual({
-    "101": ["bonding:pending", "new:pending"],
-    "102": ["bonding:pending"],
-    "-1001": ["bonding:pending", "new:pending"],
-    "-1002": ["bonding:pending", "new:pending"],
+    "101": ["big:pending", "bonding:pending", "new:pending"],
+    "102": ["big:pending", "bonding:pending"],
+    "-1001": ["big:pending", "bonding:pending", "new:pending"],
+    "-1002": ["big:pending", "bonding:pending", "new:pending"],
   })
   const rows = await listDeliveries(sql)
   expect(rows.find((r) => r.chat_id === "-1001" && r.alert === "new")?.thread_id).toBe(9)
@@ -163,10 +163,10 @@ it("applies each chat's BIG threshold and keeps the highest BONDING mark it has"
     rows.filter((r) => r.chat_id === id && r.alert !== "new").map((r) => r.dedupe_key)
   expect(mine("201")).toEqual([])
   expect(mine("202")).toEqual([expect.stringMatching(/^big:/)])
-  expect(mine("203")).toEqual([`bonding:5000:${L.token}`])
+  expect(mine("203")).toEqual([expect.stringMatching(/^big:/), `bonding:5000:${L.token}`])
 })
 
-it("prefers PUMPING over BIG for one trade, and honours the 60-minute PUMPING cooldown", async () => {
+it("sends BIG beside PUMPING for one trade, and honours the 60-minute PUMPING cooldown", async () => {
   const s = basicPreset("private")
   await addUser(sql, 301, {
     ...s,
@@ -179,7 +179,8 @@ it("prefers PUMPING over BIG for one trade, and honours the 60-minute PUMPING co
   ])
   await pollOnce(deps())
   const alerts = (await listDeliveries(sql)).filter((r) => r.alert !== "new").map((r) => r.alert)
-  expect(alerts.sort()).toEqual(["big", "pumping"]) // first trade PUMPING, second BIG during the cooldown
+  // The first trade sends both; the second only BIG, during the PUMPING cooldown.
+  expect(alerts.sort()).toEqual(["big", "big", "pumping"])
 })
 
 it("supersedes pending BONDING when the token bonds, in the same or a later batch", async () => {
@@ -346,16 +347,16 @@ const pumpOnly = () => {
 }
 const pumpTrade = () => trade({ soldBps: 2000, quoteAmount: eth(0.5), blockTimestamp: T0 + 60 })
 
-it("keeps one PUMPING and no BIG when a batch is re-run after a crash", async () => {
+it("keeps one PUMPING and one BIG when a batch is re-run after a crash", async () => {
   await addUser(sql, 1001, pumpOnly())
   await insertEvents(sql, [L, pumpTrade()])
   await pollOnce(deps())
   await initCursor(sql, "0")
   await pollOnce(deps())
-  expect((await byChat())["1001"]).toEqual(["new:pending", "pumping:pending"])
+  expect((await byChat())["1001"]).toEqual(["big:pending", "new:pending", "pumping:pending"])
 })
 
-it("keeps one PUMPING and no BIG when a reorg re-inserts the trade", async () => {
+it("keeps one PUMPING and one BIG when a reorg re-inserts the trade", async () => {
   await addUser(sql, 1002, pumpOnly())
   const events = [L, pumpTrade()]
   await insertEvents(sql, events)
@@ -363,7 +364,7 @@ it("keeps one PUMPING and no BIG when a reorg re-inserts the trade", async () =>
   await sql`delete from indexer.events`
   await insertEvents(sql, events)
   await pollOnce(deps())
-  expect((await byChat())["1002"]).toEqual(["new:pending", "pumping:pending"])
+  expect((await byChat())["1002"]).toEqual(["big:pending", "new:pending", "pumping:pending"])
 })
 
 it("fails the batch on a database error and leaves the cursor where it was", async () => {

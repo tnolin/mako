@@ -18,12 +18,14 @@ import {
 } from "../history"
 import type { TokenLaunchpads } from "../launchpads"
 import type { Logger } from "../log"
+import { collectionNames } from "../nft/card"
 import { loadNftState, type NftState } from "../nft/state"
 import type { Prices } from "../prices"
 import type { DevHolds, HoldsReq } from "../rpc"
 import { type Candidate, rulesFor, withDevHolds } from "../rules/index"
 import { PumpArm } from "../rules/pump-arm"
 import { PRIORITY } from "../settings"
+import { upcomingHold } from "../upcoming"
 import { applyPatch, type CardPatch, cardPatch, type ReleasedPump } from "./details"
 import {
   FLOOD_WINDOW_S,
@@ -345,11 +347,23 @@ async function processBatch(
     if (ev.p.type === "launchpad.details")
       patches.push(await cardPatch(sql, ev as Row<LaunchDetailsEvent>, log))
   }
-  const flooded = launches.filter((l) => starts.has(l.id))
-  const tokens = [...cands.map((c) => c.target), ...flooded.map((l) => l.p.token)]
+  const held = await upcomingHold(sql)
+  const shown = cands.filter(
+    (c) =>
+      !held(
+        c.target,
+        "contract" in c.card
+          ? [c.card.name, ...collectionNames(nft.get(c.target))]
+          : [c.card.name, c.card.ticker],
+      ),
+  )
+  const flooded = launches.filter(
+    (l) => starts.has(l.id) && !held(l.p.token, [l.p.name, l.p.ticker]),
+  )
+  const tokens = [...shown.map((c) => c.target), ...flooded.map((l) => l.p.token)]
   const aud = await loadAudience(sql, [...new Set(tokens)], now())
   const pumps = (deps.pumpArm ?? new PumpArm()).draft()
-  const deliveries = route(cands, aud, pumps)
+  const deliveries = route(shown, aud, pumps)
   const listed = await detailLinks(
     sql,
     flooded.map((l) => l.p.token),

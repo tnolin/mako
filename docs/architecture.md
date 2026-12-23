@@ -93,12 +93,13 @@ Alert settings are edited in the user's DM, for the user and for each group or c
 **Routing**
 
 - Muted first: a muted token or collection never sends anything, and a token or collection is watched, muted or neither.
+- While a launch added with `/upcoming` is listed, no alert goes to any chat for a token or collection whose name, ticker or symbol contains the launch's name (ADR 0036). The addresses confirmed with `/live` are exempt.
 - An All collections alert reaches a chat when the collection passes MAKO's quality checks and the alert is on, or when the chat watches the collection. A watch ignores the switch and the quality checks, and keeps the thresholds.
 - A Watched only alert reaches a chat only when it watches the collection, the alert is on and the thresholds hold.
 - A user's token watch sends every token alert except NEW TOKEN. A group's token watch does the same, with the group's BONDING marks and BIG BUY/SELL percentage. Bonded PUMPING uses the watcher's own threshold and skips the market cap minimum.
 - MCAP TARGET goes only to the user or chat whose target fired, beside any other alert for the same event, and clears the target in the same transaction as the delivery.
 - Links only (off by default, ADR 0035) skips NEW TOKEN, or every token alert, for a token without an X, Telegram or website link. It never applies to a token the chat watches. In a filtered chat, the alerts of a token whose links follow its launch send after its pending NEW TOKEN, which takes their priority. A filtered Sentry alert from the first 60 seconds after launch is held until the links arrive, or dropped at 60 seconds. Released alerts send after the token's NEW TOKEN.
-- One alert per event per chat, the highest priority first. Paused and topic routes apply to every kind.
+- One alert per event per chat, the highest priority first. BIG BUY/SELL (ADR 0036), MCAP TARGET and the alerts a collection turning real owes are sent beside it. Paused and topic routes apply to every kind.
 - Defaults depend on the chat type: the All collections alerts are on in DMs and off in groups and channels. The Watched only alerts are on everywhere except SOLD.
 - At most 3 UNDER FLOOR or RARE LISTING alerts per collection per chat per hour, and one FLOOR MOVE per collection and direction per chat every 6 hours. UNDER FLOOR and RARE LISTING need a floor read within 15 minutes of the listing (ADR 0018).
 - Priorities, from first to last: DEV SELL; BONDED, MCAP TARGET, SOLD OUT, AUCTION ENDED; BONDING, MINT STARTING, AUCTION LIVE, MINT REMINDER, AUCTION ENDING SOON, RARE LISTING; PUMPING, UPCOMING MINT, MINTED, UNDER FLOOR, SWEEP, BIG SALE, NEW COLLECTION, UPCOMING AUCTION, MINIMUM BID RAISED; BIG BUY/SELL, FLOOR MOVE; NEW TOKEN, SOLD.

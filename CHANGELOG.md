@@ -2,6 +2,12 @@
 
 Notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.19.1] - 2026-12-23
+
+### Changed
+
+- The verified badge comes from the MAKO Verified emoji pack.
+
 ## [0.19.0] - 2026-12-23
 
 ### Added

@@ -20,7 +20,7 @@ const PROGRAMS = {
 const EMOJI = '<tg-emoji emoji-id="6145509094271755747">🟣</tg-emoji>'
 
 /** Follows the ticker or name of a verified token or collection; the check shows where Telegram has no custom emoji. */
-export const VERIFIED_BADGE = '<tg-emoji emoji-id="6150023203684098422">✔️</tg-emoji>'
+export const VERIFIED_BADGE = '<tg-emoji emoji-id="6152068016138887422">✔️</tg-emoji>'
 
 export function pointsOf(l: Pick<LaunchEvent, "launchpad" | "poolManager">): Points | undefined {
   if (l.launchpad === "hookit") return "hookit"

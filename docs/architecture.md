@@ -141,6 +141,10 @@ A currency with no fresh price shows no dollar value.
 
 The operator (`OPERATOR_TELEGRAM_ID`) adds a launch by name with `/upcoming` and confirms its addresses with `/live`, both in a private chat with the bot. Users and groups watch it by name before it has an address. Confirming stores the addresses, makes normal token and NFT watches from every watch, and queues one GO LIVE card per watcher at the highest priority. See [ADR 0034](adr/0034-upcoming-launch-watch.md).
 
+## Verified badge
+
+Token and NFT cards for an address in `bot.verified` carry a custom emoji badge after the ticker or name. `/live` adds the addresses it confirms, and the operator adds or removes one with `/verify <address>` and `/unverify <address>` in a private chat with the bot. See [ADR 0038](adr/0038-verified-badge.md).
+
 ## Announcements
 
 The operator sends announcements in a private chat with the bot. Anyone else gets the reply for an unknown command. See [ADR 0037](adr/0037-operator-announcements.md).
@@ -228,6 +232,7 @@ The bot owns the `bot` schema in the same Postgres as the indexer. It reads `ind
 | `upcoming_watches` | A user's or a chat's watch of a launch by slug |
 | `upcoming_followers` | The watchers a confirmed launch was sent to, and which of their watches Confirm made |
 | `dex_tokens` | Name, ticker, image and links of watched or muted tokens with no launch event |
+| `verified` | Token and collection addresses whose cards carry the verified badge |
 | `token_images` | The Telegram file id of each uploaded token image |
 | `state` | Key-value state such as the poller cursor and the NFT alerts start time |
 

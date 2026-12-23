@@ -36,6 +36,7 @@ it("creates the bot schema once", async () => {
     "upcoming_watches",
     "user_actions",
     "users",
+    "verified",
   ])
 })
 

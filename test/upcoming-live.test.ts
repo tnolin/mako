@@ -513,6 +513,28 @@ describe("after the launch", () => {
   }
 })
 
+describe("verification", () => {
+  const verified = async () =>
+    (
+      await sql<{ kind: string; address: string }[]>`
+        select kind, address from bot.verified where address = any(${[TOKEN, NFT, OTHER_TOKEN, OTHER_NFT]})
+        order by address, kind`
+    ).map((r) => `${r.kind}:${r.address}`)
+
+  it("/live verifies both addresses, and only on Confirm", async () => {
+    await preview(`Example Worlds ${POST} ${TOKEN} ${NFT}`)
+    expect(await verified()).toEqual([])
+    await confirm()
+    expect(await verified()).toEqual([`token:${TOKEN}`, `nft:${NFT}`])
+  })
+
+  it("a correction verifies the new address and removes the one it replaces", async () => {
+    await confirm(`Example Worlds ${POST} ${TOKEN}`)
+    await confirm(`Example Worlds ${POST} ${OTHER_TOKEN} ${OTHER_NFT}`)
+    expect(await verified()).toEqual([`token:${OTHER_TOKEN}`, `nft:${OTHER_NFT}`])
+  })
+})
+
 describe("correction", () => {
   it("a new address replaces the stored one and sends ADDRESS CORRECTED", async () => {
     const u1 = await addUser(sql, 201)

@@ -6,7 +6,7 @@ import { escapeHtml, safeUrl } from "../../format"
 import { DEXSCREENER } from "../../launchpads"
 import { type NftAlertCard, shortAddr } from "../../nft/card"
 import { safeSlug } from "../../nft/nftx"
-import { pointsLine } from "../../points"
+import { pointsLine, VERIFIED_BADGE } from "../../points"
 import { btnOn, stateBtn } from "./ui"
 
 /** A line that may be absent, as zero or one list entries. */
@@ -37,13 +37,20 @@ function tradeLinks(trade: NonNullable<Card["trade"]>): string | null {
   return links.length > 0 ? links.join(" · ") : null
 }
 
+/** ` <badge>` after a verified token's ticker or collection's name. */
+export const badge = (verified: boolean): string => (verified ? ` ${VERIFIED_BADGE}` : "")
+
+/** MAKO's badge, or OpenSea's ✓ for a collection only OpenSea verifies. */
+export const nftMark = (verified: boolean, openSea: boolean | undefined): string =>
+  verified ? badge(true) : openSea ? " ✓" : ""
+
 /** Alert HTML: title line, ticker line, name line, one <code> row per line, CA, links. Every creator-written string is escaped here. */
-export function renderCard(card: Card): string {
+export function renderCard(card: Card, verified = false): string {
   const rows = renderRows(card.rows)
   const trade = card.trade && tradeLinks(card.trade)
   const lines = [
     `<b>${escapeHtml(card.title)}</b>`,
-    `$${escapeHtml(card.ticker)}`,
+    `$${escapeHtml(card.ticker)}${badge(verified)}`,
     `${escapeHtml(card.name)} · ${escapeHtml(card.launchpad)}`,
     ...optional(pointsLine(card.points)),
     "",
@@ -63,8 +70,8 @@ export function renderCard(card: Card): string {
   return lines.join("\n")
 }
 
-/** An NFT alert: bold title, `Name ✓ · OpenSea`, one <code> row per line, CA (and any token address), links. */
-export function renderNftAlert(card: NftAlertCard): string {
+/** An NFT alert: bold title, `Name <badge or ✓> · OpenSea`, one <code> row per line, CA (and any token address), links. */
+export function renderNftAlert(card: NftAlertCard, verified = false): string {
   // An NFTX card has no address lines: View opens the collection on NFTX.
   const addrs: [string, string][] =
     card.link === "nftx" ? [] : [["CA", card.contract], ...card.extra]
@@ -72,7 +79,7 @@ export function renderNftAlert(card: NftAlertCard): string {
   const width = addrs.length < 2 ? 5 : Math.max(...addrs.map(([l]) => l.length)) + 2
   const lines = [
     `<b>${escapeHtml(card.title)}</b>`,
-    `${escapeHtml(card.name)}${card.verified ? " ✓" : ""} · ${escapeHtml(card.marketplace)}`,
+    `${escapeHtml(card.name)}${nftMark(verified, card.verified)} · ${escapeHtml(card.marketplace)}`,
     "",
     ...renderRows(card.rows),
     ...renderWarnings(card.warnings),

@@ -1,0 +1,50 @@
+-- Tokens and collections whose cards carry the verified badge. Addresses are lowercase. The rows below are
+-- established Ink tokens and collections; /live, /verify and /unverify change the list afterwards.
+create table if not exists bot.verified (
+  kind text not null check (kind in ('token', 'nft')),
+  address text not null check (address = lower(address)),
+  added_at timestamptz not null default now(),
+  primary key (kind, address)
+);
+
+insert into bot.verified (kind, address) values
+  ('token', '0xcf010ba185fd6ee6027b141e2c32614d673f8258'),
+  ('token', '0xc7d264d906b488ef6660005af5450c979f58006c'),
+  ('token', '0xfe858a0dd13db45cc11e89902b44e139865e2012'),
+  ('token', '0x33fff28d963ecd1af7bfcffd271b688a137d46b8'),
+  ('token', '0x0606fc632ee812ba970af72f8489baaa443c4b98'),
+  ('token', '0xd95b9a5fa7c2708fd4fe0e07e59bde1ef35b194a'),
+  ('token', '0xbff795017ea6f7fbb2cc30cba4a22d123901ef79'),
+  ('token', '0x3cb52df6c7e75943f00f413f768c8a7c5875bf3f'),
+  ('token', '0xd52263cb939df449fe30dd5b9f1ee0680b88a068'),
+  ('token', '0x856f113a919221191cd95fb684e938674ac48a10'),
+  ('token', '0xc5366ff5961f147c019b7dbea2906086a4d654f5'),
+  ('nft', '0x69b56842c64bbeaa58a7b7659761059e34147be1'),
+  ('nft', '0x7c701c0148e0e965065aa05e008ac9341e6efc6c'),
+  ('nft', '0x46625e7de9894d83fca49e79cb53b5c25550ce99'),
+  ('nft', '0xf0eb4d1ee2278b0874fb68af83e6443c04af7300'),
+  ('nft', '0x3ea71c6abde8a1b3cf6e5683761a7378b4e9e448'),
+  ('nft', '0x1caf206358ccf6f4afb2ccc0fdbd275cdc8ed106'),
+  ('nft', '0xfffbd67f37e1e9fd9d9ebef9b687daa72a33da64'),
+  ('nft', '0x2bfd28383996a0717f50819d1a51bd2cea6f929d'),
+  ('nft', '0xc28f88e0bf86c800350ba5ad75269db2199106a4'),
+  ('nft', '0x02de143ffc91c9c4f55c00e35e54ae8eb59bb0f8'),
+  ('nft', '0x29177a91b8e2faff6e1a54bfcc8e82271d7faedb'),
+  ('nft', '0x25aa78ab6785a4b0aeff5c170998992fd958d43d'),
+  ('nft', '0x10fd6c82613d78d3cea33940d15f2af2020e3638'),
+  ('nft', '0x17c700f1e302069ee01249aa4c2313371f993b57'),
+  ('nft', '0xe1b5b19214d27999fea3082e6a3d00a1d39fcac1'),
+  ('nft', '0xdef180eab658e2f2255f2961f3694353003d06a0'),
+  ('nft', '0x0e4aa738d2cbe8c1f3d4e46a1f1af33611365a5f'),
+  ('nft', '0xd0282f4cb5c6fe4e3f2fecacfcb9477f42ce8c78'),
+  ('nft', '0x63febfa0a5474803f4261a1628763b1b2cc3ab83'),
+  ('nft', '0x77ffb009c5d5914e870f6c4a4523dbb96b2f9def'),
+  ('nft', '0x4d243f15743f6df7c832fcd5ee9a3e8453d47a4b'),
+  ('nft', '0x96d2640b91dfd42b118ae6b181133b81526907e9'),
+  ('nft', '0xd4ff4ab9286aff65c89c9df61323e5994b5f78d1'),
+  ('nft', '0x3132e1e8c7a46638b2df26b9252ac5d88d9e04c5'),
+  ('nft', '0x8451e40245a60544377d9492f6239000e3879020'),
+  ('nft', '0x1dc9a006785c7c280da676d3916aa29307b9d9f5'),
+  ('nft', '0xb7c8e0ead646f0a466cdb5a6305b96997409916c'),
+  ('nft', '0x9234d821c10b72e09c594f882f1d5dacf2621006')
+on conflict do nothing;

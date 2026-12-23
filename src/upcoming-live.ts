@@ -176,9 +176,20 @@ export async function confirmLaunch(
       on conflict do nothing`
     await tx`delete from bot.upcoming_watches where slug = ${l.slug}`
 
+    for (const [kind, address] of [
+      ["token", l.token],
+      ["nft", l.nft],
+    ] as const)
+      if (address)
+        await tx`insert into bot.verified (kind, address) values (${kind}, ${address}) on conflict do nothing`
+
     if (corrected) {
       const oldToken = cur.token && cur.token !== l.token ? cur.token : null
       const oldNft = cur.nft && cur.nft !== l.nft ? cur.nft : null
+      // A replaced address was not the official one, so it loses the badge.
+      if (oldToken)
+        await tx`delete from bot.verified where kind = 'token' and address = ${oldToken}`
+      if (oldNft) await tx`delete from bot.verified where kind = 'nft' and address = ${oldNft}`
       if (oldToken) {
         await tx`
           delete from bot.subscriptions s using bot.upcoming_followers f

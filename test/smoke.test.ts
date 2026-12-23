@@ -13,6 +13,7 @@ import { createBot } from "../src/platforms/telegram/bot"
 import { createSend } from "../src/platforms/telegram/send"
 import { UNISWAP_V4_POOL_MANAGER } from "../src/pool"
 import type { Prices } from "../src/prices"
+import { isVerified } from "../src/verified"
 import { addUser } from "./helpers/bot"
 import {
   WIRED,
@@ -145,6 +146,7 @@ describe("smoke run", () => {
       botUsername: BOT_INFO.username,
       images: t.images,
       viewer: createViewer(sql),
+      verified: (kind, address) => isVerified(sql, kind, address),
     })(row as never)
     const sent = h.calls[0]!
 

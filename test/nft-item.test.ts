@@ -6,6 +6,7 @@ import { ethText } from "../src/nft/card"
 import { createItemReader, type ItemReader, USER_LOOKUPS_PER_MIN } from "../src/nft/opensea"
 import { loadNftState, type NftState } from "../src/nft/state"
 import { createBot } from "../src/platforms/telegram/bot"
+import { VERIFIED_BADGE } from "../src/points"
 import type { Prices } from "../src/prices"
 import { insertEvents, resetDb } from "./helpers/db"
 import { nftCollection, nftSale, nftStats } from "./helpers/events"
@@ -418,7 +419,7 @@ describe("NFT card", () => {
     const m = h.last("sendPhoto") ?? h.last("sendMessage")!
     const text = (m.caption ?? m.text) as string
     expect(text.split("\n").slice(0, 8)).toEqual([
-      "<b>WIRED ✓ #4164 · OpenSea</b>",
+      `<b>WIRED ${VERIFIED_BADGE} #4164 · OpenSea</b>`,
       "",
       // The labels pad to two past the longest ("breed inspiration" in this item's traits).
       `<code>${"rank".padEnd(19)}752 / 999</code>`,
@@ -489,7 +490,7 @@ describe("NFT card", () => {
   it("opens from a pasted item link and from the pick-list callback", async () => {
     await boot()
     await h.text(`https://opensea.io/item/ink/${WIRED}/4164`)
-    expect(h.last("sendPhoto")!.caption).toContain("<b>WIRED ✓ #4164 · OpenSea</b>")
+    expect(h.last("sendPhoto")!.caption).toContain(`<b>WIRED ${VERIFIED_BADGE} #4164 · OpenSea</b>`)
     h.clear()
     await h.tap(`ni:${WIRED}:77`)
     expect(h.last("sendPhoto")!.caption).toContain("#77")

@@ -225,9 +225,10 @@ export function registerAnnounce(bot: Bot, deps: BotDeps): void {
       await ctx.reply(`Sending announcement #${id} to ${reach(a.audience, counts)}.`)
       return
     }
-    const refused = await undeletable(deps, a)
-    if (refused || !a) return void (await ctx.reply(refused!))
     await answer()
+    const refused = await undeletable(deps, a)
+    if (refused) return void (await ctx.reply(refused))
+    if (!a) return
     if (deleting.has(id)) return
     deleting.add(id)
     await deps.sql`

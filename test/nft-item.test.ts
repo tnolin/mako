@@ -559,16 +559,20 @@ describe("NFT card", () => {
   })
 
   it("sends the live card and the NFT card without waiting for Telegram to answer the tap", async () => {
+    // Without the spacing between OpenSea requests, the two cards take well under the waits below.
+    await sql`update indexer.opensea_budget set min_interval_ms = 0`
     await boot()
-    let release!: (v: boolean) => void
-    h.on("answerCallbackQuery", () => new Promise((r) => (release = r)))
-    const within = (p: Promise<unknown>) =>
-      Promise.race([p, new Promise((r) => setTimeout(r, 1000))])
-    await within(h.tap(`nc:${ELSE}:t24`))
-    expect(h.last("sendPhoto")?.caption).toContain("Elsewhere")
-    await within(h.tap(`ni:${WIRED}:4164`))
-    expect(h.last("sendPhoto")?.caption).toContain("#4164")
-    release(true)
+    const release: ((v: boolean) => void)[] = []
+    h.on("answerCallbackQuery", () => new Promise((r) => release.push(r)))
+    // A tap resolves only once its answer does, so each card is awaited instead of its tap.
+    const card = (text: string) =>
+      vi.waitFor(() => expect(h.last("sendPhoto")?.caption).toContain(text), { timeout: 4000 })
+    const live = h.tap(`nc:${ELSE}:t24`)
+    await card("Elsewhere")
+    const item = h.tap(`ni:${WIRED}:4164`)
+    await card("#4164")
+    for (const r of release) r(true)
+    await Promise.all([live, item])
   })
 
   it("uploads an item's new image again, and shares one upload between items with the same image", async () => {

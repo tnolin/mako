@@ -129,8 +129,15 @@ async function unannounce(ctx: Context, deps: BotDeps, args: string) {
   })
 }
 
-/** Deletes one message, unpinning it first. False when it is still there and another try may work. */
-async function remove(ctx: Context, pin: boolean, m: Sent): Promise<boolean> {
+/**
+ * Deletes one message, unpinning it first. "unreachable" when no later try can reach it: the user blocked MAKO, or
+ * the group removed it or moved to a new chat id. "failed" when it is still there and another try may work.
+ */
+async function remove(
+  ctx: Context,
+  pin: boolean,
+  m: Sent,
+): Promise<"deleted" | "unreachable" | "failed"> {
   const chat = Number(m.chatId)
   const message = Number(m.messageId)
   for (let attempt = 0; attempt < 5; attempt++) {
@@ -138,14 +145,16 @@ async function remove(ctx: Context, pin: boolean, m: Sent): Promise<boolean> {
       if (pin && (m.chatType === "group" || m.chatType === "supergroup"))
         await ctx.api.unpinChatMessage(chat, message).catch(() => {})
       await ctx.api.deleteMessage(chat, message)
-      return true
+      return "deleted"
     } catch (err) {
       const f = classify(err)
-      if (f.kind !== "retry_after") return /message to delete not found/i.test(f.description)
+      if (["blocked", "removed", "migrated"].includes(f.kind)) return "unreachable"
+      if (f.kind !== "retry_after")
+        return /message to delete not found/i.test(f.description) ? "deleted" : "failed"
       await sleep((f.retryAfter ?? 5) * 1000)
     }
   }
-  return false
+  return "failed"
 }
 
 /**
@@ -154,23 +163,28 @@ async function remove(ctx: Context, pin: boolean, m: Sent): Promise<boolean> {
  */
 async function deleteEverywhere(ctx: Context, deps: BotDeps, a: Announcement) {
   const tried = new Set<string>()
-  let deleted = 0
-  let failed = 0
+  const n = { deleted: 0, unreachable: 0, failed: 0 }
   // Read again after each pass: a message that was being sent when the run started is found by the next one.
   for (;;) {
     const batch = (await delivered(deps, a.id)).filter((m) => !tried.has(m.id))
     if (batch.length === 0) break
     for (const m of batch) {
       tried.add(m.id)
-      if (await remove(ctx, a.pin, m)) {
-        deleted++
+      const outcome = await remove(ctx, a.pin, m)
+      n[outcome]++
+      if (outcome !== "failed")
         await deps.sql`update bot.deliveries set message_id = null where id = ${m.id}`
-      } else failed++
       await sleep(DELETE_GAP_MS)
     }
   }
   await ctx.reply(
-    `Deleted from ${count(deleted, "chat")}.${failed ? ` ${failed} could not be deleted; send /unannounce ${a.id} to try again.` : ""}`,
+    [
+      `Deleted from ${count(n.deleted, "chat")}.`,
+      n.unreachable ? `${count(n.unreachable, "chat")} can no longer be reached.` : "",
+      n.failed ? `${n.failed} could not be deleted; send /unannounce ${a.id} to try again.` : "",
+    ]
+      .filter(Boolean)
+      .join(" "),
   )
 }
 

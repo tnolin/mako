@@ -149,7 +149,7 @@ The operator sends announcements in a private chat with the bot. Anyone else get
 | --- | --- |
 | `/announce <dm\|groups\|channels\|all> [pin]` | Previews the message on the lines after the command, or in a photo's caption, with a count of the chats it reaches. Buttons: Send test to me, Send, Cancel. Send expires after 10 minutes and works once. |
 | `/announcements` | The last 10: audience, messages sent, failed and blocked, taps per button, and whether it was deleted |
-| `/unannounce <number>` | After Confirm, deletes the message from every chat it reached and unpins it. Telegram allows this for 48 hours. |
+| `/unannounce <number>` | After Confirm, deletes the message from every chat it reached and unpins it. Chats that blocked or removed MAKO, or moved to a new chat id, are reported as unreachable. Telegram allows this for 48 hours. |
 
 - Audiences can be comma-joined, for example `dm,groups`. Groups and channels that are paused or removed, users who blocked MAKO and chats with Announcements off are left out.
 - `pin` pins the message, without a notification, in groups where MAKO has the right to pin.

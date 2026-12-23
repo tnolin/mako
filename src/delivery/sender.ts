@@ -37,11 +37,12 @@ export function createSender(deps: SenderDeps) {
   const recent: number[] = []
   let summarizedAt = Number.NEGATIVE_INFINITY
 
-  const dropPending = (chatId: string, thread?: number | null) =>
-    thread === undefined
-      ? sql`update bot.deliveries set status = 'skipped', summarized = true where chat_id = ${chatId} and status = 'pending'`
-      : sql`update bot.deliveries set status = 'skipped', summarized = true
-            where chat_id = ${chatId} and status = 'pending' and thread_id is not distinct from ${thread}`
+  /** Skips what is queued for a chat. A queued announcement keeps the reason, which /announcements counts. */
+  const dropPending = (chatId: string, reason: string, thread?: number | null) => sql`
+    update bot.deliveries set status = 'skipped', summarized = true,
+      error = case when alert = 'announce' then ${reason} else error end
+    where chat_id = ${chatId} and status = 'pending'
+      ${thread === undefined ? sql`` : sql`and thread_id is not distinct from ${thread}`}`
 
   /**
    * Skips alerts past their window. One that was queued in time and waited out its window was crowded out by
@@ -119,18 +120,18 @@ export function createSender(deps: SenderDeps) {
     }
   }
 
-  async function topicBroken(r: PendingRow) {
+  async function topicBroken(r: PendingRow, reason: string) {
     const [c] = await sql<
       { kind: ChatType; settings: unknown }[]
     >`select kind, settings from bot.chats where chat_id = ${r.chat_id}`
     const s = readSettings(c?.settings, c?.kind ?? "supergroup")
     if ((r.thread_id ?? null) === (s.thread ?? null)) {
       await sql`update bot.chats set active = false, paused_reason = 'topic' where chat_id = ${r.chat_id}`
-      await dropPending(r.chat_id)
+      await dropPending(r.chat_id, reason)
     } else {
       s.pausedRoutes = [...new Set([...(s.pausedRoutes ?? []), r.alert as AlertKind])]
       await sql`update bot.chats set settings = ${sql.json(s as unknown as postgres.JSONValue)} where chat_id = ${r.chat_id}`
-      await dropPending(r.chat_id, r.thread_id)
+      await dropPending(r.chat_id, reason, r.thread_id)
     }
     await notify(r.chat_id, `topic:${r.alert}`, { alert: r.alert as AlertKind })
   }
@@ -188,10 +189,11 @@ export function createSender(deps: SenderDeps) {
       r.chat_type === "private" && ["removed", "rights", "topic"].includes(res.kind)
         ? "blocked"
         : res.kind
+    const reason = `${kind}: ${res.description}`
     if (r.alert === "announce" && ["blocked", "removed", "rights", "topic"].includes(kind)) {
       // Kept with its reason for /announcements, before the chat's queue is dropped below.
       await sql`
-        update bot.deliveries set status = 'skipped', summarized = true, error = ${`${kind}: ${res.description}`}
+        update bot.deliveries set status = 'skipped', summarized = true, error = ${reason}
         where id = ${r.id}`
       // An announcement goes to the main thread. A closed main thread says nothing about the alerts' topics.
       if (kind === "topic") return
@@ -219,20 +221,20 @@ export function createSender(deps: SenderDeps) {
       }
       case "blocked":
         await sql`update bot.users set blocked_at = now() where platform_user_id = ${r.chat_id}`
-        await dropPending(r.chat_id)
+        await dropPending(r.chat_id, reason)
         return
       case "removed":
         await sql`update bot.chats set removed_at = now(), active = false where chat_id = ${r.chat_id}`
-        await dropPending(r.chat_id)
+        await dropPending(r.chat_id, reason)
         await notify(r.chat_id, "removed")
         return
       case "rights":
         await sql`update bot.chats set active = false, paused_reason = 'rights' where chat_id = ${r.chat_id}`
-        await dropPending(r.chat_id)
+        await dropPending(r.chat_id, reason)
         await notify(r.chat_id, "rights")
         return
       case "topic":
-        await topicBroken(r)
+        await topicBroken(r, reason)
         return
       case "migrated":
         if (res.migrateTo === undefined) {

@@ -440,6 +440,108 @@ describe("preview and send", () => {
     expect((await unannounce()).text).toContain("1 chat")
   })
 
+  it("treats a chat it can no longer reach as done, not as a failure", async () => {
+    await sentAll()
+    const ask = await unannounce()
+    h.on("deleteMessage", (p) => {
+      if (p.chat_id === 1) return { error: "Forbidden: bot was blocked by the user" }
+      if (p.chat_id === CHANNEL) return { error: "Bad Request: chat not found" }
+      return {
+        error: "Bad Request: group chat was upgraded to a supergroup chat",
+        parameters: { migrate_to_chat_id: -100999 },
+      }
+    })
+    await h.tap(tapData(ask, "Confirm"), { from: OPERATOR })
+    await vi.waitFor(() =>
+      expect(h.last("sendMessage")!.text).toBe(
+        "Deleted from 0 chats. 3 chats can no longer be reached.",
+      ),
+    )
+    expect((await unannounce()).text).toContain("already deleted")
+  })
+
+  it("counts an announcement dropped because another alert found the chat unreachable", async () => {
+    await send(await announce("Big news", "all"))
+    for (const [chat, kind] of [
+      [1, "private"],
+      [GROUP, "supergroup"],
+      [CHANNEL, "channel"],
+    ] as const)
+      await sql`
+        insert into bot.deliveries (chat_id, chat_type, alert, dedupe_key, priority, event_ts, card)
+        values (${chat}, ${kind}, 'new', ${`n${chat}`}, ${PRIORITY.new}, now(), ${json({ type: "text", html: "alert" })})`
+    const errors: Record<number, string> = {
+      1: "Forbidden: bot was blocked by the user",
+      [GROUP]: "Forbidden: bot was kicked from the supergroup chat",
+      [CHANNEL]: "Bad Request: not enough rights to send text messages to the chat",
+    }
+    h.on("sendMessage", (p) =>
+      p.text === "alert" ? { error: errors[p.chat_id as number]! } : { message_id: 5 },
+    )
+    await drain()
+    h.clear()
+    await h.text("/announcements", { from: OPERATOR })
+    expect(h.last("sendMessage")!.text).toContain("0 sent · 2 failed · 1 blocked")
+  })
+
+  it("counts an announcement dropped because a closed topic paused the chat", async () => {
+    await send(await announce("Big news", "groups"))
+    await sql`
+      insert into bot.deliveries (chat_id, chat_type, alert, dedupe_key, priority, event_ts, card)
+      values (${GROUP}, 'supergroup', 'new', 'n', ${PRIORITY.new}, now(), ${json({ type: "text", html: "alert" })})`
+    h.on("sendMessage", (p) =>
+      p.text === "alert" ? { error: "Bad Request: TOPIC_CLOSED" } : { message_id: 5 },
+    )
+    await drain()
+    h.clear()
+    await h.text("/announcements", { from: OPERATOR })
+    expect(h.last("sendMessage")!.text).toContain("0 sent · 1 failed · 0 blocked")
+  })
+
+  it("counts an announcement still queued when MAKO is removed from the chat", async () => {
+    await send(await announce("Big news", "groups"))
+    await h.update({
+      my_chat_member: {
+        chat: { id: GROUP, type: "supergroup", title: "G" },
+        from: { id: 1, is_bot: false, first_name: "A" },
+        date: 0,
+        old_chat_member: { status: "member", user: BOT_INFO },
+        new_chat_member: { status: "left", user: BOT_INFO },
+      },
+    })
+    h.clear()
+    await h.text("/announcements", { from: OPERATOR })
+    expect(h.last("sendMessage")!.text).toContain("0 sent · 1 failed · 0 blocked")
+  })
+
+  it("leaves skipped announcements out of the throttled notice", async () => {
+    for (const age of [20, 30, 40])
+      await sql`
+        insert into bot.deliveries (chat_id, chat_type, alert, dedupe_key, priority, event_ts, card, status, created_at)
+        values (${GROUP}, 'supergroup', 'summary', ${`s${age}`}, ${PRIORITY.summary}, now(), ${json({ type: "text", html: "s" })},
+                'sent', now() - ${age} * interval '1 minute')`
+    for (const [alert, key] of [
+      ["announce", "announce:8"],
+      ["announce", "announce:9"],
+      ["new", "n"],
+    ])
+      await sql`
+        insert into bot.deliveries (chat_id, chat_type, alert, dedupe_key, priority, event_ts, card, status, summarized)
+        values (${GROUP}, 'supergroup', ${alert!}, ${key!}, 5, now(), ${json({ type: "text", html: "x" })},
+                'skipped', ${alert === "announce"})`
+    const notify = vi.fn(async () => {})
+    await createSender({
+      sql,
+      send: async () => ({ ok: true }),
+      notify,
+      log: () => {},
+      report: () => {},
+    }).tick()
+    expect(notify.mock.calls).toEqual([
+      [String(GROUP), "throttled", expect.objectContaining({ top: "new", total: 1 })],
+    ])
+  })
+
   it("cancels what is still queued", async () => {
     await send(await announce("Big news", "dm"))
     const ask = await unannounce()

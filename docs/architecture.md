@@ -153,8 +153,8 @@ The operator sends announcements in a private chat with the bot. Anyone else get
 
 - Audiences can be comma-joined, for example `dm,groups`. Groups and channels that are paused or removed, users who blocked MAKO and chats with Announcements off are left out.
 - `pin` pins the message, without a notification, in groups where MAKO has the right to pin.
-- Bold, italic, underline, code and inline links are kept. A text is at most 4096 characters and a caption 1024.
-- Trailing lines reading `button: <label> | <https link>` become link buttons: at most 2, labels of at most 24 characters. A link to a platform with a referral code gets the code.
+- Bold, italic, underline, code and links, bare or inline, are kept. A text is at most 4096 characters and a caption 1024.
+- Trailing lines reading `button: <label> | <https link>` become link buttons: at most 2, labels of at most 24 characters. A link to a platform with a referral code gets the code, in the text and on a button.
 - A group gets the message in its main thread.
 - Every DM's Settings screen and every group's and channel's settings screen has an Announcements row, On by default.
 

@@ -203,6 +203,24 @@ describe("parsing", () => {
     )
   })
 
+  it("adds the referral code to a bare link in the message", () => {
+    vi.stubEnv("INKYPUMP_REF_CODE", "MAKO")
+    const url = (text: string, word: string) =>
+      announcementHtml(
+        text,
+        [{ type: "url", offset: text.indexOf(word), length: word.length }],
+        0,
+        text.length,
+      )
+    const full = "https://inkypump.com/ink/trade/0x1"
+    expect(url(`Buy ${full} now`, full)).toBe(`Buy <a href="${full}?ref=MAKO">${full}</a> now`)
+    // Telegram also marks a link typed without its scheme.
+    expect(url("inkypump.com/ink", "inkypump.com/ink")).toBe(
+      '<a href="https://inkypump.com/ink?ref=MAKO">inkypump.com/ink</a>',
+    )
+    vi.unstubAllEnvs()
+  })
+
   it("adds the referral code to a link on a platform that has one", () => {
     const env = { INKYPUMP_REF_CODE: "MAKO" }
     expect(withReferral("https://inkypump.com/ink/trade/0x1", env)).toBe(
@@ -615,6 +633,32 @@ describe("preview and send", () => {
     )
     await h.text("/announcements", { from: OPERATOR })
     expect(h.last("sendMessage")!.text).toContain("Taps: Go 1 · Buy 1")
+  })
+})
+
+describe("indexes", () => {
+  it("finds an announcement's messages and taps without reading the whole tables", async () => {
+    await sql`
+      insert into bot.deliveries (chat_id, chat_type, alert, dedupe_key, priority, event_ts, card)
+      select g, 'private', 'new', 'n' || g, 1, now(), '{}' from generate_series(1, 20000) g`
+    await sql`
+      insert into bot.user_actions (chat_type, action, token)
+      select 'private', 'nft_click', g::text from generate_series(1, 20000) g`
+    await sql`analyze bot.deliveries, bot.user_actions`
+    const plan = async (query: string) =>
+      (await sql.unsafe(`explain ${query}`)).map((r) => r["QUERY PLAN"]).join("\n")
+    const mine = "from bot.deliveries where alert = 'announce' and dedupe_key = 'announce:1'"
+    expect(await plan(`select status, count(*) ${mine} group by status`)).toContain(
+      "deliveries_announce",
+    )
+    expect(
+      await plan(`select id ${mine} and status = 'sent' and message_id is not null`),
+    ).toContain("deliveries_announce")
+    expect(
+      await plan(
+        "select count(*) from bot.user_actions where action = 'announce_click' and token = '1'",
+      ),
+    ).toContain("user_actions_announce")
   })
 })
 

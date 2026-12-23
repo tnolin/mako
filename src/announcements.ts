@@ -25,8 +25,8 @@ type Entity = { type: string; offset: number; length: number; url?: string }
 const TAGS: Record<string, string> = { bold: "b", italic: "i", underline: "u" }
 
 /**
- * `text` between `from` and `to` as HTML with its bold, italic, underline, code and inline link entities; everything
- * else is escaped. Tags are closed and reopened at every entity boundary, so overlapping entities stay well formed.
+ * `text` between `from` and `to` as HTML with its bold, italic, underline, code and link entities; everything else
+ * is escaped. Every link, bare or inline, carries the referral code of its platform. Tags are closed and reopened at every entity boundary, so overlapping entities stay well formed.
  */
 export function announcementHtml(
   text: string,
@@ -35,7 +35,8 @@ export function announcementHtml(
   to: number,
 ): string {
   const kept = (entities ?? []).filter(
-    (e) => e.type in TAGS || e.type === "code" || (e.type === "text_link" && e.url),
+    (e) =>
+      e.type in TAGS || e.type === "code" || e.type === "url" || (e.type === "text_link" && e.url),
   )
   const cuts = [...new Set([from, to, ...kept.flatMap((e) => [e.offset, e.offset + e.length])])]
     .filter((c) => c >= from && c <= to)
@@ -50,7 +51,13 @@ export function announcementHtml(
     else {
       for (const [type, tag] of Object.entries(TAGS).reverse())
         if (on.some((e) => e.type === type)) part = `<${tag}>${part}</${tag}>`
-      const url = on.find((e) => e.type === "text_link")?.url
+      const link = on.find((e) => e.type === "text_link" || e.type === "url")
+      // A bare link is its own target, and may be typed without a scheme.
+      let url = link?.url
+      if (link?.type === "url") {
+        url = text.slice(link.offset, link.offset + link.length)
+        if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(url)) url = `https://${url}`
+      }
       if (url)
         part = `<a href="${escapeHtml(withReferral(url)).replaceAll('"', "&quot;")}">${part}</a>`
     }

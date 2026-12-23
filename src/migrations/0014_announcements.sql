@@ -11,3 +11,7 @@ create table bot.announcements (
   sent_at timestamptz,
   deleted_at timestamptz
 );
+
+-- Totals and /unannounce find an announcement's messages and taps by its number.
+create index deliveries_announce on bot.deliveries (dedupe_key) where alert = 'announce';
+create index user_actions_announce on bot.user_actions (token) where action = 'announce_click';

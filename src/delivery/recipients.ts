@@ -338,19 +338,19 @@ export function route(
     for (const u of aud.users) {
       if (muters?.has(u.userId)) continue
       const watching = watchers?.has(u.userId) ?? false
-      const c = best(
+      for (const c of picks(
         cs.filter(
           (c) =>
             (feedAccepts(u.settings, c) || (watching && watchAccepts(u.settings, c))) &&
             passesLinks(u.settings, c, watching) &&
             !cooling(u.chatId, c),
         ),
-      )
-      if (c) push(c, u.chatId, "private", null, u.settings, watching)
+      ))
+        push(c, u.chatId, "private", null, u.settings, watching)
     }
     for (const ch of aud.chats) {
       const watching = chatWatchers?.has(ch.chatId) ?? false
-      const c = best(
+      for (const c of picks(
         cs.filter(
           (c) =>
             (feedAccepts(ch.settings, c) || (watching && chatWatchAccepts(ch.settings, c))) &&
@@ -358,13 +358,13 @@ export function route(
             passesLinks(ch.settings, c, watching) &&
             !cooling(ch.chatId, c),
         ),
-      )
-      if (!c) continue
-      const thread =
-        ch.chatType === "channel"
-          ? null
-          : (ch.settings.routes?.[c.alert] ?? ch.settings.thread ?? null)
-      push(c, ch.chatId, ch.chatType, thread, ch.settings, watching)
+      )) {
+        const thread =
+          ch.chatType === "channel"
+            ? null
+            : (ch.settings.routes?.[c.alert] ?? ch.settings.thread ?? null)
+        push(c, ch.chatId, ch.chatType, thread, ch.settings, watching)
+      }
     }
   }
   return out

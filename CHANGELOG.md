@@ -2,6 +2,16 @@
 
 Notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow [Semantic Versioning](https://semver.org/).
 
+## [0.17.1] - 2026-12-23
+
+### Changed
+
+- While a launch added with `/upcoming` is listed, no alert is sent for another token or NFT collection whose name, ticker or symbol contains its name. After `/live`, the confirmed addresses alert as usual.
+
+### Fixed
+
+- A trade that makes a BIG BUY or BIG SELL and another alert, such as PUMPING or BONDING, now sends both.
+
 ## [0.17.0] - 2026-12-22
 
 ### Added

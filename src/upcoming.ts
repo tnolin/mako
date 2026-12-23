@@ -20,6 +20,26 @@ export function slugOf(name: string): string {
 /** The letters and digits of a typed name, for comparing it with a launch's slug: case, spaces and punctuation drop out. */
 export const nameKey = (text: string): string => text.toLowerCase().replace(/[^a-z0-9]+/g, "")
 
+/** Whether alerts of this token or collection are held: `names` are its name, ticker and symbols. */
+export type UpcomingHold = (target: string, names: (string | null | undefined)[]) => boolean
+
+/**
+ * Holds every token and collection with a name that contains the name of a launch in bot.upcoming, so copies of an
+ * announced launch are not alerted. The confirmed addresses of a live launch are never held. Read once per batch.
+ */
+export async function upcomingHold(sql: Sql): Promise<UpcomingHold> {
+  const rows = await sql<{ name: string; token: string | null; nft: string | null }[]>`
+    select name, token, nft from bot.upcoming`
+  const keys = rows.map((r) => nameKey(r.name)).filter((k) => k !== "")
+  const confirmed = new Set(rows.flatMap((r) => [r.token, r.nft]))
+  return (target, names) =>
+    !confirmed.has(target) &&
+    names.some((n) => {
+      const key = nameKey(n ?? "")
+      return keys.some((k) => key.includes(k))
+    })
+}
+
 /** An `https` URL on `x.com` or `www.x.com`, or null. */
 export function xUrl(raw: string): string | null {
   const u = httpsUrl(raw)

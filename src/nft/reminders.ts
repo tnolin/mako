@@ -5,7 +5,8 @@ import { clean, count, inText, utcDate, utcTime } from "../format"
 import type { Logger } from "../log"
 import { NATIVE, type Prices } from "../prices"
 import { PRIORITY } from "../settings"
-import { ethText, makeNftAlertCard, type NftAlertCard } from "./card"
+import { upcomingHold } from "../upcoming"
+import { collectionNames, ethText, makeNftAlertCard, type NftAlertCard } from "./card"
 import { AUCTION_REMINDER_LEAD_S, isTeamStage, REMINDER_LEAD_S } from "./policy"
 import { endingSoonCard } from "./rules/auction"
 import { mintMarket } from "./rules/mint"
@@ -100,8 +101,10 @@ export async function queueReminders(deps: RemindersDeps): Promise<void> {
   if (!nft) return
   const now = (deps.now ?? nowS)()
   const lead = REMINDER_LEAD_S
+  const held = await upcomingHold(deps.sql)
   for (const st of nft.upcoming(now, lead + WINDOW_S)) {
     const drop = st.drop!
+    if (held(drop.contract, collectionNames(st))) continue
     for (const stage of drop.stages) {
       const ahead = stage.startTime - now
       if (isTeamStage(stage) || ahead < lead - WINDOW_S || ahead > lead + WINDOW_S) continue
@@ -116,6 +119,7 @@ export async function queueReminders(deps: RemindersDeps): Promise<void> {
   }
   for (const st of nft.auctionsEnding(now, AUCTION_REMINDER_LEAD_S, WINDOW_S)) {
     const a = st.auction!
+    if (held(a.contract, collectionNames(st))) continue
     const rate = deps.prices.usd(NATIVE)
     await queueDm(
       deps.sql,

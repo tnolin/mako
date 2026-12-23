@@ -272,6 +272,14 @@ describe("AUCTION ENDING SOON scheduler", () => {
     ])
   })
 
+  it("queues none for a collection named after an upcoming launch", async () => {
+    await remind(sql, await addUser(sql, 101), LD)
+    await sql`insert into bot.upcoming (slug, name, x_url)
+      values ('held', ${fx.lilDudes.collection.name}, 'https://x.com/example')`
+    await queue(hourBefore)
+    expect(await ending()).toEqual([])
+  })
+
   it("shows ETH only without a fresh price", async () => {
     await remind(sql, await addUser(sql, 101), LD)
     await queue(hourBefore, noPrices)

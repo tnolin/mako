@@ -68,6 +68,7 @@ export function big(t: TradeCtx): Candidate[] {
       target: p.token,
       dedupeKey: `big:${p.txHash}:${p.logIndex}`,
       priority: PRIORITY.big,
+      separate: true,
       eventTs: p.blockTimestamp,
       sizeBps,
       card: bigCard(l, p, t.prices, [
@@ -102,6 +103,7 @@ export function bigSwap(s: SwapCtx): Candidate[] {
       target: p.token,
       dedupeKey: `big:${p.txHash}:${p.logIndex}`,
       priority: PRIORITY.big,
+      separate: true,
       eventTs: p.blockTimestamp,
       sizeBps,
       card: bigCard(l, p, s.prices, [

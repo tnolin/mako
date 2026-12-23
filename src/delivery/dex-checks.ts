@@ -7,6 +7,7 @@ import { dexPumping, dexTarget, type History, readCheck } from "../rules/dex"
 import { targetHits } from "../rules/mcap"
 import { PumpArm } from "../rules/pump-arm"
 import type { Candidate } from "../rules/types"
+import { upcomingHold } from "../upcoming"
 import { write } from "./poller"
 import { loadAudience, route } from "./recipients"
 
@@ -99,10 +100,11 @@ export function createDexChecks(deps: DexCheckDeps) {
       ).map((r) => r.target),
     )
     const cands: Candidate[] = []
+    const held = await upcomingHold(sql)
     for (const t of tokens) {
       const { history, healthy, reading } = readCheck(histories.get(t.address), t, ts)
       histories.set(t.address, history)
-      if (!healthy || !reading) continue
+      if (!healthy || !reading || held(t.address, [t.name, t.ticker])) continue
       // Route takes one alert per event and chat, so every check of a token is its own event.
       const eventId = String(++seq)
       cands.push(dexPumping(t, reading, ts, eventId))

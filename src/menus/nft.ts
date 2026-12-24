@@ -30,7 +30,13 @@ import type { CollectionState } from "../nft/state"
 import { viewerState } from "../nft/watches"
 import { classify } from "../platforms/telegram/errors"
 import { CAPTION_MAX } from "../platforms/telegram/images"
-import { nftAlertKeyboard, nftMark, renderNftAlert, renderRows } from "../platforms/telegram/render"
+import {
+  nftAlertKeyboard,
+  nftMark,
+  optional,
+  renderNftAlert,
+  renderRows,
+} from "../platforms/telegram/render"
 import {
   btn,
   chosenBtn,
@@ -41,6 +47,7 @@ import {
   stateBtn,
   threadOf,
 } from "../platforms/telegram/ui"
+import { nftPointsOf, pointsLine } from "../points"
 import { NATIVE } from "../prices"
 import { findUpcomingByName } from "../upcoming"
 import { isVerified } from "../verified"
@@ -169,6 +176,7 @@ export async function collectionCard(
   const mark = nftMark(await isVerified(deps.sql, "nft", contract), base.verified)
   const lines = [
     `<b>${escapeHtml(stateName(st, contract))}${mark} · ${market}</b>`,
+    ...optional(pointsLine(base.points)),
     "",
     ...renderRows(rows),
     "",
@@ -251,6 +259,7 @@ async function sendLiveCard(ctx: Context, deps: BotDeps, contract: string): Prom
   const mark = nftMark(await isVerified(deps.sql, "nft", contract), d?.verified)
   const lines = [
     `<b>${escapeHtml(name)}${mark} · OpenSea</b>`,
+    ...optional(pointsLine(nftPointsOf(contract))),
     "",
     ...renderRows(rows),
     ...(stats ? [] : [PARTIAL]),
@@ -464,6 +473,7 @@ export async function itemCard(
   const mark = nftMark(await isVerified(deps.sql, "nft", contract), base.verified)
   const lines = [
     `<b>${escapeHtml(stateName(st, contract))}${mark} #${escapeHtml(tokenId)} · OpenSea</b>`,
+    ...optional(pointsLine(base.points)),
     "",
     ...(noRank ? [NO_RANK] : []),
     ...rows.map(([l, v]) => `<code>${escapeHtml(l.padEnd(w))}${escapeHtml(v)}</code>`),

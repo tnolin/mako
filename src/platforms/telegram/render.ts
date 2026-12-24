@@ -80,6 +80,7 @@ export function renderNftAlert(card: NftAlertCard, verified = false): string {
   const lines = [
     `<b>${escapeHtml(card.title)}</b>`,
     `${escapeHtml(card.name)}${nftMark(verified, card.verified)} · ${escapeHtml(card.marketplace)}`,
+    ...optional(pointsLine(card.points)),
     "",
     ...renderRows(card.rows),
     ...renderWarnings(card.warnings),

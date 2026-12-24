@@ -137,6 +137,13 @@ A currency with no fresh price shows no dollar value.
 
 **USD gates:** the PUMPING feed minimum, the $1,000 pool BIG minimum and MCAP TARGET need a current USD price for the quote asset (ADR 0022). Without one, bonded PUMPING reaches watchers only, and pool BIG BUY/SELL and MCAP TARGET send nothing to anyone, watchers included.
 
+## Points line
+
+A card whose trades earn Ink Points has a bold line under its name line that links the program. `src/points.ts` picks it:
+
+- Token cards: Hookit tokens and Sentry V5 tokens. Sell alerts carry none.
+- NFT cards and alerts: the Primordia and WIRED collections, matched by contract address.
+
 ## Upcoming launches
 
 The operator (`OPERATOR_TELEGRAM_ID`) adds a launch by name with `/upcoming` and confirms its addresses with `/live`, both in a private chat with the bot. Users and groups watch it by name before it has an address. Confirming stores the addresses, makes normal token and NFT watches from every watch, and queues one GO LIVE card per watcher at the highest priority. See [ADR 0034](adr/0034-upcoming-launch-watch.md).

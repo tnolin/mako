@@ -6,7 +6,7 @@ import { ethText } from "../src/nft/card"
 import { createItemReader, type ItemReader, USER_LOOKUPS_PER_MIN } from "../src/nft/opensea"
 import { loadNftState, type NftState } from "../src/nft/state"
 import { createBot } from "../src/platforms/telegram/bot"
-import { VERIFIED_BADGE } from "../src/points"
+import { pointsLine, VERIFIED_BADGE } from "../src/points"
 import type { Prices } from "../src/prices"
 import { insertEvents, resetDb } from "./helpers/db"
 import { nftCollection, nftSale, nftStats } from "./helpers/events"
@@ -418,8 +418,9 @@ describe("NFT card", () => {
     await h.text("/nft wiredonink 4164")
     const m = h.last("sendPhoto") ?? h.last("sendMessage")!
     const text = (m.caption ?? m.text) as string
-    expect(text.split("\n").slice(0, 8)).toEqual([
+    expect(text.split("\n").slice(0, 9)).toEqual([
       `<b>WIRED ${VERIFIED_BADGE} #4164 · OpenSea</b>`,
+      pointsLine("wired"),
       "",
       // The labels pad to two past the longest ("breed inspiration" in this item's traits).
       `<code>${"rank".padEnd(19)}752 / 999</code>`,

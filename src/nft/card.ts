@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto"
 import type { NftCollectionEvent } from "@ink-indexer/events"
 import { clean, safeUrl, usd } from "../format"
+import { nftPointsOf, type Points } from "../points"
 import type { AlertKind, TokenAlert } from "../settings"
 import { NFTX_LOCKER, safeSlug } from "./nftx"
 import type { CollectionState } from "./state"
@@ -16,6 +17,8 @@ export type NftAlertCard = {
   name: string
   /** OpenSea marks the collection verified: ` ✓` after the name. */
   verified: boolean
+  /** The collection's points program. Absent without one. */
+  points?: Points
   marketplace: "OpenSea" | "Chimera" | "NFTX"
   /**
    * Where View and Buy go. A card queued before NFTX support has no `link` and reads as OpenSea.
@@ -143,11 +146,13 @@ export function makeNftAlertCard(
   const contract = col?.contract ?? opts.contract ?? ""
   const item = opts.tokenId !== undefined && opts.imageUrl ? opts.imageUrl : null
   const links = collectionLinks(col?.links)
+  const points = nftPointsOf(contract)
   return {
     alert,
     title,
     name: clean(col?.name, 64) || shortAddr(contract),
     verified: col?.safelist === "verified",
+    ...(points ? { points } : {}),
     marketplace:
       opts.market === "nftx"
         ? "NFTX"

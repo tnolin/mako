@@ -2,6 +2,7 @@ import { afterAll, beforeEach, describe, expect, inject, it, vi } from "vitest"
 import type { Sql } from "../src/db"
 import { NOT_FOUND } from "../src/menus/copy"
 import type { NftAlertCard } from "../src/nft/card"
+import type { ItemReader } from "../src/nft/opensea"
 import { mintRules } from "../src/nft/rules/mint"
 import { loadNftState, type NftState } from "../src/nft/state"
 import { watch } from "../src/nft/watches"
@@ -39,7 +40,7 @@ async function boot(events: Parameters<typeof insertEvents>[1]) {
   const ids = await insertEvents(sql, events)
   state = await loadNftState(sql, ids.at(-1) ?? "0")
 }
-function mkBot() {
+function mkBot(items?: ItemReader) {
   h = harness(
     createBot({
       token: "1:test",
@@ -52,6 +53,7 @@ function mkBot() {
       images: img.images,
       nft: () => state,
       now: () => NOW,
+      ...(items ? { items } : {}),
     }),
   )
 }
@@ -98,6 +100,40 @@ function hornet() {
     }),
   ]
 }
+
+describe.each([
+  ["0xcf485f69af7c7e797335279727263d1caade2134", "https://primordia.ink/app.html", "PRIM"],
+  [
+    "0x7c701c0148e0e965065aa05e008ac9341e6efc6c",
+    "https://www.wired.art/docs/ink-points.md",
+    "WIRED",
+  ],
+] as const)("points line on the NFT cards of %s", (contract, url, name) => {
+  const line = `<a href="${url}">Earns ${name} Ink Points</a></b>`
+  const lines = (): string[] => {
+    const m = h.last("sendPhoto") ?? h.last("sendMessage")!
+    return ((m.caption ?? m.text) as string).split("\n")
+  }
+
+  it("is under the name line on the collection card and the NFT card", async () => {
+    await boot([nftCollection({ contract }), nftStats({ contract })])
+    mkBot()
+    for (const command of [`/nft ${contract}`, `/nft ${contract} 5`]) {
+      h.clear()
+      await h.text(command)
+      expect(lines()[1]).toContain(line)
+      expect(lines()[2]).toBe("")
+    }
+  })
+
+  it("is under the name line on a card read live from OpenSea", async () => {
+    await boot([nftCollection()])
+    mkBot({ collection: async () => "unavailable" } as unknown as ItemReader)
+    await h.tap(`nc:${contract}`)
+    expect(lines()[1]).toContain(line)
+    expect(lines()[2]).toBe("")
+  })
+})
 
 describe("collection card", () => {
   it("reads Minting now while a mint runs, with no stage or price, and leaves the row out once it stopped", async () => {

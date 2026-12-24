@@ -4,6 +4,8 @@ Notable changes are listed here. The format follows [Keep a Changelog](https://k
 
 ## [Unreleased]
 
+## [0.17.2] - 2026-12-24
+
 ### Added
 
 - Primordia and WIRED NFT cards say they earn Ink Points, with a link to each program.

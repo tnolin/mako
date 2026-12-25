@@ -152,6 +152,10 @@ The operator (`OPERATOR_TELEGRAM_ID`) adds a launch by name with `/upcoming` and
 
 Token and NFT cards for an address in `bot.verified` carry a custom emoji badge after the ticker or name. `/live` adds the addresses it confirms, and the operator adds or removes one with `/verify <address>` and `/unverify <address>` in a private chat with the bot. See [ADR 0038](adr/0038-verified-badge.md).
 
+## Flagged tokens
+
+`src/warnings.ts` lists token addresses with a confirmed contract fault, each with its warning. Every card for a listed address, alerts and `/t` alike, shows the warning above its rows, below the name and points lines, and has no Trade or Chart button. Addresses are matched without regard to letter case, never by ticker. See [ADR 0039](adr/0039-flagged-token-warning.md).
+
 ## Announcements
 
 The operator sends announcements in a private chat with the bot. Anyone else gets the reply for an unknown command. See [ADR 0037](adr/0037-operator-announcements.md).
@@ -187,7 +191,7 @@ Tokens and NFTs list the discovery screens: Hot now, Near bonding and Recently b
 
 **Buttons:** an active state is green and reads Watching, Muted or Reminder set; tapping it undoes it. Alert switches are green when on and grey when off. Group buttons never change state: Watch and Remind me open the user's DM.
 
-**Token card buttons:** Trade, Watch, Refresh, Explorer. A token with no launch event has Chart, which opens DexScreener, in place of Trade.
+**Token card buttons:** Trade, Watch, Refresh, Explorer. A token with no launch event has Chart, which opens DexScreener, in place of Trade. A flagged token has neither.
 **NFT collection card buttons:** the 1h, 24h, 7d and 30d windows, Watch, Recent sales, View.
 **Group settings** open in the admin's DM from `/setup`'s Open settings button: Token alerts, NFT alerts, Watched tokens, Watched NFTs, Pause, Remove MAKO, Announcements.
 

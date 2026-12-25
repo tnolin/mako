@@ -7,6 +7,7 @@ import { DEXSCREENER } from "../../launchpads"
 import { type NftAlertCard, shortAddr } from "../../nft/card"
 import { safeSlug } from "../../nft/nftx"
 import { pointsLine, VERIFIED_BADGE } from "../../points"
+import { warningLines, warningOf } from "../../warnings"
 import { btnOn, stateBtn } from "./ui"
 
 /** A line that may be absent, as zero or one list entries. */
@@ -53,6 +54,7 @@ export function renderCard(card: Card, verified = false): string {
     `$${escapeHtml(card.ticker)}${badge(verified)}`,
     `${escapeHtml(card.name)} · ${escapeHtml(card.launchpad)}`,
     ...optional(pointsLine(card.points)),
+    ...warningLines(card.token),
     "",
     ...rows,
     ...(trade ? [trade] : []),
@@ -185,21 +187,26 @@ export function alertKeyboard(
     state?: { watching?: boolean; muted?: boolean }
   },
 ): InlineKeyboardMarkup {
-  const trade: InlineKeyboardButton = {
-    text: card.launchpadKey === DEXSCREENER ? "Chart" : "Trade",
-    url: tradeUrl(ctx.linksBase, card.token, ctx.deliveryId),
-  }
+  // A flagged token gets no button to its trade page.
+  const trade: InlineKeyboardButton[] = warningOf(card.token)
+    ? []
+    : [
+        {
+          text: card.launchpadKey === DEXSCREENER ? "Chart" : "Trade",
+          url: tradeUrl(ctx.linksBase, card.token, ctx.deliveryId),
+        },
+      ]
   if (ctx.chatType !== "private") {
     return {
       inline_keyboard: [
-        [trade, { text: "Watch", url: `https://t.me/${ctx.botUsername}?start=w_${card.token}` }],
+        [...trade, { text: "Watch", url: `https://t.me/${ctx.botUsername}?start=w_${card.token}` }],
       ],
     }
   }
   return {
     inline_keyboard: [
       [
-        trade,
+        ...trade,
         stateBtn(
           { on: !!ctx.state?.watching, off: "Watch", onText: "Watching" },
           `w:${card.token}`,

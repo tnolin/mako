@@ -356,13 +356,13 @@ describe("Hookit pair prices", () => {
     vi.useRealTimers()
   })
 
-  it("accepts a body of 4 MB and refuses a larger one (synthetic padding)", async () => {
+  it("accepts a body of 16 MB and refuses a larger one (synthetic padding)", async () => {
     const json = JSON.stringify(recording())
     const sized = (bytes: number) => () => new Response(json.padEnd(bytes, " "))
-    const at = setup(sized(4 * 1024 * 1024))
+    const at = setup(sized(16 * 1024 * 1024))
     await at.prices.refresh()
     expect(at.prices.usd(HKT)).toBe(recordedUsd(HKT))
-    const over = setup(sized(4 * 1024 * 1024 + 1))
+    const over = setup(sized(16 * 1024 * 1024 + 1))
     await over.prices.refresh()
     expect(over.prices.usd(HKT)).toBeNull()
   })

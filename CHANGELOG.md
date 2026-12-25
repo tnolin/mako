@@ -4,6 +4,8 @@ Notable changes are listed here. The format follows [Keep a Changelog](https://k
 
 ## [Unreleased]
 
+## [0.17.3] - 2026-12-25
+
 ### Fixed
 
 - Tokens paired with currencies that only Hookit prices, such as HKT and wANTx, show USD values and get USD-gated alerts again.

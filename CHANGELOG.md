@@ -4,11 +4,11 @@ Notable changes are listed here. The format follows [Keep a Changelog](https://k
 
 ## [Unreleased]
 
+## [0.17.3] - 2026-12-25
+
 ### Added
 
 - Cards for a token with a confirmed contract backdoor carry a warning and no Trade or Chart button. INKU (`0x4804…c3B2`) is the first.
-
-## [0.17.3] - 2026-12-25
 
 ### Fixed
 

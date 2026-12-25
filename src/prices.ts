@@ -5,7 +5,9 @@ export const NATIVE = "0x0000000000000000000000000000000000000000"
 const KRAKEN = "https://api.kraken.com/0/public/Ticker?pair=XETHZUSD"
 const INKY = "https://inkypump.com/api/xstocks/quote-assets?chainId=57073&pageSize=100"
 const HOOKIT = "https://www.hookit.fun/api/launches"
-const HOOKIT_MAX_BYTES = 4 * 1024 * 1024
+// shortcut: the list holds every pool in one response (4.7 MiB at 2,290 pools), so this cap allows about
+// 7,500 pools. Upgrade path: a paginated or per-quote price endpoint.
+const HOOKIT_MAX_BYTES = 16 * 1024 * 1024
 const ETH_FRESH_MS = 10 * 60_000
 /** Freshness of InkyPump's and Hookit's prices. */
 const PAIR_FRESH_MS = 30 * 60_000

@@ -17,6 +17,7 @@ import { acrossQuotes, devCounts, fills, windowStats, windowVolumeText } from ".
 import { searchTokens } from "../tokens"
 import { findUpcomingByName } from "../upcoming"
 import { isVerified } from "../verified"
+import { warningOf } from "../warnings"
 import { REFRESH_COOLDOWN_MS, refreshCooldown } from "./cooldown"
 import { LOOKUP_UNAVAILABLE, NOT_FOUND } from "./copy"
 import type { BotDeps } from "./deps"
@@ -74,6 +75,7 @@ async function dexTokenCard(deps: BotDeps, ca: string): Promise<TokenCard | null
   if (t.trades24h) rows.push(["trades", `${buysSells(t.trades24h.buys, t.trades24h.sells)} (24h)`])
   if (t.poolCreatedAt !== null) rows.push(["pool age", age(now - t.poolCreatedAt)])
   const lines = [
+    ...optional(warningOf(ca)),
     `<b>$${escapeHtml(t.ticker)}</b>${badge(await isVerified(deps.sql, "token", ca))}`,
     `${escapeHtml(t.name)} · DexScreener`,
     "",
@@ -164,6 +166,7 @@ export async function tokenCard(deps: BotDeps, ca: string): Promise<TokenCard | 
   const card = makeCard("new", "", l.p, rows, creatorLinks(l.p))
   const desc = clean(l.p.description, 200)
   const lines = [
+    ...optional(warningOf(ca)),
     `<b>$${escapeHtml(card.ticker)}</b>${badge(await isVerified(sql, "token", ca))}`,
     `${escapeHtml(card.name)} · ${escapeHtml(card.launchpad)}`,
     ...optional(pointsLine(card.points)),
@@ -191,7 +194,8 @@ export function tokenKb(
 ): Kb {
   return [
     [
-      link(open, tradeUrl(deps.linksBase, ca)),
+      // A flagged token gets no button to its trade page.
+      ...(warningOf(ca) ? [] : [link(open, tradeUrl(deps.linksBase, ca))]),
       watch.dm
         ? stateBtn({ on: watch.watching, off: "Watch", onText: "Watching" }, `w:${ca}`)
         : link("Watch", `https://t.me/${watch.botUsername}?start=w_${ca}`),

@@ -11,7 +11,7 @@ A token contract can hold a backdoor, for example a `transferFrom` path that mov
 
 - `src/warnings.ts` holds the flagged addresses and the warning text of each, as a constant in code.
 - Addresses are matched in lowercase. Tickers are never matched.
-- A card for a flagged address opens with the warning, above its name line, and has no Trade or Chart button. Watch, Mute, Refresh and Explorer stay.
+- A card for a flagged address shows the warning above its rows, below the name and points lines, with a blank line on each side. It has no Trade or Chart button. Watch, Mute, Refresh and Explorer stay.
 - Alert cards are rendered when sent, so a listed address also applies to cards already queued.
 
 Flagged tokens:

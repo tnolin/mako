@@ -16,6 +16,12 @@ const WARNING =
 const FLAGGED = "0x48041f42f403dbb5def3da39f03f444fdf89c3b2"
 /** Another token with the same ticker. */
 const SAME_TICKER = "0x2473fbb6c037948f3d02ca65d6308d97fad826a1"
+/** The warning stands alone between the header lines and the first row. */
+const expectWarning = (lines: string[], header: unknown[]) => {
+  expect(lines.slice(0, header.length + 3)).toEqual([...header, "", WARNING, ""])
+  expect(lines[header.length + 3]).toMatch(/^<code>/)
+}
+const POINTS = expect.stringContaining("Ink Points")
 const mixed = (a: string) => `0x${a.slice(2).toUpperCase()}`
 
 const [inku] = dexFixture("inku") as Raw[]
@@ -82,7 +88,12 @@ const dexAlert = async (address: string) => {
   return dexPumping(t, { gainBps: 3000, fromTs: 0 }, 60, "1").card
 }
 const launchAlert = (token: string) =>
-  makeCard("new", "NEW TOKEN", launch({ token: token as never, ticker: "INKU" }), [])
+  makeCard(
+    "new",
+    "NEW TOKEN",
+    launch({ token: token as never, ticker: "INKU", name: "Inku", launchpad: "hookit" }),
+    [["mcap", "$1K"]],
+  )
 
 const t = async (address: string) => {
   h.clear()
@@ -92,41 +103,45 @@ const t = async (address: string) => {
 
 describe("a flagged token address", () => {
   for (const address of [FLAGGED, mixed(FLAGGED)]) {
-    it(`warns first and has no trade button on alerts (${address.slice(0, 6)})`, async () => {
+    it(`warns above the rows and has no trade button on alerts (${address.slice(0, 6)})`, async () => {
       const dex = await deliver({ ...(await dexAlert(FLAGGED)), token: address })
-      expect(dex.lines.slice(0, 2)).toEqual([WARNING, "<b>PUMPING</b>"])
+      expectWarning(dex.lines, ["<b>PUMPING</b>", "$INKU", "Inku Le Cat · DexScreener"])
       expect(dex.buttons).toEqual(["Watch", "Mute"])
 
       const lp = await deliver(launchAlert(address))
-      expect(lp.lines.slice(0, 2)).toEqual([WARNING, "<b>NEW TOKEN</b>"])
+      expectWarning(lp.lines, ["<b>NEW TOKEN</b>", "$INKU", "Inku · Hookit", POINTS])
       expect(lp.buttons).toEqual(["Watch", "Mute"])
 
       const group = await deliver(launchAlert(address), "supergroup")
-      expect(group.lines[0]).toBe(WARNING)
+      expectWarning(group.lines, ["<b>NEW TOKEN</b>", "$INKU", "Inku · Hookit", POINTS])
       expect(group.buttons).toEqual(["Watch"])
     })
 
-    it(`warns first and has no trade button on the DexScreener /t card (${address.slice(0, 6)})`, async () => {
+    it(`warns above the rows and has no trade button on the DexScreener /t card (${address.slice(0, 6)})`, async () => {
       const card = await t(address)
-      expect(card.lines.slice(0, 2)).toEqual([WARNING, "<b>$INKU</b>"])
+      expectWarning(card.lines, ["<b>$INKU</b>", "Inku Le Cat · DexScreener"])
       expect(card.buttons).toEqual(["Watch", "Refresh", "Explorer"])
     })
   }
 
-  it("warns first and has no trade button on a launchpad /t card", async () => {
-    await insertEvents(sql, [launch({ token: FLAGGED, ticker: "INKU" })])
+  it("warns below the points line and has no trade button on a launchpad /t card", async () => {
+    await insertEvents(sql, [
+      launch({ token: FLAGGED, ticker: "INKU", name: "Inku", launchpad: "hookit" }),
+    ])
     const card = await t(FLAGGED)
-    expect(card.lines.slice(0, 2)).toEqual([WARNING, "<b>$INKU</b>"])
+    expectWarning(card.lines, ["<b>$INKU</b>", "Inku · Hookit", POINTS])
     expect(card.buttons).toEqual(["Watch", "Refresh", "Explorer"])
   })
 
   it("leaves another token with the same ticker unchanged", async () => {
     const alert = await deliver(await dexAlert(SAME_TICKER))
     expect(alert.lines[0]).toBe("<b>PUMPING</b>")
+    expect(alert.lines).not.toContain(WARNING)
     expect(alert.buttons).toEqual(["Chart", "Watch", "Mute"])
 
     const card = await t(SAME_TICKER)
     expect(card.lines[0]).toBe("<b>$INKU</b>")
+    expect(card.lines).not.toContain(WARNING)
     expect(card.buttons).toEqual(["Chart", "Watch", "Refresh", "Explorer"])
   })
 })

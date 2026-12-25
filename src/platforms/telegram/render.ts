@@ -7,7 +7,7 @@ import { DEXSCREENER } from "../../launchpads"
 import { type NftAlertCard, shortAddr } from "../../nft/card"
 import { safeSlug } from "../../nft/nftx"
 import { pointsLine, VERIFIED_BADGE } from "../../points"
-import { warningOf } from "../../warnings"
+import { warningLines, warningOf } from "../../warnings"
 import { btnOn, stateBtn } from "./ui"
 
 /** A line that may be absent, as zero or one list entries. */
@@ -50,11 +50,11 @@ export function renderCard(card: Card, verified = false): string {
   const rows = renderRows(card.rows)
   const trade = card.trade && tradeLinks(card.trade)
   const lines = [
-    ...optional(warningOf(card.token)),
     `<b>${escapeHtml(card.title)}</b>`,
     `$${escapeHtml(card.ticker)}${badge(verified)}`,
     `${escapeHtml(card.name)} · ${escapeHtml(card.launchpad)}`,
     ...optional(pointsLine(card.points)),
+    ...warningLines(card.token),
     "",
     ...rows,
     ...(trade ? [trade] : []),

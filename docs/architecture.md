@@ -154,7 +154,7 @@ Token and NFT cards for an address in `bot.verified` carry a custom emoji badge 
 
 ## Flagged tokens
 
-`src/warnings.ts` lists token addresses with a confirmed contract fault, each with its warning. Every card for a listed address, alerts and `/t` alike, opens with the warning and has no Trade or Chart button. Addresses are matched without regard to letter case, never by ticker. See [ADR 0039](adr/0039-flagged-token-warning.md).
+`src/warnings.ts` lists token addresses with a confirmed contract fault, each with its warning. Every card for a listed address, alerts and `/t` alike, shows the warning above its rows, below the name and points lines, and has no Trade or Chart button. Addresses are matched without regard to letter case, never by ticker. See [ADR 0039](adr/0039-flagged-token-warning.md).
 
 ## Announcements
 

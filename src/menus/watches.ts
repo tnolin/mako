@@ -181,6 +181,8 @@ type ListView = {
   removeUpcoming: (slug: string) => string
   title: string
   back: string
+  /** The callback data of the Watched NFT alerts button. */
+  alerts: string
   /** The callback data of a row's name and Remove buttons. */
   open: (contract: string) => string
   remove: (contract: string) => string
@@ -189,9 +191,10 @@ type ListView = {
 async function watchedScreen(ctx: Context, deps: BotDeps, v: ListView) {
   const list = await watchesOf(deps.sql, v.owner)
   const upcoming = await upcomingWatchesOf(deps.sql, v.owner)
+  const alerts = [btn("Watched NFT alerts", v.alerts)]
   const back = [btn("Back", v.back)]
   if (list.length === 0 && upcoming.length === 0)
-    return show(ctx, `${v.title}\n${WATCHED_EMPTY}`, [back])
+    return show(ctx, `${v.title}\n${WATCHED_EMPTY}`, [alerts, back])
   await show(ctx, `${v.title}\n${WATCHED_INTRO}`, [
     ...upcoming.map((u: Upcoming) => [
       btn(upcomingLabel(u), `ucd:${u.slug}`),
@@ -201,6 +204,7 @@ async function watchedScreen(ctx: Context, deps: BotDeps, v: ListView) {
       btn(cutName(collectionName(deps, c)), v.open(c)),
       btn("Remove", v.remove(c)),
     ]),
+    alerts,
     back,
   ])
 }
@@ -245,6 +249,7 @@ async function groupWatchedScreen(
     owner,
     title: `<b>Watched NFTs for ${escapeHtml(await chatTitle(ctx, chatId))}</b>`,
     back: `al:${chatId}`,
+    alerts: `al:${chatId}:nw`,
     open: (c) => `nc:${c}:z${chatCode(chatId)}`,
     remove: (c) => `gl:${chatId}:n:${c}`,
     removeUpcoming: (slug) => `gl:${chatId}:u:${slug}`,
@@ -553,6 +558,7 @@ export function registerWatches(bot: Bot, deps: BotDeps): void {
       owner: { userId: user.id },
       title: "<b>Watched NFTs</b>",
       back: "al:u",
+      alerts: "al:u:nw",
       open: (c) => `nc:${c}:w`,
       remove: (c) => `nwl:rm:${c}`,
       removeUpcoming: (slug) => `nwl:ru:${slug}`,

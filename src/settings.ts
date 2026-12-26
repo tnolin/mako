@@ -53,6 +53,9 @@ export type PumpFloorUsd = (typeof PUMP_FLOOR_STEPS)[number]
 export const LINKS_ONLY = ["off", "new", "all"] as const
 export type LinksOnly = (typeof LINKS_ONLY)[number]
 export type { NftMark }
+/** The token alerts a watched token has its own switch for. NEW TOKEN never comes from a watch. */
+export const WATCHED_TOKEN_ALERTS = ["bonding", "pumping", "bonded", "devsell", "big"] as const
+export type WatchedTokenAlert = (typeof WATCHED_TOKEN_ALERTS)[number]
 
 /** The chat types a Settings object is made for: the NFT defaults differ between a DM and a group. */
 export type ChatType = "private" | "group" | "supergroup" | "channel"
@@ -84,6 +87,15 @@ export type Settings = {
     sale: Toggle & { minWei: string }
     /** MINT REMINDER: DMs only, and no image switch. */
     reminder: { on: boolean }
+  }
+  /** Alerts of watched tokens. `alerts` holds the feed, and the images of both. */
+  watched: {
+    bonding: { on: boolean; marks: Mark[] }
+    /** `pctBps` applies after bonding, as in the feed. No market cap floor applies. */
+    pumping: { on: boolean; pctBps: PumpBps }
+    bonded: { on: boolean }
+    devsell: { on: boolean }
+    big: { on: boolean; pctBps: BigBps }
   }
   linksOnly: LinksOnly
   /** Whether the chat receives announcements. */
@@ -241,18 +253,21 @@ export function ALERT_DESC(kind: AlertKind, s: Settings): string {
   }
 }
 
-/** The defaults for a chat type. The All collections kinds are on in DMs and off elsewhere. */
+/**
+ * The defaults for a chat type. Every feed alert (token and All collections) is off. Watched tokens send every
+ * alert: at every BONDING mark in a DM, and at the default marks in a group or channel.
+ */
 export function basicPreset(chatType: ChatType): Settings {
   const t = (): Toggle => ({ on: true, image: true })
-  const feed = (): Toggle => ({ on: chatType === "private", image: true })
+  const feed = (): Toggle => ({ on: false, image: true })
   return {
     alerts: {
-      new: t(),
-      bonding: { ...t(), marks: [8000, 9000] },
-      pumping: { ...t(), pctBps: 2000, floorUsd: 50_000 },
-      bonded: t(),
-      devsell: t(),
-      big: { ...t(), pctBps: 500 },
+      new: feed(),
+      bonding: { ...feed(), marks: [8000, 9000] },
+      pumping: { ...feed(), pctBps: 2000, floorUsd: 50_000 },
+      bonded: feed(),
+      devsell: feed(),
+      big: { ...feed(), pctBps: 500 },
       mcap: t(),
       upcoming: feed(),
       mintstart: feed(),
@@ -267,6 +282,13 @@ export function basicPreset(chatType: ChatType): Settings {
       sale: { on: false, image: true, minWei: DEFAULT_SALE_WEI },
       reminder: { on: true },
     },
+    watched: {
+      bonding: { on: true, marks: chatType === "private" ? [...MARKS] : [8000, 9000] },
+      pumping: { on: true, pctBps: 2000 },
+      bonded: { on: true },
+      devsell: { on: true },
+      big: { on: true, pctBps: 500 },
+    },
     linksOnly: "off",
     announcements: true,
   }
@@ -278,6 +300,29 @@ export function allOff(s: Settings): Settings {
   return out
 }
 
+/**
+ * The stored `watched` block over the values a row without one had: the chat's PUMPING gain, and in a group or
+ * channel its BONDING marks and BIG BUY/SELL percentage. `s.alerts` must already hold the stored values.
+ */
+function readWatched(s: Settings, chatType: ChatType, raw: unknown): void {
+  const w = s.watched
+  w.pumping.pctBps = s.alerts.pumping.pctBps
+  if (chatType !== "private") {
+    w.bonding.marks = [...s.alerts.bonding.marks]
+    w.big.pctBps = s.alerts.big.pctBps
+  }
+  if (!isObj(raw)) return
+  const o = (k: WatchedTokenAlert) => (isObj(raw[k]) ? raw[k] : {})
+  for (const a of WATCHED_TOKEN_ALERTS) {
+    const on = o(a).on
+    if (typeof on === "boolean") w[a].on = on
+  }
+  const marks = o("bonding").marks
+  if (Array.isArray(marks)) w.bonding.marks = MARKS.filter((m) => marks.includes(m))
+  w.big.pctBps = pick(BIG_STEPS, o("big").pctBps, w.big.pctBps)
+  w.pumping.pctBps = pick(PUMP_BONDED_STEPS, o("pumping").pctBps, w.pumping.pctBps)
+}
+
 const SCREEN_KINDS = {
   token: TOKEN_ALERTS,
   nft_all: NFT_ALL_ALERTS,
@@ -287,11 +332,15 @@ const SCREEN_KINDS = {
 /** One settings screen back to the defaults for the chat type. Topic routes are not an alert preference. */
 export function resetScreen(
   s: Settings,
-  screen: keyof typeof SCREEN_KINDS,
+  screen: keyof typeof SCREEN_KINDS | "token_watched",
   chatType: ChatType,
 ): Settings {
   const out = structuredClone(s)
   const d = basicPreset(chatType)
+  if (screen === "token_watched") {
+    out.watched = d.watched
+    return out
+  }
   for (const k of SCREEN_KINDS[screen]) (out.alerts as Record<string, unknown>)[k] = d.alerts[k]
   if (screen === "token") out.linksOnly = d.linksOnly
   return out
@@ -334,6 +383,7 @@ export function readSettings(raw: unknown, chatType: ChatType): Settings {
   A.sweep.items = pick(SWEEP_STEPS, o("sweep").items, A.sweep.items)
   A.sale.minWei = pick<string>(SALE_STEPS, o("sale").minWei, A.sale.minWei)
   s.linksOnly = pick(LINKS_ONLY, raw.linksOnly, s.linksOnly)
+  readWatched(s, chatType, raw.watched)
   if (typeof raw.announcements === "boolean") s.announcements = raw.announcements
   if (typeof raw.thread === "number" || raw.thread === null) s.thread = raw.thread
   if (isObj(raw.routes)) {

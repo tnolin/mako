@@ -9,7 +9,7 @@ import { createSend } from "../src/platforms/telegram/send"
 import { allOff, basicPreset } from "../src/settings"
 import { saveUpcoming } from "../src/upcoming"
 import { confirmLaunch, IMAGE_WAIT_MS } from "../src/upcoming-live"
-import { addChat, addUser, listDeliveries, subscribe } from "./helpers/bot"
+import { addChat, addUser, feedsOn, listDeliveries, subscribe } from "./helpers/bot"
 import { insertEvents, resetDb } from "./helpers/db"
 import { addr, launch, nftCollection } from "./helpers/events"
 import { testImages } from "./helpers/images"
@@ -640,7 +640,7 @@ describe("watches Confirm makes", () => {
 
 describe("a name is not an address", () => {
   it("a token or collection that only shares the name sends no alert and changes no address", async () => {
-    const u1 = await addUser(sql, 201, allOff(basicPreset("private")))
+    const u1 = await addUser(sql, 201, allOff(feedsOn("private")))
     await sql`insert into bot.upcoming_watches (slug, user_id) values ('example_worlds', ${u1})`
     await insertEvents(sql, [
       launch({ token: addr(0xe1), ticker: "EXW", name: "Example Worlds", blockNumber: "1000" }),

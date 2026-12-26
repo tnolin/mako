@@ -10,7 +10,7 @@ import { createViewer } from "../src/delivery/viewer"
 import { createSend } from "../src/platforms/telegram/send"
 import type { Prices } from "../src/prices"
 import { allOff, basicPreset } from "../src/settings"
-import { addChat, addUser, listDeliveries, subscribe } from "./helpers/bot"
+import { addChat, addUser, feedsOn, listDeliveries, subscribe } from "./helpers/bot"
 import { insertEvents, resetDb } from "./helpers/db"
 import { addr, launch, NATIVE, T0 } from "./helpers/events"
 import { okFetch, photoResult, testImages } from "./helpers/images"
@@ -87,7 +87,7 @@ function sender(fetchFn = okFetch() as unknown as typeof fetch) {
 /** A DM user (1) and a forum (-1001) with the NEW TOKEN feed; `images` sets the forum's setting. */
 async function chats(images = true) {
   const feed = (kind: "private" | "supergroup", image: boolean) => {
-    const s = basicPreset(kind)
+    const s = feedsOn(kind)
     s.alerts.new = { on: true, image }
     return s
   }
@@ -336,7 +336,7 @@ it("logs a failed edit and sends nothing new (synthetic)", async () => {
 })
 
 it("does nothing for a token with no card (synthetic)", async () => {
-  await addUser(sql, 1, allOff(basicPreset("private")))
+  await addUser(sql, 1, allOff(feedsOn("private")))
   await sql`insert into bot.state (key, value) values ('events_cursor', '0')`
   await launchNow()
   await insertEvents(sql, [details()])

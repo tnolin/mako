@@ -13,9 +13,9 @@ import { createSender } from "../src/delivery/sender"
 import { withReferral } from "../src/launchpads"
 import { createLinkServer, logAnnounceClick } from "../src/links"
 import { createSend } from "../src/platforms/telegram/send"
-import { basicPreset, PRIORITY, readSettings } from "../src/settings"
+import { PRIORITY, readSettings } from "../src/settings"
 import { RESERVED_SLUGS } from "../src/upcoming"
-import { addChat, addUser, listDeliveries } from "./helpers/bot"
+import { addChat, addUser, feedsOn, listDeliveries } from "./helpers/bot"
 import { resetDb } from "./helpers/db"
 import { testImages } from "./helpers/images"
 import { BOT_INFO, type Payload } from "./helpers/tg"
@@ -32,7 +32,7 @@ const LINKS = "https://go.makobot.xyz"
 
 const json = (v: unknown) => sql.json(v as postgres.JSONValue)
 const off = (kind: "private" | "supergroup" | "channel") => ({
-  ...basicPreset(kind),
+  ...feedsOn(kind),
   announcements: false,
 })
 
@@ -96,7 +96,7 @@ async function seed() {
   await sql`update bot.users set blocked_at = now() where id = ${gone}`
   await addChat(sql, GROUP, "supergroup")
   await addChat(sql, -1003, "group", off("supergroup"))
-  await addChat(sql, -1004, "group", basicPreset("group"), { active: false })
+  await addChat(sql, -1004, "group", feedsOn("group"), { active: false })
   await addChat(sql, -1005, "supergroup")
   await sql`update bot.chats set removed_at = now() where chat_id = -1005`
   await addChat(sql, CHANNEL, "channel")
@@ -669,7 +669,7 @@ describe("the setting", () => {
       .find((b) => b.text.startsWith("Announcements"))
 
   it("reads as On for a chat saved without it", () => {
-    const { announcements: _, ...old } = basicPreset("private")
+    const { announcements: _, ...old } = feedsOn("private")
     expect(readSettings(old, "private").announcements).toBe(true)
     expect(readSettings({ ...old, announcements: false }, "private").announcements).toBe(false)
   })

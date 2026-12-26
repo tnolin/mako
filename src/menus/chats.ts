@@ -12,8 +12,10 @@ import {
   type AlertKind,
   basicPreset,
   type ChatType,
+  NFT_ALL_ALERTS,
   readSettings,
   type Settings,
+  TOKEN_ALERTS,
 } from "../settings"
 import { NOT_ADMIN, openChatSettings } from "./alerts"
 import type { BotDeps } from "./deps"
@@ -122,8 +124,14 @@ async function linkChannel(
   if (created) await sendWelcome(ctx, user.settings)
 }
 
-const setupText = (hasSettings: boolean) =>
-  `MAKO will post alerts here.${hasSettings ? "" : " Start a chat with MAKO to get settings and admin notices."}`
+const setupText = (s: Settings, hasSettings: boolean) =>
+  [
+    "MAKO will post alerts here.",
+    ...([...TOKEN_ALERTS, ...NFT_ALL_ALERTS].some((a) => s.alerts[a].on)
+      ? []
+      : ["All alerts are off. Send /watch to get a token's or collection's alerts."]),
+    ...(hasSettings ? [] : ["Start a chat with MAKO to get settings and admin notices."]),
+  ].join(" ")
 const setupKb = (bot: string, chatId: number): Kb => [
   [link("Open settings", `https://t.me/${bot}?start=s_${chatId}`)],
 ]
@@ -221,7 +229,7 @@ export function registerChats(bot: Bot, deps: BotDeps): void {
         setup_by = coalesce(${setupBy}::bigint, setup_by)
       where chat_id = ${ctx.chat.id}`
     await logAction(deps.sql, { chatType: ctx.chat.type, chatId: ctx.chat.id, action: "setup" })
-    await reply(setupText(!!setupBy), setupKb(ctx.me.username, ctx.chat.id))
+    await reply(setupText(s, !!setupBy), setupKb(ctx.me.username, ctx.chat.id))
   })
   groups.command("route", async (ctx) => {
     const thread = ctx.msg.is_topic_message ? ctx.msg.message_thread_id : undefined
@@ -297,20 +305,24 @@ export function registerChats(bot: Bot, deps: BotDeps): void {
     // A button tap never creates a user.
     const user = await findUser(deps.sql, ctx.from.id)
     if (!user) return show(ctx, NO_USER)
-    // shortcut: lists chats this user added or set up, checked live. Other admins reach a chat's settings
-    // through /setup's Open settings link; a full scan would call getChatMember on every chat.
+    // Every chat MAKO posts in or has paused, plus the ones this user added and hasn't set up.
+    // shortcut: calls getChatMember once per chat; past a few hundred chats, cache each chat's admin list instead.
     const rows = await deps.sql<{ chat_id: string }[]>`
       select chat_id::text from bot.chats
-      where removed_at is null and (owner = ${user.id} or setup_by = ${user.id}) order by created_at`
-    const mine: Kb = []
-    for (const r of rows) {
-      if (!(await isAdmin(ctx.api, r.chat_id, ctx.from.id))) continue
-      const title = await ctx.api
-        .getChat(Number(r.chat_id))
-        .then((c) => ("title" in c && c.title) || r.chat_id)
-        .catch(() => r.chat_id)
-      mine.push([btn(title, `gc:${r.chat_id}`)])
-    }
+      where removed_at is null
+        and (active or paused_reason is not null or owner = ${user.id} or setup_by = ${user.id})
+      order by created_at`
+    const found = await Promise.all(
+      rows.map(async (r) => {
+        if (!(await isAdmin(ctx.api, r.chat_id, ctx.from.id))) return null
+        const title = await ctx.api
+          .getChat(Number(r.chat_id))
+          .then((c) => ("title" in c && c.title) || r.chat_id)
+          .catch(() => r.chat_id)
+        return [btn(title, `gc:${r.chat_id}`)]
+      }),
+    )
+    const mine: Kb = found.filter((row) => row !== null)
     const text = mine.length
       ? "<b>Groups & channels</b>\nTap a chat to change its alerts."
       : "<b>Groups & channels</b>\nMAKO isn't set up in any of your groups or channels yet."

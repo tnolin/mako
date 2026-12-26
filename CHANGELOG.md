@@ -4,6 +4,15 @@ Notable changes are listed here. The format follows [Keep a Changelog](https://k
 
 ## [Unreleased]
 
+### Added
+
+- Watched token alerts: choose which alerts and thresholds watched tokens send.
+
+### Changed
+
+- New users, groups and channels start with every feed alert off.
+- Groups & channels lists every group or channel where you are an admin.
+
 ## [0.17.4] - 2026-12-25
 
 ### Added

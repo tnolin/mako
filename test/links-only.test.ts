@@ -9,7 +9,6 @@ import type { Prices } from "../src/prices"
 import type { Candidate } from "../src/rules/index"
 import { PumpArm } from "../src/rules/pump-arm"
 import {
-  basicPreset,
   type LinksOnly,
   PRIORITY,
   readSettings,
@@ -17,7 +16,7 @@ import {
   type Settings,
   TOKEN_ALERTS,
 } from "../src/settings"
-import { addChat, addUser, listDeliveries, subscribe, watchToken } from "./helpers/bot"
+import { addChat, addUser, feedsOn, listDeliveries, subscribe, watchToken } from "./helpers/bot"
 import { insertEvents, resetDb } from "./helpers/db"
 import { addr, ETH, hash, launch, NATIVE, swap, trade } from "./helpers/events"
 import { sentryLaunch } from "./helpers/sentrylauncher"
@@ -37,7 +36,7 @@ beforeEach(async () => {
 afterAll(() => sql.end())
 
 const prefs = (linksOnly: LinksOnly, kind: "private" | "supergroup" = "private"): Settings => ({
-  ...basicPreset(kind),
+  ...feedsOn(kind),
   linksOnly,
 })
 
@@ -116,8 +115,8 @@ const newSentry = (links: LaunchEvent["links"] = NONE, o: Partial<LaunchEvent> =
 describe("setting", () => {
   it("is off for every chat type and for a row saved before it existed", () => {
     for (const kind of ["private", "group", "supergroup", "channel"] as const) {
-      expect(basicPreset(kind).linksOnly).toBe("off")
-      const { linksOnly: _, ...old } = basicPreset(kind)
+      expect(feedsOn(kind).linksOnly).toBe("off")
+      const { linksOnly: _, ...old } = feedsOn(kind)
       expect(readSettings(old, kind).linksOnly).toBe("off")
       expect(readSettings({ ...old, linksOnly: "some" }, kind).linksOnly).toBe("off")
       expect(readSettings({ ...old, linksOnly: "all" }, kind).linksOnly).toBe("all")

@@ -20,9 +20,9 @@ import {
   wantsImage,
 } from "../src/settings"
 
-it("turns every token alert and image on in the basic preset", () => {
+it("turns every feed alert off and every image on in the basic preset", () => {
   const s = basicPreset("private")
-  for (const a of TOKEN_ALERTS) expect(s.alerts[a]).toMatchObject({ on: true, image: true })
+  for (const a of TOKEN_ALERTS) expect(s.alerts[a]).toMatchObject({ on: false, image: true })
   expect(s.alerts.bonding.marks).toEqual([8000, 9000])
   expect(s.alerts.big.pctBps).toBe(500)
 })
@@ -30,7 +30,7 @@ it("turns every token alert and image on in the basic preset", () => {
 it("merges stored settings over defaults so new fields get defaults", () => {
   const s = readSettings({ alerts: { new: { on: false } }, thread: 7 }, "private")
   expect(s.alerts.new).toEqual({ on: false, image: true })
-  expect(s.alerts.pumping.on).toBe(true)
+  expect(s.alerts.pumping.on).toBe(false)
   expect(s.thread).toBe(7)
   expect(readSettings(null, "private")).toEqual(basicPreset("private"))
 })
@@ -47,7 +47,7 @@ it("drops invalid marks and thresholds", () => {
 it("default pumping pctBps is 2000 and floorUsd 50000", () => {
   for (const t of ["private", "group", "supergroup", "channel"] as const)
     expect(basicPreset(t).alerts.pumping).toEqual({
-      on: true,
+      on: false,
       image: true,
       pctBps: 2000,
       floorUsd: 50_000,
@@ -115,9 +115,9 @@ it("gives the 3-minute NFT kinds no long window and the others 30 minutes", () =
     expect(LONG_WINDOW).toContain(k)
 })
 
-it("DM defaults have the All collections kinds on and minted at 50%", () => {
+it("DM defaults have the All collections kinds off and minted at 50%", () => {
   const s = basicPreset("private")
-  for (const k of NFT_ALL_ALERTS) expect(s.alerts[k]).toMatchObject({ on: true, image: true })
+  for (const k of NFT_ALL_ALERTS) expect(s.alerts[k]).toMatchObject({ on: false, image: true })
   expect(s.alerts.minted.marks).toEqual([5000])
 })
 
@@ -172,7 +172,7 @@ it("reminder has no image field", () => {
 
 it("stored token settings without NFT keys read with the chat type defaults", () => {
   const stored = { alerts: { new: { on: false, image: true } } }
-  expect(readSettings(stored, "private").alerts.upcoming.on).toBe(true)
+  expect(readSettings(stored, "private").alerts.upcoming.on).toBe(false)
   expect(readSettings(stored, "supergroup").alerts.upcoming.on).toBe(false)
 })
 
@@ -248,7 +248,8 @@ it("resetScreen restores one screen and keeps routes", () => {
   expect(nft.routes).toEqual({ new: 9 })
   expect(nft.pausedRoutes).toEqual(["new"])
   expect(nft.alerts.under.pctBps).toBe(2000)
-  expect(resetScreen(s, "token", "private").alerts.new.on).toBe(true)
+  s.alerts.new.on = true
+  expect(resetScreen(s, "token", "private").alerts.new.on).toBe(false)
   // The input is not changed.
   expect(s.alerts.bigsale.on).toBe(false)
 })

@@ -5,7 +5,7 @@ import { escapeHtml, usd } from "../format"
  * `popup.*` is plain text (a callback answer); `dm.*` is HTML for a message.
  */
 export const popup = {
-  watch: (name: string) => `Watching ${name}. I'll send you every alert for it.`,
+  watch: (name: string) => `Watching ${name}. I'll send you its alerts.`,
   stop: (name: string) => `Stopped watching ${name}. It can still appear in your feeds.`,
   remind: () => "Reminder set. I'll message you 15 mins before each mint stage.",
   remindAuction: () => "Reminder set. I'll message you 1 hour before the auction ends.",
@@ -18,7 +18,7 @@ export const popup = {
 export const dm = {
   /** The first line is bold. */
   watching: (name: string, kind: "token" | "nft") =>
-    `<b>Watching ${escapeHtml(name)}</b>\nI'll send you every alert for this ${kind === "token" ? "token" : "collection"} to your DMs.`,
+    `<b>Watching ${escapeHtml(name)}</b>\nI'll send you alerts for this ${kind === "token" ? "token" : "collection"} to your DMs.`,
   alreadyWatching: (name: string) => `You're already watching ${escapeHtml(name)}.`,
   reminderSet: (name: string) => `Reminder set for ${escapeHtml(name)}.`,
   /** A token on no supported launchpad gets fewer alerts than one on a launchpad. Plain text. */
@@ -28,7 +28,7 @@ export const dm = {
     `Watching ${name}. I'll post here when it pumps or reaches a market cap you set with /watch.`,
   /** An admin's /watch in a group. */
   groupWatching: (name: string) =>
-    `Watching ${escapeHtml(name)}. I'll send every alert for it to this group.`,
+    `Watching ${escapeHtml(name)}. I'll send its alerts to this group.`,
 }
 
 export const NOT_FOUND =

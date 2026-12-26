@@ -21,7 +21,9 @@ import {
   ALERTS,
   type AlertKind,
   BIG_STEPS,
+  BIG_USD_STEPS,
   type BigBps,
+  type BigUsd,
   LINKS_ONLY,
   type LinksOnly,
   MARKS,
@@ -209,15 +211,34 @@ const bondingPicker = (of: (s: Settings) => { marks: Mark[] }): Picker => ({
     of(s).marks = MARKS.filter((m) => v.includes(m))
   },
 })
-const bigPicker = (of: (s: Settings) => { pctBps: BigBps }): Picker => ({
-  values: BIG_STEPS,
-  label: (v) => pct(Number(v)),
-  button: (s) => `BIG BUY/SELL at: ${pct(of(s).pctBps)}`,
-  get: (s) => [of(s).pctBps],
-  set: (s, [v]) => {
-    of(s).pctBps = v as BigBps
-  },
-})
+/** A USD choice is a string, because 500 and 1000 are also percentages in bps. */
+const bigUsd = (usd: number) => `$${usd.toLocaleString("en-US")}`
+const bigLabel = (v: Value) => (typeof v === "string" ? v : pct(v))
+/** Only the watched tokens' block has `usd`, so only its picker passes the USD steps. */
+const bigPicker = (
+  of: (s: Settings) => { pctBps: BigBps; usd?: BigUsd },
+  usdSteps: readonly BigUsd[] = [],
+): Picker => {
+  const chosen = (s: Settings): Value => {
+    const { pctBps, usd } = of(s)
+    return usd === undefined ? pctBps : bigUsd(usd)
+  }
+  return {
+    values: [...BIG_STEPS, ...usdSteps.map(bigUsd)],
+    label: bigLabel,
+    button: (s) => `BIG BUY/SELL at: ${bigLabel(chosen(s))}`,
+    perRow: usdSteps.length ? 4 : 3,
+    get: (s) => [chosen(s)],
+    set: (s, [v]) => {
+      const big = of(s)
+      const usd = usdSteps.find((u) => bigUsd(u) === v)
+      if (usd === undefined) {
+        big.pctBps = v as BigBps
+        delete big.usd
+      } else big.usd = usd
+    },
+  }
+}
 const pumpPctPicker = (of: (s: Settings) => { pctBps: PumpBps }): Picker => ({
   values: PUMP_BONDED_STEPS,
   label: gain,
@@ -233,7 +254,7 @@ const PICKERS: Record<string, Picker> = {
   big: bigPicker((s) => s.alerts.big),
   pumpPct: pumpPctPicker((s) => s.alerts.pumping),
   wbonding: bondingPicker((s) => s.watched.bonding),
-  wbig: bigPicker((s) => s.watched.big),
+  wbig: bigPicker((s) => s.watched.big, BIG_USD_STEPS),
   wpumpPct: pumpPctPicker((s) => s.watched.pumping),
   pumpFloor: {
     values: PUMP_FLOOR_STEPS,
@@ -330,6 +351,7 @@ const PICKER_TITLE: Record<string, string> = {
 const PICKER_TEXT: Record<string, string> = {
   bonding: "Alert when a curve passes:",
   big: "BIG BUY/SELL - Sends when a single trade is worth the designated % of the token's bond target, or of its pool's liquidity after bonding.",
+  wbig: "BIG BUY/SELL - Sends when a single trade is worth the designated USD amount, or the designated % of the token's bond target, or of its pool's liquidity after bonding.",
   pumpPct:
     "How much a bonded token's market cap has to rise within 10 min before you get a PUMPING alert.",
   pumpFloor:
@@ -362,7 +384,7 @@ const pickerText = (kind: string): string => {
   // A watched tokens picker reads as the feed's.
   const base = PICKER_SCREEN[kind] === "tw" ? kind.slice(1) : kind
   const title = PICKER_TITLE[base]
-  const text = escapeHtml(PICKER_TEXT[base]!)
+  const text = escapeHtml((PICKER_TEXT[kind] ?? PICKER_TEXT[base])!)
   return title ? `<b>${escapeHtml(title)}</b>\n${text}` : text
 }
 
@@ -406,13 +428,18 @@ async function screenText(ctx: Context, sc: Scope, screen: Screen): Promise<stri
     const view = structuredClone(s)
     view.alerts.big.pctBps = s.watched.big.pctBps
     view.alerts.pumping.pctBps = s.watched.pumping.pctBps
+    const { usd } = s.watched.big
+    const line = (k: AlertKind) =>
+      k === "big" && usd !== undefined
+        ? `BIG BUY/SELL - one trade worth ${bigUsd(usd)}+.`
+        : ALERT_DESC(k, view)
     return [
       sc.kind === "user"
         ? "<b>Token alerts · Watched Alerts</b>"
         : `<b>Token alerts for ${name}</b>\nWatched Alerts`,
       "These alerts are only for tokens you added to your watchlist.",
       "",
-      ...[...WATCHED_TOKEN_ALERTS, "mcap" as const].map((k) => ALERT_DESC(k, view)),
+      ...[...WATCHED_TOKEN_ALERTS, "mcap" as const].map(line),
     ].join("\n")
   }
   const head = (which: string) =>

@@ -23,8 +23,12 @@ export type Candidate = {
   card: Card | NftAlertCard
   /** BONDING: the crossed mark. */
   mark?: Mark
-  /** BIG: trade size over target, in basis points. */
+  /** BIG: trade size over the bond target or the pool's quote side, in basis points. */
   sizeBps?: number
+  /** BIG: the quote side's USD value, null without a price. */
+  quoteUsd?: number | null
+  /** BIG: a pool trade, which a percentage threshold takes only from BIG_MIN_USD up. */
+  pool?: true
   /** DEV SELL: the balance read the poller resolves outside any transaction. */
   holds?: HoldsReq
   /** BONDED: marks that chat's pending BONDING rows for the token superseded. */

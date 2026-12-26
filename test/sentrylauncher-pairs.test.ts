@@ -5,11 +5,13 @@ import type { Card } from "../src/cards/card"
 import { quoteText } from "../src/cards/money"
 import type { Sql } from "../src/db"
 import { pollOnce } from "../src/delivery/poller"
+import { feedAccepts } from "../src/delivery/recipients"
 import { eventsAfter } from "../src/history"
 import { createNftState } from "../src/nft/state"
 import { createPrices, NATIVE } from "../src/prices"
 import { QUOTE_ASSETS } from "../src/quotes"
 import { rulesFor } from "../src/rules/index"
+import { basicPreset } from "../src/settings"
 import { addUser, listDeliveries } from "./helpers/bot"
 import { insertEvents, resetDb } from "./helpers/db"
 import { addr, swap } from "./helpers/events"
@@ -72,12 +74,15 @@ const ctx = () => ({
   nft: createNftState(),
   now: () => BLOOB.blockTimestamp,
 })
-/** The rules' cards for the last of `events`. */
+const feed = basicPreset("private")
+feed.alerts.big = { on: true, image: true, pctBps: 250 }
+/** The rules' cards for the last of `events`, less the BIG trades only a watched token takes. */
 async function cards(events: Parameters<typeof insertEvents>[1]): Promise<Card[]> {
   await sql`delete from indexer.events`
   await insertEvents(sql, events)
   const all = await eventsAfter(sql, "0")
-  return (await rulesFor(all.at(-1)!, ctx())).map((c) => c.card as Card)
+  const out = await rulesFor(all.at(-1)!, ctx())
+  return out.filter((c) => c.alert !== "big" || feedAccepts(feed, c)).map((c) => c.card as Card)
 }
 const row = (c: Card | undefined, label: string) => c?.rows.find(([k]) => k === label)?.[1]
 /** A buy in a recorded launch's pool, a minute after it (synthetic). */
@@ -124,7 +129,9 @@ describe("Sentry pairs", () => {
     await insertEvents(sql, events)
     const all = await eventsAfter(sql, "0")
     const candidates = await rulesFor(all.at(-1)!, ctx())
-    return candidates.filter((c) => !c.pump?.observeOnly).map((c) => c.card as Card)
+    return candidates
+      .filter((c) => !c.pump?.observeOnly && (c.alert !== "big" || feedAccepts(feed, c)))
+      .map((c) => c.card as Card)
   }
 
   it("sends nothing for BLOOB's recorded buy", async () => {

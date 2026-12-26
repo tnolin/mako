@@ -2,11 +2,13 @@ import type { LaunchEvent, SwapEvent, TradeEvent } from "@ink-indexer/events"
 import { afterAll, beforeEach, describe, expect, inject, it } from "vitest"
 import type { Card } from "../src/cards/card"
 import type { Sql } from "../src/db"
+import { feedAccepts, watchAccepts } from "../src/delivery/recipients"
 import { eventsAfter } from "../src/history"
 import { createNftState } from "../src/nft/state"
 import { createPrices, type Prices } from "../src/prices"
 import { hooksRow } from "../src/rules/hooks-row"
 import { type Candidate, rulesFor, swapCtx, withDevHolds } from "../src/rules/index"
+import { basicPreset } from "../src/settings"
 import { chimeraSwap, WETH, WIRED, WIRED_BUY, WIRED_CREATOR, WIRED_TOKEN } from "./helpers/chimera"
 import { insertEvents, resetDb } from "./helpers/db"
 import {
@@ -80,6 +82,71 @@ async function run(events: Parameters<typeof insertEvents>[1]): Promise<Candidat
   return rulesFor(all.at(-1)!, ctx(sql))
 }
 const pick = (cs: Candidate[], alert: string) => cs.find((c) => c.alert === alert)
+
+/** Whether a feed at the lowest percentage takes the candidate. */
+function toFeed(c: Candidate | undefined): boolean {
+  const s = basicPreset("private")
+  s.alerts.big = { on: true, image: true, pctBps: 250 }
+  return c !== undefined && feedAccepts(s, c)
+}
+
+describe("watched BIG BUY/SELL thresholds (synthetic)", () => {
+  const at = (usd?: 50 | 1000) => {
+    const s = basicPreset("private")
+    if (usd) s.watched.big.usd = usd
+    return s
+  }
+  const stale: Prices = { usd: () => null, symbol: () => "ETH" }
+  /** A trade worth `usd` at $2,500 per ETH, on the curve or in a deep pool. */
+  const worth = (venue: "curve" | "pool", usd: number) => {
+    const quoteAmount = eth(usd / 2500)
+    return venue === "curve"
+      ? [L, trade({ quoteAmount, blockTimestamp: T0 + 900 })]
+      : [L, bond(), swap({ quoteAmount, quoteLiquidity: eth(1000) })]
+  }
+  const bigFor = async (events: Parameters<typeof insertEvents>[1], p?: Prices) => {
+    await sql`delete from indexer.events`
+    await insertEvents(sql, events)
+    const all = await eventsAfter(sql, "0")
+    const c = ctx(sql)
+    return pick(await rulesFor(all.at(-1)!, p ? { ...c, prices: p } : c), "big")
+  }
+  const sends = (s: ReturnType<typeof at>, c: Candidate | undefined) =>
+    c !== undefined && watchAccepts(s, c)
+
+  it.each(["curve", "pool"] as const)(
+    "at 50 USD sends a 60 USD %s trade, not a 40 USD one",
+    async (venue) => {
+      const sixty = await bigFor(worth(venue, 60))
+      expect(sends(at(50), sixty)).toBe(true)
+      expect(toFeed(sixty)).toBe(false)
+      expect(sends(at(50), await bigFor(worth(venue, 40)))).toBe(false)
+      expect(sends(at(1000), sixty)).toBe(false)
+    },
+  )
+
+  it.each(["curve", "pool"] as const)("sends no %s trade without a USD price", async (venue) => {
+    const events =
+      venue === "curve"
+        ? [L, trade({ quoteAmount: eth(2), blockTimestamp: T0 + 900 })]
+        : [L, bond(), swap({ quoteAmount: eth(2), quoteLiquidity: eth(6) })]
+    expect(sends(at(50), await bigFor(events, stale))).toBe(false)
+  })
+
+  it("at 50 USD sends a pool's first quote, which has no percentage", async () => {
+    const first = swap({ quoteAmount: eth(1), quoteLiquidity: eth(1) })
+    const c = await bigFor([L, bond(), first])
+    expect(sends(at(50), c)).toBe(true)
+    expect(sends(at(), c)).toBe(false)
+  })
+
+  it("a percentage keeps the 1,000 USD pool minimum", async () => {
+    // $500, 20% of the pool's quote side.
+    const c = await bigFor([L, bond(), swap({ quoteAmount: eth(0.2), quoteLiquidity: eth(1.2) })])
+    expect(sends(at(), c)).toBe(false)
+    expect(sends(at(50), c)).toBe(true)
+  })
+})
 
 describe("BIG BUY/SELL trade details", () => {
   // Production events: a Tsunami curve buy (id 7855768) and a Chimera pool buy (id 7894453).
@@ -295,7 +362,7 @@ describe("trade rules", () => {
 
   it("ignores trades under 2.5% of target", async () => {
     const cs = await run([L, trade({ quoteAmount: eth(0.06), blockTimestamp: T0 + 900 })])
-    expect(pick(cs, "big")).toBeUndefined()
+    expect(toFeed(pick(cs, "big"))).toBe(false)
   })
 
   it("fires DEV SELL with average-cost PnL and asks for dev holds", async () => {
@@ -481,14 +548,16 @@ describe("pool trades", () => {
       const quote = (BigInt(usd) * 10n ** 18n) / 2500n
       return swap({ quoteAmount: String(quote), quoteLiquidity: String(quote * 21n) })
     }
-    expect(pick(await run([...bonded, worth(999)]), "big")).toBeUndefined()
+    expect(toFeed(pick(await run([...bonded, worth(999)]), "big"))).toBe(false)
     await sql`delete from indexer.events`
-    expect(pick(await run([...bonded, worth(1000)]), "big")).toMatchObject({ sizeBps: 500 })
+    const atMinimum = pick(await run([...bonded, worth(1000)]), "big")
+    expect(atMinimum).toMatchObject({ sizeBps: 500 })
+    expect(toFeed(atMinimum)).toBe(true)
   })
 
   it("no pool BIG under the smallest threshold", async () => {
     const cs = await run([...bonded, swap({ quoteAmount: eth(0.4), quoteLiquidity: eth(20.4) })])
-    expect(pick(cs, "big")).toBeUndefined()
+    expect(toFeed(pick(cs, "big"))).toBe(false)
   })
 
   it("no pool BIG while ETH/USD is stale", async () => {
@@ -858,7 +927,9 @@ describe("robustness", () => {
     const evs = await eventsAfter(sql, "0")
     const out = (await Promise.all(evs.map((e) => rulesFor(e, ctx(sql))))).flat()
     const kinds: Record<string, number> = {}
-    for (const c of out) kinds[c.alert] = (kinds[c.alert] ?? 0) + 1
+    // BIG also yields smaller trades for watched tokens; the counts are the feed's.
+    for (const c of out.filter((c) => c.alert !== "big" || toFeed(c)))
+      kinds[c.alert] = (kinds[c.alert] ?? 0) + 1
     expect(kinds).toEqual(expected)
   })
 
@@ -978,7 +1049,7 @@ describe("quote currencies", () => {
       "1,200.00 USDG ($1.2K)",
     ])
     await sql`delete from indexer.events`
-    expect(await poolBuy(prices, USDG, 6, 900, 18_000)).toBeUndefined()
+    expect(toFeed(await poolBuy(prices, USDG, 6, 900, 18_000))).toBe(false)
   })
 
   it("a USDC-quoted pool BIG BUY over $1,000 is sent", async () => {

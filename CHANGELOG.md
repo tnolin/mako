@@ -7,6 +7,7 @@ Notable changes are listed here. The format follows [Keep a Changelog](https://k
 ### Added
 
 - Watched token alerts: choose which alerts and thresholds watched tokens send.
+- Watched token alerts: BIG BUY/SELL can be set to a USD amount ($50, $100, $500 or $1,000).
 
 ### Changed
 

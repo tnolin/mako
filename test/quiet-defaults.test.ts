@@ -275,6 +275,21 @@ describe("Watched token alerts screen", () => {
     expect((await stored()).watched).toEqual(basicPreset("private").watched)
   })
 
+  it("offers USD amounts beside the percentages for BIG BUY/SELL", async () => {
+    await h.tap("al:u:p:wbig")
+    expect(data()).toEqual(
+      expect.arrayContaining([0, 1, 2, 3, 4, 5, 6].map((i) => `al:u:p:wbig:${i}`)),
+    )
+    await h.tap("al:u:p:wbig:3")
+    expect((await stored()).watched.big).toMatchObject({ pctBps: 500, usd: 50 })
+    await h.tap("al:u:p:wbig:2")
+    expect((await stored()).watched.big).toEqual({ on: true, pctBps: 1000 })
+    await h.tap("al:u:p:wbig:6")
+    expect((await stored()).watched.big.usd).toBe(1000)
+    await h.tap("al:u:reset:tw")
+    expect((await stored()).watched.big.usd).toBeUndefined()
+  })
+
   it("works for a group's settings", async () => {
     await addChat(sql, G.id, "supergroup")
     await h.tap(`al:${G.id}:tw`)

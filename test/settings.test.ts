@@ -35,6 +35,13 @@ it("merges stored settings over defaults so new fields get defaults", () => {
   expect(readSettings(null, "private")).toEqual(basicPreset("private"))
 })
 
+it("reads a stored watched BIG without a USD amount as its percentage", () => {
+  const big = (v: object) => readSettings({ watched: { big: v } }, "private").watched.big
+  expect(big({ on: true, pctBps: 1000 })).toEqual({ on: true, pctBps: 1000 })
+  expect(big({ pctBps: 1000, usd: 100 })).toMatchObject({ pctBps: 1000, usd: 100 })
+  expect(big({ usd: 75 }).usd).toBeUndefined()
+})
+
 it("drops invalid marks and thresholds", () => {
   const s = readSettings(
     { alerts: { bonding: { marks: [8000, 1234] }, big: { pctBps: 77 } } },

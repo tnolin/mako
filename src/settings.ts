@@ -43,6 +43,11 @@ export const MARKS = [5000, 8000, 9000] as const
 export type Mark = (typeof MARKS)[number]
 export const BIG_STEPS = [250, 500, 1000] as const
 export type BigBps = (typeof BIG_STEPS)[number]
+/** Watched BIG BUY/SELL as a USD amount of the trade's quote side, smallest first. */
+export const BIG_USD_STEPS = [50, 100, 500, 1000] as const
+export type BigUsd = (typeof BIG_USD_STEPS)[number]
+/** At a percentage, a pool trade worth less than this in USD never sends BIG, however thin the pool. */
+export const BIG_MIN_USD = 1000
 /** PUMPING after bonding: the market cap gain over the 10-minute low, in bps. */
 export const PUMP_BONDED_STEPS = [1500, 2000, 3000, 5000] as const
 export type PumpBps = (typeof PUMP_BONDED_STEPS)[number]
@@ -95,7 +100,8 @@ export type Settings = {
     pumping: { on: boolean; pctBps: PumpBps }
     bonded: { on: boolean }
     devsell: { on: boolean }
-    big: { on: boolean; pctBps: BigBps }
+    /** `usd`, when set, is the threshold and `pctBps` is not read. */
+    big: { on: boolean; pctBps: BigBps; usd?: BigUsd }
   }
   linksOnly: LinksOnly
   /** Whether the chat receives announcements. */
@@ -320,6 +326,8 @@ function readWatched(s: Settings, chatType: ChatType, raw: unknown): void {
   const marks = o("bonding").marks
   if (Array.isArray(marks)) w.bonding.marks = MARKS.filter((m) => marks.includes(m))
   w.big.pctBps = pick(BIG_STEPS, o("big").pctBps, w.big.pctBps)
+  const usd = o("big").usd
+  if (BIG_USD_STEPS.includes(usd as BigUsd)) w.big.usd = usd as BigUsd
   w.pumping.pctBps = pick(PUMP_BONDED_STEPS, o("pumping").pctBps, w.pumping.pctBps)
 }
 

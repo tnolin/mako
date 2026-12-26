@@ -5,6 +5,8 @@ import type { Candidate } from "../rules/index"
 import { PumpArm, type PumpDraft } from "../rules/pump-arm"
 import {
   type AlertKind,
+  BIG_MIN_USD,
+  type BigBps,
   type ChatType,
   NFT_ALL_ALERTS,
   readSettings,
@@ -69,6 +71,10 @@ export type Owners = { users: Set<string>; chats: Set<string> }
 const pumpGainOk = (s: Settings, c: Candidate): boolean =>
   c.pump !== undefined && c.pump.gainBps >= s.alerts.pumping.pctBps
 
+/** A BIG percentage threshold. A pool trade also has to be worth BIG_MIN_USD. */
+const bigPctOk = (pctBps: BigBps, c: Candidate): boolean =>
+  (c.sizeBps ?? 0) >= pctBps && (!c.pool || (c.quoteUsd ?? 0) >= BIG_MIN_USD)
+
 export function feedAccepts(s: Settings, c: Candidate): boolean {
   // A custom hook can do anything with a trade, so only the people who watch the token receive it.
   if (c.customHook || c.feedBlocked) return false
@@ -82,7 +88,7 @@ export function feedAccepts(s: Settings, c: Candidate): boolean {
       c.mcapUsd >= s.alerts.pumping.floorUsd
     )
   if (c.alert === "bonding") return c.mark !== undefined && s.alerts.bonding.marks.includes(c.mark)
-  if (c.alert === "big") return (c.sizeBps ?? 0) >= s.alerts.big.pctBps
+  if (c.alert === "big") return bigPctOk(s.alerts.big.pctBps, c)
   return true
 }
 
@@ -97,7 +103,10 @@ export function watchAccepts(s: Settings, c: Candidate): boolean {
   if (c.pump) return w.pumping.on && c.pump.gainBps >= w.pumping.pctBps
   if (c.alert === "bonding")
     return w.bonding.on && c.mark !== undefined && w.bonding.marks.includes(c.mark)
-  if (c.alert === "big") return w.big.on && (c.sizeBps ?? 0) >= w.big.pctBps
+  if (c.alert === "big") {
+    const { on, pctBps, usd } = w.big
+    return on && (usd === undefined ? bigPctOk(pctBps, c) : (c.quoteUsd ?? 0) >= usd)
+  }
   return w[c.alert as WatchedTokenAlert]?.on ?? true
 }
 

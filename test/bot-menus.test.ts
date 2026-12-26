@@ -361,7 +361,7 @@ describe("Help", () => {
         "<b>Group setup</b>",
         "",
         "1. Tap Add to group or channel in the menu, and make MAKO an admin so it can post in topics.",
-        "2. In the topic where alerts should go, send /setup. Alerts post there by default.",
+        "2. In the topic where alerts should go, send /setup.",
         "3. Want different alerts in different topics? Send /route in another topic and pick which alerts go there.",
         "4. All alerts start off. Tap Open settings to turn some on, or send /watch to get a token's or collection's alerts.",
         "",

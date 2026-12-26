@@ -9,6 +9,7 @@ import {
   NFT_ALL_ALERTS,
   readSettings,
   type Settings,
+  type WatchedTokenAlert,
   wantsImage,
 } from "../settings"
 
@@ -64,9 +65,6 @@ export type Audience = {
 
 export type Owners = { users: Set<string>; chats: Set<string> }
 
-/** Watchers get BIG at the default 5% threshold, whatever their own setting. */
-export const WATCH_BIG_BPS = 500
-
 /** Bonded PUMPING: the gain meets the recipient's own threshold. */
 const pumpGainOk = (s: Settings, c: Candidate): boolean =>
   c.pump !== undefined && c.pump.gainBps >= s.alerts.pumping.pctBps
@@ -89,26 +87,18 @@ export function feedAccepts(s: Settings, c: Candidate): boolean {
 }
 
 /**
- * DM watchers get every type except NEW TOKEN, at every BONDING mark and the default BIG threshold. Bonded
- * PUMPING uses the watcher's own threshold and no market cap floor.
+ * What a user's, group's or channel's watch of a token sends, whatever the feed switches say: the alerts switched
+ * on under Watched token alerts, at its thresholds. A watch never sends NEW TOKEN. Bonded PUMPING skips the
+ * market cap floor.
  */
 export function watchAccepts(s: Settings, c: Candidate): boolean {
+  const w = s.watched
   if (c.alert === "new") return false
-  if (c.pump) return pumpGainOk(s, c)
-  if (c.alert === "big") return (c.sizeBps ?? 0) >= WATCH_BIG_BPS
-  return true
-}
-
-/**
- * A group that watches a token gets every alert for it except NEW TOKEN, whatever its switches say.
- * BONDING uses the group's marks and BIG BUY/SELL the group's percentage.
- */
-export function chatWatchAccepts(s: Settings, c: Candidate): boolean {
-  if (c.alert === "new") return false
-  if (c.pump) return pumpGainOk(s, c)
-  if (c.alert === "bonding") return c.mark !== undefined && s.alerts.bonding.marks.includes(c.mark)
-  if (c.alert === "big") return (c.sizeBps ?? 0) >= s.alerts.big.pctBps
-  return true
+  if (c.pump) return w.pumping.on && c.pump.gainBps >= w.pumping.pctBps
+  if (c.alert === "bonding")
+    return w.bonding.on && c.mark !== undefined && w.bonding.marks.includes(c.mark)
+  if (c.alert === "big") return w.big.on && (c.sizeBps ?? 0) >= w.big.pctBps
+  return w[c.alert as WatchedTokenAlert]?.on ?? true
 }
 
 /** Whether a chat's Links only filter skips this alert of a token without links. */
@@ -353,7 +343,7 @@ export function route(
       for (const c of picks(
         cs.filter(
           (c) =>
-            (feedAccepts(ch.settings, c) || (watching && chatWatchAccepts(ch.settings, c))) &&
+            (feedAccepts(ch.settings, c) || (watching && watchAccepts(ch.settings, c))) &&
             !ch.settings.pausedRoutes?.includes(c.alert) &&
             passesLinks(ch.settings, c, watching) &&
             !cooling(ch.chatId, c),

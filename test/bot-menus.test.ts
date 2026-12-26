@@ -178,10 +178,10 @@ describe("onboarding", () => {
       "Done → menu",
     ])
     const toggles = rows(picker).flat().slice(0, 6)
-    expect(toggles.every((b) => b.style === "success")).toBe(true)
+    expect(toggles.some((b) => b.style)).toBe(false)
     await h.tap("ob:new")
-    const off = rows(h.last("editMessageText")).flat()[0]!
-    expect(off).toEqual({ text: "NEW TOKEN", callback_data: "ob:new" })
+    const on = rows(h.last("editMessageText")).flat()[0]!
+    expect(on).toEqual({ text: "NEW TOKEN", callback_data: "ob:new", style: "success" })
   })
 })
 
@@ -329,6 +329,7 @@ describe("Help", () => {
         "",
         "<u>Token Alerts</u>",
         ...DEFAULTS.token,
+        "All alerts start off. Watched tokens use their own switches, under Token alerts → Watched Alerts.",
         "Percentages in token alerts are a share of the token's total supply.",
         "",
         "<u>NFT Alerts</u>",
@@ -347,7 +348,7 @@ describe("Help", () => {
       [
         "<b>Watching and muting</b>",
         "",
-        "<b>Watching</b>: For tokens and NFTs on your watchlist, I'll send token alerts and the NFT alerts under All collections even when they are turned off. The Watched NFT alerts (UNDER FLOOR, RARE LISTING, FLOOR MOVE, SWEEP, BIG SALE, SOLD and REMINDERS) send for a watched collection only while they are turned on.",
+        "<b>Watching</b>: For tokens on your watchlist, I'll send the alerts that are on under Watched token alerts. For NFTs on your watchlist, I'll send the NFT alerts under All collections even when they are turned off. The Watched NFT alerts (UNDER FLOOR, RARE LISTING, FLOOR MOVE, SWEEP, BIG SALE, SOLD and REMINDERS) send for a watched collection only while they are turned on.",
         "",
         "<b>Muted</b>: I won't send you any alerts on tokens or NFTs that you mute. If it is on your watchlist, it is removed automatically.",
         "",
@@ -360,9 +361,9 @@ describe("Help", () => {
         "<b>Group setup</b>",
         "",
         "1. Tap Add to group or channel in the menu, and make MAKO an admin so it can post in topics.",
-        "2. In the topic where alerts should go, send /setup. Every alert posts there by default.",
+        "2. In the topic where alerts should go, send /setup.",
         "3. Want different alerts in different topics? Send /route in another topic and pick which alerts go there.",
-        "4. Tap Open settings to choose alerts, thresholds and images. NFT alerts are off in groups until an admin turns them on.",
+        "4. All alerts start off. Tap Open settings to turn some on, or send /watch to get a token's or collection's alerts.",
         "",
         "<b>Tips</b>",
         "• Give each alert type its own topic, like New tokens, Bonding and Mints, so chat doesn't bury them.",

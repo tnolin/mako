@@ -68,10 +68,8 @@ const rows = (table: "nft_watches" | "collection_mutes" | "reminders") =>
 
 describe("copy", () => {
   it("pop-up copy per action", () => {
-    expect(popup.watch("$TIDE")).toBe("Watching $TIDE. I'll send you every alert for it.")
-    expect(dm.groupWatching(N)).toBe(
-      "Watching Ink Hornet. I'll send every alert for it to this group.",
-    )
+    expect(popup.watch("$TIDE")).toBe("Watching $TIDE. I'll send you its alerts.")
+    expect(dm.groupWatching(N)).toBe("Watching Ink Hornet. I'll send its alerts to this group.")
     expect(popup.stop(N)).toBe("Stopped watching Ink Hornet. It can still appear in your feeds.")
     expect(popup.remind()).toBe("Reminder set. I'll message you 15 mins before each mint stage.")
     expect(popup.unremind(N)).toBe("Reminder removed for Ink Hornet.")
@@ -79,10 +77,10 @@ describe("copy", () => {
     expect(popup.muteUnwatched(N)).toBe("Muted and unwatched Ink Hornet.")
     expect(popup.unmute(N)).toBe("Unmuted Ink Hornet.")
     expect(dm.watching("$TIDE", "token")).toBe(
-      "<b>Watching $TIDE</b>\nI'll send you every alert for this token to your DMs.",
+      "<b>Watching $TIDE</b>\nI'll send you alerts for this token to your DMs.",
     )
     expect(dm.watching(N, "nft")).toBe(
-      "<b>Watching Ink Hornet</b>\nI'll send you every alert for this collection to your DMs.",
+      "<b>Watching Ink Hornet</b>\nI'll send you alerts for this collection to your DMs.",
     )
     expect(dm.alreadyWatching(N)).toBe("You're already watching Ink Hornet.")
     expect(dm.reminderSet(N)).toBe("Reminder set for Ink Hornet.")
@@ -367,6 +365,7 @@ describe("from a group", () => {
         { text: N, callback_data: `nc:${C}:zs1` },
         { text: "Remove", callback_data: `gl:-1001:n:${C}` },
       ],
+      [{ text: "Watched NFT alerts", callback_data: `al:${groupFrom.id}:nw` }],
       [{ text: "Back", callback_data: "al:-1001" }],
     ])
   })
@@ -510,6 +509,7 @@ describe("Watched NFTs and Muted NFTs", () => {
         { text: N, callback_data: `nc:${C}:w` },
         { text: "Remove", callback_data: `nwl:rm:${C}` },
       ],
+      [{ text: "Watched NFT alerts", callback_data: "al:u:nw" }],
       [{ text: "Back", callback_data: "al:u" }],
     ])
   })

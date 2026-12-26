@@ -5,7 +5,7 @@ import { createBot } from "../src/platforms/telegram/bot"
 import { setButtonColours } from "../src/platforms/telegram/ui"
 import type { Prices } from "../src/prices"
 import { basicPreset, type Settings } from "../src/settings"
-import { addChat, addUser, subscribe } from "./helpers/bot"
+import { addChat, addUser, feedsOn, subscribe } from "./helpers/bot"
 import { resetDb } from "./helpers/db"
 import { testImages } from "./helpers/images"
 import { BOT_INFO, harness, type Payload } from "./helpers/tg"
@@ -57,6 +57,7 @@ const TOKEN_TEXT = [
   "<b>Token alerts</b>",
   "",
   "Customize what kind of alerts you receive for tokens.",
+  "Tokens you watch use the settings under Watched Alerts.",
   "",
   "<b>Alert Types</b>",
   "NEW TOKEN - newly detected tokens created, except by creators with 10+ launches and none bonded.",
@@ -103,7 +104,7 @@ describe("My alerts", () => {
         "",
         "Choose which alerts you want me to send you.",
         "",
-        "Tokens and NFTs you watch send token alerts and All collections NFT alerts even if they are turned off here. Watched NFT alerts send only while they are turned on.",
+        "NFTs you watch send All collections NFT alerts even if they are turned off here. Watched token alerts and Watched NFT alerts send only while they are turned on.",
         "Muted tokens and NFTs never send alerts.",
       ].join("\n"),
     )
@@ -151,8 +152,8 @@ describe("token alerts", () => {
       ["PUMPING after bond: +20%"],
       ["PUMPING min mcap: $50K"],
       ["Links only: Off"],
-      ["Reset to default"],
-      ["Back"],
+      ["Watched Alerts"],
+      ["Reset to default", "Back"],
     ])
     expect(find(screen(), "Back").callback_data).toBe("al:u")
   })
@@ -166,7 +167,7 @@ describe("token alerts", () => {
     "",
     "<b>All Tokens:</b> MAKO will not send any alerts for any token with no link.",
     "",
-    "<b>Watched Tokens:</b> Ignores this filter and always sends alerts to you.",
+    "<b>Watched Tokens:</b> This filter never applies to them.",
     "",
     "<b>Please note:</b> Tokens launched on Sentry display links about 30 seconds after a new token is created. If this setting is enabled, new tokens may take up to 1 minute before being sent to you or your group.",
   ].join("\n")
@@ -255,7 +256,7 @@ describe("token alerts", () => {
       await h.tap(`al:u:p:${k}`)
       expect(find(screen(), "Back").callback_data).toBe("al:u:tk")
     }
-    await addChat(sql, G.id, "supergroup", basicPreset("supergroup"))
+    await addChat(sql, G.id, "supergroup", feedsOn("supergroup"))
     await h.tap(`al:${G.id}:p:pumpPct`)
     expect(find(screen(), "Back").callback_data).toBe(`al:${G.id}:tk`)
   })
@@ -400,7 +401,7 @@ describe("picker screens", () => {
     )
     await h.tap("al:u:p:pumpFloor")
     expect(screen().text).toBe(
-      "<b>PUMPING min mcap</b>\n\nBonded tokens below this market cap don't send PUMPING. Tokens you watch always do.",
+      "<b>PUMPING min mcap</b>\n\nBonded tokens below this market cap don't send PUMPING. The floor doesn't apply to tokens you watch.",
     )
   })
 })
@@ -414,7 +415,7 @@ describe("Reset to default", () => {
     await h.tap("al:u:p:under:0")
     await h.tap("al:u:reset:na")
     const s = await userSettings()
-    expect(s.alerts.upcoming.on).toBe(true)
+    expect(s.alerts.upcoming.on).toBe(false)
     expect(s.alerts.new.on).toBe(false)
     expect(s.alerts.under.pctBps).toBe(1000)
     expect(s.alerts.bigsale.on).toBe(false)
@@ -422,7 +423,7 @@ describe("Reset to default", () => {
     expect((await userSettings()).alerts.under.pctBps).toBe(2000)
     expect((await userSettings()).alerts.bigsale.on).toBe(true)
     await h.tap("al:u:reset:tk")
-    expect((await userSettings()).alerts.new.on).toBe(true)
+    expect((await userSettings()).alerts.new.on).toBe(false)
     expect(await userSettings()).toEqual(basicPreset("private"))
   })
 
@@ -438,7 +439,7 @@ describe("Reset to default", () => {
 
   it("keeps a chat's topic routes", async () => {
     await addChat(sql, G.id, "supergroup", {
-      ...basicPreset("supergroup"),
+      ...feedsOn("supergroup"),
       thread: 5,
       routes: { new: 9 },
       pausedRoutes: ["bonded"],
@@ -446,7 +447,7 @@ describe("Reset to default", () => {
     await h.tap(`al:${G.id}:new:on`)
     await h.tap(`al:${G.id}:reset:tk`)
     const s = await chatSettings(G.id)
-    expect(s.alerts.new.on).toBe(true)
+    expect(s.alerts.new.on).toBe(false)
     expect(s.thread).toBe(5)
     expect(s.routes).toEqual({ new: 9 })
     expect(s.pausedRoutes).toEqual(["bonded"])

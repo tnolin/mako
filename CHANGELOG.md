@@ -4,6 +4,8 @@ Notable changes are listed here. The format follows [Keep a Changelog](https://k
 
 ## [Unreleased]
 
+## [0.18.0] - 2026-12-26
+
 ### Added
 
 - Watched token alerts: choose which alerts and thresholds watched tokens send.

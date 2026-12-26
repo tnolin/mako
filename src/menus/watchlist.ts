@@ -248,12 +248,14 @@ async function groupTokensScreen(
   )
   const title = `<b>Watched tokens for ${escapeHtml(await chatTitle(ctx, chatId))}</b>`
   const back = [btn("Back", `al:${chatId}`)]
-  if (rows.length === 0) return show(ctx, `${title}\n${WATCHED_EMPTY}`, [back])
+  const alerts = [btn("Watched token alerts", `al:${chatId}:tw`)]
+  if (rows.length === 0) return show(ctx, `${title}\n${WATCHED_EMPTY}`, [alerts, back])
   await show(ctx, `${title}\n${WATCHED_INTRO}`, [
     ...rows.map((r) => [
       btn(watchLabel(meta.get(r.target), r.usd), `t:${r.target}:y${chatCode(chatId)}`),
       btn("Remove", `gl:${chatId}:t:${r.target}`),
     ]),
+    alerts,
     back,
   ])
 }
@@ -289,14 +291,17 @@ async function listScreen(ctx: Context, deps: BotDeps, user: User, kind: Kind): 
     kind === "watch"
       ? ["Watched tokens", WATCHED_INTRO, WATCHED_EMPTY]
       : ["Muted tokens", MUTED_INTRO, MUTED_EMPTY]
-  const back = [btn("Back", "al:u")]
-  if (rows.length === 0) return show(ctx, `<b>${title}</b>\n${empty}`, [back])
+  const tail = [
+    ...(kind === "watch" ? [[btn("Watched token alerts", "al:u:tw")]] : []),
+    [btn("Back", "al:u")],
+  ]
+  if (rows.length === 0) return show(ctx, `<b>${title}</b>\n${empty}`, tail)
   await show(ctx, `<b>${title}</b>\n${intro}`, [
     ...rows.map((r) => [
       btn(watchLabel(meta.get(r.target), r.usd), `t:${r.target}:${kind === "watch" ? "wl" : "mu"}`),
       kind === "watch" ? btn("Remove", `wl:rm:${r.target}`) : btn("Unmute", `um:${r.target}`),
     ]),
-    back,
+    ...tail,
   ])
 }
 

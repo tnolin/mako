@@ -7,8 +7,7 @@ import { createNftState, type NftState } from "../src/nft/state"
 import { muteCollection, remind, unremind, watch } from "../src/nft/watches"
 import type { Prices } from "../src/prices"
 import { NATIVE } from "../src/prices"
-import { basicPreset } from "../src/settings"
-import { addChat, addUser, listDeliveries } from "./helpers/bot"
+import { addChat, addUser, feedsOn, listDeliveries } from "./helpers/bot"
 import { resetDb } from "./helpers/db"
 import { addr, nftCollection, nftDrop, nftMint } from "./helpers/events"
 import { loadNftx } from "./helpers/fixtures"
@@ -144,7 +143,7 @@ describe("MINT REMINDER scheduler", () => {
   })
 
   it("gives a watcher reminders only while REMINDERS is on and the watch has reminders on", async () => {
-    const off = basicPreset("private")
+    const off = feedsOn("private")
     off.alerts.reminder.on = false
     const a = await addUser(sql, 101, off)
     const b = await addUser(sql, 102)
@@ -302,7 +301,7 @@ describe("AUCTION ENDING SOON scheduler", () => {
   it("skips a muted user, a blocked user, groups and a user with REMINDERS off who only watches", async () => {
     const muted = await addUser(sql, 101)
     const blocked = await addUser(sql, 102)
-    const off = basicPreset("private")
+    const off = feedsOn("private")
     off.alerts.reminder.on = false
     const quiet = await addUser(sql, 103, off)
     await remind(sql, muted, LD)

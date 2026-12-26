@@ -3,8 +3,7 @@ import type { Sql } from "../src/db"
 import { createDexChecks, startDexChecks } from "../src/delivery/dex-checks"
 import { pollOnce } from "../src/delivery/poller"
 import { QUOTE_ASSETS } from "../src/quotes"
-import { basicPreset } from "../src/settings"
-import { addChat, addUser, listDeliveries, subscribe, watchToken } from "./helpers/bot"
+import { addChat, addUser, feedsOn, listDeliveries, subscribe, watchToken } from "./helpers/bot"
 import { insertEvents, resetDb } from "./helpers/db"
 import { dexFixture, fakeDex, type Raw } from "./helpers/dex"
 import { addr, launch } from "./helpers/events"
@@ -12,7 +11,7 @@ import { addr, launch } from "./helpers/events"
 const WETH = "0x4200000000000000000000000000000000000006"
 const NATIVE = "0x0000000000000000000000000000000000000000"
 const off = () => {
-  const s = basicPreset("supergroup")
+  const s = feedsOn("supergroup")
   s.alerts.pumping.on = false
   return s
 }
@@ -352,7 +351,7 @@ describe("the PUMPING feed", () => {
 describe("Links only", () => {
   const X = { socials: [{ type: "twitter", url: "https://x.com/inku" }] }
   const chat = (linksOnly: "off" | "new" | "all", id = CHAT) =>
-    addChat(sql, id, "supergroup", { ...basicPreset("supergroup"), linksOnly })
+    addChat(sql, id, "supergroup", { ...feedsOn("supergroup"), linksOnly })
   /** INKU rising, listed on a pool list; its recorded entry has no links. */
   const rise = async (o: Raw = {}) => {
     fake = fakeDex({ pairs: { [WETH]: "pairs-weth", [NATIVE]: "pairs-eth" } })

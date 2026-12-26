@@ -42,10 +42,19 @@ const actions = () =>
 const buttons = (p: Payload | undefined) =>
   (p?.reply_markup?.inline_keyboard ?? []).flat().map((b: { text: string }) => b.text)
 
-it("creates a new user with every alert on except SOLD and shows the welcome card", async () => {
+it("creates a new user with every feed alert off and shows the welcome card", async () => {
   await h.text("/start")
   const alerts = (await settingsOf(100))!.alerts
-  for (const [k, a] of Object.entries(alerts)) expect(a.on).toBe(k !== "sale")
+  const on = Object.entries(alerts).filter(([, a]) => a.on)
+  expect(on.map(([k]) => k).sort()).toEqual([
+    "bigsale",
+    "floor",
+    "mcap",
+    "rare",
+    "reminder",
+    "sweep",
+    "under",
+  ])
   const [menu, msg] = h.calls.filter((c) => c.method === "sendMessage").map((c) => c.payload)
   expect(menu!.text).toBe(menuText("U"))
   expect(msg!.text).toContain("NEW TOKEN")
@@ -68,8 +77,8 @@ it("creates a new user with every alert on except SOLD and shows the welcome car
 it("toggles an alert, turns all off, and logs preset choices", async () => {
   await h.text("/start")
   await h.tap("ob:new")
-  expect((await settingsOf(100))!.alerts.new!.on).toBe(false)
-  expect(h.last("editMessageText")!.reply_markup.inline_keyboard[0][0].style).toBeUndefined()
+  expect((await settingsOf(100))!.alerts.new!.on).toBe(true)
+  expect(h.last("editMessageText")!.reply_markup.inline_keyboard[0][0].style).toBe("success")
   await h.tap("ob:off")
   expect(Object.values((await settingsOf(100))!.alerts).some((a) => a.on)).toBe(false)
   await h.tap("ob:done")

@@ -21,19 +21,24 @@ import {
   ALERTS,
   type AlertKind,
   BIG_STEPS,
+  type BigBps,
   LINKS_ONLY,
   type LinksOnly,
   MARKS,
+  type Mark,
   NFT_ALL_ALERTS,
   NFT_WATCHED_ALERTS,
   PUMP_BONDED_STEPS,
   PUMP_FLOOR_STEPS,
+  type PumpBps,
   readSettings,
   resetScreen,
   SETTINGS_LABEL,
   type Settings,
   TOKEN_ALERTS,
   topicLabel,
+  WATCHED_TOKEN_ALERTS,
+  type WatchedTokenAlert,
 } from "../settings"
 import type { BotDeps } from "./deps"
 import { ensureUser, findUser, NO_USER, saveUserSettings } from "./users"
@@ -136,8 +141,9 @@ export async function chatKind(sql: BotDeps["sql"], chatId: string): Promise<Cha
 
 const pct = (bps: number) => `${bps / 100}%`
 
-type Screen = "tk" | "na" | "nw"
-const KINDS: Record<Screen, readonly AlertKind[]> = {
+type Screen = "tk" | "tw" | "na" | "nw"
+/** `tw` has its own switches, so it isn't listed. */
+const KINDS: Record<Exclude<Screen, "tw">, readonly AlertKind[]> = {
   tk: TOKEN_ALERTS,
   na: NFT_ALL_ALERTS,
   nw: NFT_WATCHED_ALERTS,
@@ -155,6 +161,9 @@ const PICKER_SCREEN: Record<string, Screen> = {
   pumpPct: "tk",
   pumpFloor: "tk",
   linksOnly: "tk",
+  wbonding: "tw",
+  wbig: "tw",
+  wpumpPct: "tw",
   minted: "na",
   bigsale: "nw",
   under: "nw",
@@ -163,8 +172,8 @@ const PICKER_SCREEN: Record<string, Screen> = {
   sweep: "nw",
   sale: "nw",
 }
-const SCREEN_PATTERN = "tk|na|nw"
-const RESET_SCREEN = { tk: "token", na: "nft_all", nw: "nft_watched" } as const
+const SCREEN_PATTERN = "tk|tw|na|nw"
+const RESET_SCREEN = { tk: "token", tw: "token_watched", na: "nft_all", nw: "nft_watched" } as const
 
 type Value = number | string
 /** A threshold: its choices, its label on the screen and how it is read and written. */
@@ -189,36 +198,43 @@ const LINKS_ONLY_LABEL: Record<LinksOnly, string> = {
   all: "All Tokens",
 }
 const marks = (v: Value[]) => v.map((m) => pct(Number(m))).join(", ") || "none"
+/** The BONDING, BIG BUY/SELL and PUMPING pickers, over the feed's values or the watched tokens' ones. */
+const bondingPicker = (of: (s: Settings) => { marks: Mark[] }): Picker => ({
+  values: MARKS,
+  label: (v) => pct(Number(v)),
+  button: (s) => `BONDING at: ${marks(of(s).marks)}`,
+  multi: true,
+  get: (s) => of(s).marks,
+  set: (s, v) => {
+    of(s).marks = MARKS.filter((m) => v.includes(m))
+  },
+})
+const bigPicker = (of: (s: Settings) => { pctBps: BigBps }): Picker => ({
+  values: BIG_STEPS,
+  label: (v) => pct(Number(v)),
+  button: (s) => `BIG BUY/SELL at: ${pct(of(s).pctBps)}`,
+  get: (s) => [of(s).pctBps],
+  set: (s, [v]) => {
+    of(s).pctBps = v as BigBps
+  },
+})
+const pumpPctPicker = (of: (s: Settings) => { pctBps: PumpBps }): Picker => ({
+  values: PUMP_BONDED_STEPS,
+  label: gain,
+  button: (s) => `PUMPING after bond: ${gain(of(s).pctBps)}`,
+  perRow: 4,
+  get: (s) => [of(s).pctBps],
+  set: (s, [v]) => {
+    of(s).pctBps = v as PumpBps
+  },
+})
 const PICKERS: Record<string, Picker> = {
-  bonding: {
-    values: MARKS,
-    label: (v) => pct(Number(v)),
-    button: (s) => `BONDING at: ${marks(s.alerts.bonding.marks)}`,
-    multi: true,
-    get: (s) => s.alerts.bonding.marks,
-    set: (s, v) => {
-      s.alerts.bonding.marks = MARKS.filter((m) => v.includes(m))
-    },
-  },
-  big: {
-    values: BIG_STEPS,
-    label: (v) => pct(Number(v)),
-    button: (s) => `BIG BUY/SELL at: ${pct(s.alerts.big.pctBps)}`,
-    get: (s) => [s.alerts.big.pctBps],
-    set: (s, [v]) => {
-      s.alerts.big.pctBps = v as (typeof BIG_STEPS)[number]
-    },
-  },
-  pumpPct: {
-    values: PUMP_BONDED_STEPS,
-    label: gain,
-    button: (s) => `PUMPING after bond: ${gain(s.alerts.pumping.pctBps)}`,
-    perRow: 4,
-    get: (s) => [s.alerts.pumping.pctBps],
-    set: (s, [v]) => {
-      s.alerts.pumping.pctBps = v as (typeof PUMP_BONDED_STEPS)[number]
-    },
-  },
+  bonding: bondingPicker((s) => s.alerts.bonding),
+  big: bigPicker((s) => s.alerts.big),
+  pumpPct: pumpPctPicker((s) => s.alerts.pumping),
+  wbonding: bondingPicker((s) => s.watched.bonding),
+  wbig: bigPicker((s) => s.watched.big),
+  wpumpPct: pumpPctPicker((s) => s.watched.pumping),
   pumpFloor: {
     values: PUMP_FLOOR_STEPS,
     label: kUsd,
@@ -316,7 +332,8 @@ const PICKER_TEXT: Record<string, string> = {
   big: "BIG BUY/SELL - Sends when a single trade is worth the designated % of the token's bond target, or of its pool's liquidity after bonding.",
   pumpPct:
     "How much a bonded token's market cap has to rise within 10 min before you get a PUMPING alert.",
-  pumpFloor: "Bonded tokens below this market cap don't send PUMPING. Tokens you watch always do.",
+  pumpFloor:
+    "Bonded tokens below this market cap don't send PUMPING. The floor doesn't apply to tokens you watch.",
   minted: "MINTED - Sends when a collection's mint progress crosses the following %:",
   bigsale: "BIG SALE - Sends when an item on your watchlist sells for at least:",
   under: "UNDER FLOOR - Sends when an NFT is listed at least this % under the current floor price:",
@@ -335,15 +352,17 @@ const PICKER_HTML: Record<string, string> = {
     "",
     "<b>All Tokens:</b> MAKO will not send any alerts for any token with no link.",
     "",
-    "<b>Watched Tokens:</b> Ignores this filter and always sends alerts to you.",
+    "<b>Watched Tokens:</b> This filter never applies to them.",
     "",
     `<b>Please note:</b> Tokens launched on ${LAUNCHPADS.sentrylauncher.name} display links about 30 seconds after a new token is created. If this setting is enabled, new tokens may take up to 1 minute before being sent to you or your group.`,
   ].join("\n"),
 }
 const pickerText = (kind: string): string => {
   if (PICKER_HTML[kind]) return PICKER_HTML[kind]
-  const title = PICKER_TITLE[kind]
-  const text = escapeHtml(PICKER_TEXT[kind]!)
+  // A watched tokens picker reads as the feed's.
+  const base = PICKER_SCREEN[kind] === "tw" ? kind.slice(1) : kind
+  const title = PICKER_TITLE[base]
+  const text = escapeHtml(PICKER_TEXT[base]!)
   return title ? `<b>${escapeHtml(title)}</b>\n${text}` : text
 }
 
@@ -376,9 +395,24 @@ async function screenText(ctx: Context, sc: Scope, screen: Screen): Promise<stri
     return [
       sc.kind === "user" ? "<b>Token alerts</b>" : `<b>Token alerts for ${name}</b>`,
       "Customize what kind of alerts you receive for tokens.",
+      "Tokens you watch use the settings under Watched Alerts.",
       "",
       "<b>Alert Types</b>",
       ...desc(TOKEN_ALERTS),
+    ].join("\n")
+  }
+  if (screen === "tw") {
+    // The same lines as the token screen, at the watched tokens' thresholds.
+    const view = structuredClone(s)
+    view.alerts.big.pctBps = s.watched.big.pctBps
+    view.alerts.pumping.pctBps = s.watched.pumping.pctBps
+    return [
+      sc.kind === "user"
+        ? "<b>Token alerts · Watched Alerts</b>"
+        : `<b>Token alerts for ${name}</b>\nWatched Alerts`,
+      "These alerts are only for tokens you added to your watchlist.",
+      "",
+      ...[...WATCHED_TOKEN_ALERTS, "mcap" as const].map((k) => ALERT_DESC(k, view)),
     ].join("\n")
   }
   const head = (which: string) =>
@@ -404,11 +438,18 @@ async function screenText(ctx: Context, sc: Scope, screen: Screen): Promise<stri
 async function renderScreen(ctx: Context, sc: Scope, screen: Screen): Promise<void> {
   const s = sc.settings
   const id = sc.id
-  const kb: Kb = KINDS[screen].map((a) => toggleRow(s, id, a))
+  const kb: Kb =
+    screen === "tw"
+      ? WATCHED_TOKEN_ALERTS.map((a) => [
+          toggleBtn(ALERT_LABEL[a], s.watched[a].on, `al:${id}:w:${a}`),
+        ])
+      : KINDS[screen].map((a) => toggleRow(s, id, a))
   const open = (k: string) => btn(PICKERS[k]!.button(s), `al:${id}:p:${k}`)
   if (screen === "tk") {
     kb.push([open("bonding")], [open("big")], [open("pumpPct")], [open("pumpFloor")])
     kb.push([open("linksOnly")])
+  } else if (screen === "tw") {
+    kb.push([open("wbonding")], [open("wbig")], [open("wpumpPct")])
   } else if (screen === "na") {
     kb.push([open("minted")])
   } else {
@@ -419,7 +460,10 @@ async function renderScreen(ctx: Context, sc: Scope, screen: Screen): Promise<vo
     )
   }
   const reset = btn("Reset to default", `al:${id}:reset:${screen}`)
-  if (screen === "tk") kb.push([reset], [btn("Back", backTo(sc))])
+  if (screen === "tk")
+    kb.push([btn("Watched Alerts", `al:${id}:tw`)], [reset, btn("Back", backTo(sc))])
+  else if (screen === "tw")
+    kb.push([reset], [btn("Token alerts", `al:${id}:tk`), btn("Back", backTo(sc))])
   else if (screen === "na")
     kb.push([btn("Watched Alerts", `al:${id}:nw`)], [reset, btn("Back", backTo(sc))])
   else kb.push([reset], [btn("All collections", `al:${id}:na`), btn("Back", backTo(sc))])
@@ -453,7 +497,7 @@ async function renderHub(ctx: Context, deps: BotDeps, sc: Scope): Promise<void> 
         "<b>My alerts</b>",
         "Choose which alerts you want me to send you.",
         "",
-        "Tokens and NFTs you watch send token alerts and All collections NFT alerts even if they are turned off here. Watched NFT alerts send only while they are turned on.",
+        "NFTs you watch send All collections NFT alerts even if they are turned off here. Watched token alerts and Watched NFT alerts send only while they are turned on.",
         "Muted tokens and NFTs never send alerts.",
       ].join("\n"),
       [
@@ -568,6 +612,17 @@ export function registerAlerts(bot: Bot, deps: BotDeps): void {
     await sc.save(sc.settings)
     await renderScreen(ctx, sc, SCREEN_OF(a))
   })
+  pm.callbackQuery(
+    new RegExp(`^al:([^:]+):w:(${WATCHED_TOKEN_ALERTS.join("|")})$`),
+    async (ctx) => {
+      const sc = await scopeFor(ctx, deps, ctx.match[1]!)
+      if (!sc) return
+      const t = sc.settings.watched[ctx.match[2] as WatchedTokenAlert]
+      t.on = !t.on
+      await sc.save(sc.settings)
+      await renderScreen(ctx, sc, "tw")
+    },
+  )
   pm.callbackQuery(new RegExp(`^al:([^:]+):p:(${PICKER_PATTERN})$`), async (ctx) => {
     const sc = await scopeFor(ctx, deps, ctx.match[1]!)
     if (sc) await renderPicker(ctx, sc, ctx.match[2]!)

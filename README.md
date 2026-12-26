@@ -44,17 +44,19 @@ MAKO currently works with:
 
 ### Token alerts
 
+Feed alerts start off for new users, groups and channels. Watched tokens have their own switches and thresholds for BONDING, PUMPING, BONDED, DEV SELL and BIG BUY/SELL, on by default, under Token alerts → Watched Alerts.
+
 | Alert | When it fires |
 | --- | --- |
 | NEW TOKEN | A token launches, unless its creator has 10 or more launches and none bonded. A Sentry token is not announced when its creator has 10 or more earlier Sentry launches. It is also not announced when it is the creator's 3rd or later Sentry launch in 24 hours, when the creator launched the same name or ticker before, or when 10 or more earlier tokens have the name. When more than 10 launch on one launchpad within 5 minutes, they are grouped into one message per minute until it slows down. Chimera launches are announced by NEW COLLECTION instead. |
 | BONDING | A token's bonding curve passes 80% or 90%. A 50% mark can be turned on in My alerts. |
-| PUMPING | On the curve: the curve rises 15 points or more within 10 minutes, at most once an hour per token in each chat. In a pool (after bonding, or from launch for Hookit, Chimera and Sentry tokens): the market cap rises 20% or more over its lowest point in the last 10 minutes (15%, 30% or 50% can be chosen), once until the rise falls back under 5%. Feeds get it from a $50K market cap (adjustable); watched tokens always do. A token from none of the launchpads follows the pool rule, at most once an hour per token in each chat, and reaches feeds only with $25,000 of 24-hour volume, $5,000 of 1-hour volume and $10,000 of liquidity. |
+| PUMPING | On the curve: the curve rises 15 points or more within 10 minutes, at most once an hour per token in each chat. In a pool (after bonding, or from launch for Hookit, Chimera and Sentry tokens): the market cap rises 20% or more over its lowest point in the last 10 minutes (15%, 30% or 50% can be chosen), once until the rise falls back under 5%. Feeds get it from a $50K market cap (adjustable); the floor doesn't apply to watched tokens. A token from none of the launchpads follows the pool rule, at most once an hour per token in each chat, and reaches feeds only with $25,000 of 24-hour volume, $5,000 of 1-hour volume and $10,000 of liquidity. |
 | BONDED | A token fills its curve and its liquidity moves to a Uniswap pool. |
 | DEV SELL | The wallet that created a token sells some of it, on the curve or in its pool. |
 | BIG BUY / BIG SELL | One trade of 5% or more of the token's bond target, or, in a pool (after bonding, or from launch for Hookit, Chimera and Sentry tokens), of its pool's liquidity and worth at least $1,000. 2.5% or 10% can be chosen in My alerts. |
 | MCAP TARGET | A watched token's market cap reaches the target set with `/watch <token> <amount>`. Sent once, then the target is cleared. |
 
-**Links only** is a per-chat setting, off by default, for tokens without an X, Telegram or website link: New Tokens skips their NEW TOKEN alerts, and All Tokens skips every token alert for them, DexScreener tokens included. Watched tokens always send.
+**Links only** is a per-chat setting, off by default, for tokens without an X, Telegram or website link: New Tokens skips their NEW TOKEN alerts, and All Tokens skips every token alert for them, DexScreener tokens included. The filter never applies to watched tokens.
 
 A token from none of the launchpads under Platforms has PUMPING and MCAP TARGET, checked about once a minute.
 
@@ -126,9 +128,9 @@ Each alert can be turned off, and its image hidden, in My alerts. MCAP TARGET ha
 ## Group setup
 
 1. Tap Add to group or channel in the menu, and make MAKO an admin so it can post in topics.
-2. In the topic where alerts should go, send /setup. Every alert posts there by default.
+2. In the topic where alerts should go, send /setup.
 3. Want different alerts in different topics? Send /route in another topic and pick which alerts go there.
-4. Tap Open settings to choose alerts, thresholds and images. NFT alerts are off in groups until an admin turns them on.
+4. All alerts start off. Tap Open settings to turn some on, or send /watch to get a token's or collection's alerts.
 
 ### Tips
 

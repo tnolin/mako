@@ -1,12 +1,26 @@
 import type postgres from "postgres"
 import type { Payload } from "../../src/cards/card"
 import type { Sql } from "../../src/db"
-import { basicPreset, type Settings } from "../../src/settings"
+import {
+  basicPreset,
+  type ChatType,
+  NFT_ALL_ALERTS,
+  type Settings,
+  TOKEN_ALERTS,
+} from "../../src/settings"
+
+/** The preset with the feeds on: every token alert, and in a DM the All collections alerts. */
+export function feedsOn(kind: ChatType): Settings {
+  const s = basicPreset(kind)
+  for (const a of TOKEN_ALERTS) s.alerts[a].on = true
+  if (kind === "private") for (const a of NFT_ALL_ALERTS) s.alerts[a].on = true
+  return s
+}
 
 export async function addUser(
   sql: Sql,
   tgId: number,
-  settings: Settings = basicPreset("private"),
+  settings: Settings = feedsOn("private"),
 ): Promise<string> {
   const [r] = await sql<{ id: string }[]>`
     insert into bot.users (platform_user_id, settings)
@@ -18,7 +32,7 @@ export async function addChat(
   sql: Sql,
   chatId: number,
   kind: "group" | "supergroup" | "channel",
-  settings: Settings = basicPreset(kind),
+  settings: Settings = feedsOn(kind),
   opts: { active?: boolean; setupBy?: string | null } = {},
 ): Promise<void> {
   await sql`

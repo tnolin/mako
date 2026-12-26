@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest"
 import type { Card } from "../src/cards/card"
 import { type Audience, route } from "../src/delivery/recipients"
 import type { Candidate } from "../src/rules/index"
-import { type AlertKind, basicPreset, type Settings } from "../src/settings"
+import type { AlertKind, Settings } from "../src/settings"
+import { feedsOn } from "./helpers/bot"
 import { addr, T0 } from "./helpers/events"
 
 const TOKEN = addr(0xc5)
@@ -24,12 +25,12 @@ function cand(alert: AlertKind, o: Partial<Candidate> = {}): Candidate {
 const dm = (id: string) => ({
   userId: id,
   chatId: `10${id}`,
-  settings: basicPreset("private") as Settings,
+  settings: feedsOn("private") as Settings,
 })
 const grp = (chatId: string) => ({
   chatId,
   chatType: "supergroup" as const,
-  settings: basicPreset("supergroup") as Settings,
+  settings: feedsOn("supergroup") as Settings,
 })
 function audience(o: Partial<Audience> = {}): Audience {
   return {

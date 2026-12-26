@@ -5,7 +5,7 @@ import { GUIDE, SETUP_LINE } from "../src/menus/chats"
 import { createBot } from "../src/platforms/telegram/bot"
 import type { Prices } from "../src/prices"
 import { basicPreset, type Settings } from "../src/settings"
-import { addChat, addUser } from "./helpers/bot"
+import { addChat, addUser, feedsOn } from "./helpers/bot"
 import { resetDb } from "./helpers/db"
 import { testImages } from "./helpers/images"
 import { BOT_INFO, harness } from "./helpers/tg"
@@ -128,7 +128,7 @@ describe("groups", () => {
   })
 
   it("routes chosen alerts to a topic with /route", async () => {
-    await addChat(sql, G.id, "supergroup", { ...basicPreset("supergroup"), thread: 5 })
+    await addChat(sql, G.id, "supergroup", { ...feedsOn("supergroup"), thread: 5 })
     await h.text("/route", { chat: G, thread: 9 })
     expect(h.last("sendMessage")!.message_thread_id).toBe(9)
     await h.tap("rt:new", { chat: G, thread: 9 })
@@ -152,7 +152,7 @@ describe("groups", () => {
 
   describe("routing turns the alert on", () => {
     const setup = async (on: boolean) => {
-      const s = basicPreset("supergroup")
+      const s = feedsOn("supergroup")
       s.alerts.bonded.on = on
       await addChat(sql, G.id, "supergroup", { ...s, thread: 5, topicNames: { "9": "Mints" } })
       await h.text("/route", { chat: G, thread: 9 })
@@ -191,7 +191,7 @@ describe("groups", () => {
   })
 
   it("lists the NFT kinds in /route, without MINT REMINDER, and routes them to the topic", async () => {
-    await addChat(sql, G.id, "supergroup", { ...basicPreset("supergroup"), thread: 5 })
+    await addChat(sql, G.id, "supergroup", { ...feedsOn("supergroup"), thread: 5 })
     await h.text("/route", { chat: G, thread: 9 })
     const kb = h.last("sendMessage")!.reply_markup.inline_keyboard.flat()
     expect(kb.map((b: { text: string }) => b.text)).toEqual([
@@ -219,7 +219,7 @@ describe("groups", () => {
   })
 
   it("the route screen lists MCAP TARGET and routes it", async () => {
-    await addChat(sql, G.id, "supergroup", basicPreset("supergroup"))
+    await addChat(sql, G.id, "supergroup", feedsOn("supergroup"))
     await h.text("/route", { chat: G, thread: 9 })
     await h.tap("rt:mcap", { chat: G, thread: 9 })
     const s = (await chat(G.id))?.settings
@@ -253,7 +253,7 @@ describe("groups", () => {
   })
 
   it("names a routed topic on rename even when the route was saved before names", async () => {
-    await addChat(sql, G.id, "supergroup", { ...basicPreset("supergroup"), routes: { new: 9 } })
+    await addChat(sql, G.id, "supergroup", { ...feedsOn("supergroup"), routes: { new: 9 } })
     await h.update({
       message: {
         message_id: 77,
@@ -356,7 +356,7 @@ describe("chat settings in the DM", () => {
 
   it("lists the user's chats after a live admin check", async () => {
     const me = await addUser(sql, 100)
-    await addChat(sql, G.id, "supergroup", basicPreset("supergroup"), { setupBy: me })
+    await addChat(sql, G.id, "supergroup", feedsOn("supergroup"), { setupBy: me })
     await h.tap("gc")
     const kb = h.last("editMessageText")!.reply_markup.inline_keyboard
     expect(kb[0]).toEqual([{ text: "Test Group", callback_data: `gc:${G.id}` }])
@@ -493,7 +493,7 @@ describe("chat settings details", () => {
 
   it("shows the default topic and the routed and paused alerts by section, with topic names", async () => {
     await addChat(sql, G.id, "supergroup", {
-      ...basicPreset("supergroup"),
+      ...feedsOn("supergroup"),
       thread: 5,
       routes: { new: 9, bonding: 14, mintstart: 12 },
       pausedRoutes: ["bonding"],
@@ -518,7 +518,7 @@ describe("chat settings details", () => {
 
   it("lists a routed MCAP TARGET under Token Alerts", async () => {
     await addChat(sql, G.id, "supergroup", {
-      ...basicPreset("supergroup"),
+      ...feedsOn("supergroup"),
       routes: { mcap: 9 },
       topicNames: { "9": "Targets" },
     })
@@ -528,7 +528,7 @@ describe("chat settings details", () => {
 
   it("leaves out a section with nothing routed, and reads General for the General topic", async () => {
     await addChat(sql, G.id, "supergroup", {
-      ...basicPreset("supergroup"),
+      ...feedsOn("supergroup"),
       thread: null,
       routes: { bigsale: 9 },
       topicNames: { "9": "Sales" },
@@ -541,7 +541,7 @@ describe("chat settings details", () => {
   })
 
   it("names the topic in /route's prompt, or says this topic when the name isn't known", async () => {
-    await addChat(sql, G.id, "supergroup", { ...basicPreset("supergroup"), thread: 5 })
+    await addChat(sql, G.id, "supergroup", { ...feedsOn("supergroup"), thread: 5 })
     await h.text("/route", { chat: G, thread: 9, topic: "Mints" })
     expect(h.last("sendMessage")!.text).toBe("Post these alerts in Mints:")
     // A reply in the topic carries no name: the stored one is used.
@@ -553,7 +553,7 @@ describe("chat settings details", () => {
 
   it("offers Resume for paused topics and clears them after the rights check", async () => {
     await addChat(sql, G.id, "supergroup", {
-      ...basicPreset("supergroup"),
+      ...feedsOn("supergroup"),
       thread: 5,
       routes: { new: 9 },
       pausedRoutes: ["new"],
@@ -577,7 +577,7 @@ describe("chat settings details", () => {
   })
 
   it("refuses to resume while MAKO cannot post", async () => {
-    await addChat(sql, G.id, "supergroup", basicPreset("supergroup"), { active: false })
+    await addChat(sql, G.id, "supergroup", feedsOn("supergroup"), { active: false })
     h.on("getChatMember", (p) => ({
       status: p.user_id === BOT_INFO.id ? "left" : "administrator",
       user: { id: p.user_id, is_bot: false, first_name: "A" },
@@ -640,8 +640,8 @@ describe("chat settings details", () => {
   })
 
   it("merges into the supergroup row when it already exists at migration", async () => {
-    await addChat(sql, -6, "group", { ...basicPreset("supergroup"), thread: 4 })
-    await addChat(sql, -1006, "supergroup", basicPreset("supergroup"), { active: false })
+    await addChat(sql, -6, "group", { ...feedsOn("supergroup"), thread: 4 })
+    await addChat(sql, -1006, "supergroup", feedsOn("supergroup"), { active: false })
     await h.update({
       message: {
         message_id: 3,

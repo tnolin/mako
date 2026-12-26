@@ -7,10 +7,9 @@ import { queueReminders } from "../src/nft/reminders"
 import { createNftState } from "../src/nft/state"
 import { remind } from "../src/nft/watches"
 import type { Prices } from "../src/prices"
-import { basicPreset } from "../src/settings"
 import { saveUpcoming } from "../src/upcoming"
 import { confirmLaunch } from "../src/upcoming-live"
-import { addChat, addUser, listDeliveries, subscribe, watchToken } from "./helpers/bot"
+import { addChat, addUser, feedsOn, listDeliveries, subscribe, watchToken } from "./helpers/bot"
 import { insertEvents, resetDb } from "./helpers/db"
 import { dexFixture, fakeDex, type Raw } from "./helpers/dex"
 import {
@@ -80,7 +79,7 @@ afterAll(() => sql.end())
 
 /** A DM that watches `watched`, and a group (the feed) that watches nothing. */
 async function chats(...watched: string[]) {
-  const s = basicPreset("private")
+  const s = feedsOn("private")
   s.alerts.sale = { ...s.alerts.sale, on: true, minWei: "0" }
   const u = await addUser(sql, 101, s)
   await addChat(sql, GROUP, "supergroup")
@@ -263,7 +262,7 @@ describe("PUMPING and BIG BUY from one swap", () => {
 
   it("sends both, each to its own topic in a forum group and both in a DM", async () => {
     await addUser(sql, 101)
-    const s = basicPreset("supergroup")
+    const s = feedsOn("supergroup")
     s.alerts.pumping.on = true
     s.alerts.big.on = true
     s.thread = 1

@@ -7,7 +7,7 @@ import type { Prices } from "../src/prices"
 import type { DevHolds } from "../src/rpc"
 import { PumpArm } from "../src/rules/pump-arm"
 import { allOff, basicPreset } from "../src/settings"
-import { addChat, addUser, listDeliveries, subscribe, watchToken } from "./helpers/bot"
+import { addChat, addUser, feedsOn, listDeliveries, subscribe, watchToken } from "./helpers/bot"
 import { WIRED, WIRED_BUY, WIRED_NFT_LAUNCH, WIRED_TOKEN } from "./helpers/chimera"
 import { insertEvents, resetDb } from "./helpers/db"
 import {
@@ -95,17 +95,17 @@ it("reads no event past maxId and leaves the cursor at the last one it read", as
 
 it("routes to feeds, DM watchers, groups with topics and channels, minus mutes", async () => {
   await addUser(sql, 101)
-  const watcher = await addUser(sql, 102, allOff(basicPreset("private")))
+  const watcher = await addUser(sql, 102, allOff(feedsOn("private")))
   const muter = await addUser(sql, 103)
   await subscribe(sql, watcher, "watch", L.token)
   await subscribe(sql, muter, "mute", L.token)
   await addChat(sql, -1001, "supergroup", {
-    ...basicPreset("supergroup"),
+    ...feedsOn("supergroup"),
     thread: 7,
     routes: { new: 9 },
   })
   await addChat(sql, -1002, "channel")
-  await addChat(sql, -1003, "supergroup", basicPreset("supergroup"), { active: false })
+  await addChat(sql, -1003, "supergroup", feedsOn("supergroup"), { active: false })
   await insertEvents(sql, [L, trade({ soldBps: 8100, quoteAmount: eth(0.5) })])
   await pollOnce(deps())
   expect(await byChat()).toEqual({
@@ -126,7 +126,7 @@ it("routes to feeds, DM watchers, groups with topics and channels, minus mutes",
 })
 
 it("applies each chat's BIG threshold and keeps the highest BONDING mark it has", async () => {
-  const s = basicPreset("private")
+  const s = feedsOn("private")
   await addUser(sql, 201, {
     ...s,
     alerts: {
@@ -167,7 +167,7 @@ it("applies each chat's BIG threshold and keeps the highest BONDING mark it has"
 })
 
 it("sends BIG beside PUMPING for one trade, and honours the 60-minute PUMPING cooldown", async () => {
-  const s = basicPreset("private")
+  const s = feedsOn("private")
   await addUser(sql, 301, {
     ...s,
     alerts: { ...s.alerts, bonding: { ...s.alerts.bonding, on: false } },
@@ -342,7 +342,7 @@ it("runs as the bot role with only the production grants", async () => {
 })
 
 const pumpOnly = () => {
-  const s = basicPreset("private")
+  const s = feedsOn("private")
   return { ...s, alerts: { ...s.alerts, bonding: { ...s.alerts.bonding, on: false } } }
 }
 const pumpTrade = () => trade({ soldBps: 2000, quoteAmount: eth(0.5), blockTimestamp: T0 + 60 })
@@ -511,7 +511,7 @@ it("leaves a quiet launchpad's NEW TOKEN alerts alone", async () => {
 })
 
 it("routes to the NEW TOKEN topic and skips chats with NEW TOKEN off or paused", async () => {
-  const s = basicPreset("supergroup")
+  const s = feedsOn("supergroup")
   await addChat(sql, -1001, "supergroup", { ...s, thread: 2, routes: { new: 3 } })
   await addChat(sql, -1002, "supergroup", {
     ...s,
@@ -868,8 +868,8 @@ describe("Chimera tokens", () => {
 })
 
 describe("a group that watches a token", () => {
-  const off = (mod: (s: ReturnType<typeof basicPreset>) => void = () => {}) => {
-    const s = allOff(basicPreset("supergroup"))
+  const off = (mod: (s: ReturnType<typeof feedsOn>) => void = () => {}) => {
+    const s = allOff(feedsOn("supergroup"))
     mod(s)
     return s
   }
@@ -898,7 +898,7 @@ describe("a group that watches a token", () => {
       -1001,
       "supergroup",
       off((s) => {
-        s.alerts.bonding.marks = [9000]
+        s.watched.bonding.marks = [9000]
       }),
     )
     await watchToken(sql, -1001, L.token)
@@ -920,7 +920,7 @@ describe("a group that watches a token", () => {
       -1002,
       "supergroup",
       off((s) => {
-        s.alerts.big.pctBps = 1000
+        s.watched.big.pctBps = 1000
       }),
     )
     await watchToken(sql, -1001, L.token)
@@ -988,7 +988,7 @@ describe("events the indexer wrote long after their block", () => {
 
   it("backfilled swaps written long after their block send nothing", async () => {
     await addUser(sql, 901)
-    const s = basicPreset("private")
+    const s = feedsOn("private")
     await addChat(sql, -9001, "supergroup", s)
     await watchToken(sql, -9001, L.token)
     const ids = await insertEvents(sql, [L, bond()])
@@ -1261,7 +1261,7 @@ describe("PUMPING after bonding", () => {
   })
 
   it("per-chat thresholds: a +30% chat skips a +24% pump", async () => {
-    const s = basicPreset("private")
+    const s = feedsOn("private")
     await addUser(sql, 1205)
     await addUser(sql, 1206, {
       ...s,
@@ -1277,7 +1277,7 @@ describe("PUMPING after bonding", () => {
     await addUser(sql, 1207)
     const w = await addUser(sql, 1208)
     await subscribe(sql, w, "watch", L.token)
-    await addChat(sql, -1209, "supergroup", allOff(basicPreset("supergroup")))
+    await addChat(sql, -1209, "supergroup", allOff(feedsOn("supergroup")))
     await watchToken(sql, -1209, L.token)
     await bonded()
     // 13 ETH to 16 ETH: +23%, at $40K.
@@ -1287,7 +1287,7 @@ describe("PUMPING after bonding", () => {
   })
 
   it("a lower floor lets the feed have it", async () => {
-    const s = basicPreset("private")
+    const s = feedsOn("private")
     await addUser(sql, 1210, {
       ...s,
       alerts: { ...s.alerts, pumping: { ...s.alerts.pumping, floorUsd: 25_000 } },
@@ -1299,10 +1299,11 @@ describe("PUMPING after bonding", () => {
   })
 
   it("a watcher still needs its own threshold", async () => {
-    const s = basicPreset("private")
+    const s = feedsOn("private")
     const w = await addUser(sql, 1211, {
       ...s,
       alerts: { ...s.alerts, pumping: { ...s.alerts.pumping, pctBps: 5000 } },
+      watched: { ...s.watched, pumping: { on: true, pctBps: 5000 } },
     })
     await subscribe(sql, w, "watch", L.token)
     await bonded()
@@ -1561,7 +1562,7 @@ describe("MCAP TARGET", () => {
 
   it("a group target goes to the group, not to members", async () => {
     await addUser(sql, 1305)
-    await addChat(sql, -1306, "supergroup", { ...basicPreset("supergroup"), thread: 4 })
+    await addChat(sql, -1306, "supergroup", { ...feedsOn("supergroup"), thread: 4 })
     await sql`
       insert into bot.chat_token_watches (chat_id, target, target_usd, target_up, target_set_usd, target_set_at)
       values (-1306, ${L.token}, 500000, true, 210000, to_timestamp(${T0}))`
@@ -1573,7 +1574,7 @@ describe("MCAP TARGET", () => {
   })
 
   it("a group target follows routes.mcap, and a paused mcap route keeps the target", async () => {
-    const s = basicPreset("supergroup")
+    const s = feedsOn("supergroup")
     await addChat(sql, -1307, "supergroup", { ...s, thread: 4, routes: { mcap: 8 } })
     await addChat(sql, -1308, "supergroup", { ...s, routes: { mcap: 8 }, pausedRoutes: ["mcap"] })
     for (const chat of [-1307, -1308])

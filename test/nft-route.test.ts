@@ -3,8 +3,8 @@ import type { Sql } from "../src/db"
 import { type Audience, loadAudience, route } from "../src/delivery/recipients"
 import type { NftAlertCard } from "../src/nft/card"
 import type { Candidate } from "../src/rules/index"
-import { type AlertKind, basicPreset, type Settings } from "../src/settings"
-import { addChat, addUser } from "./helpers/bot"
+import type { AlertKind, Settings } from "../src/settings"
+import { addChat, addUser, feedsOn } from "./helpers/bot"
 import { resetDb } from "./helpers/db"
 import { addr, T0 } from "./helpers/events"
 
@@ -37,12 +37,12 @@ function cand(alert: AlertKind, o: Partial<Candidate> = {}): Candidate {
   }
 }
 const dm = (id: string, mod: (s: Settings) => void = () => {}) => {
-  const settings = basicPreset("private")
+  const settings = feedsOn("private")
   mod(settings)
   return { userId: id, chatId: `10${id}`, settings }
 }
 const grp = (chatId: string, mod: (s: Settings) => void = () => {}) => {
-  const settings = basicPreset("supergroup")
+  const settings = feedsOn("supergroup")
   mod(settings)
   return { chatId, chatType: "supergroup" as const, settings }
 }

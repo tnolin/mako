@@ -213,6 +213,7 @@ describe("Watched tokens and Muted tokens", () => {
         { text: "$GOBLO", callback_data: `t:${A}:wl` },
         { text: "Remove", callback_data: `wl:rm:${A}` },
       ],
+      [{ text: "Watched token alerts", callback_data: "al:u:tw" }],
       [{ text: "Back", callback_data: "al:u" }],
     ])
   })
@@ -355,6 +356,7 @@ describe("a group watches tokens", () => {
         { text: "$GOBLO", callback_data: `t:${A}:ys1` },
         { text: "Remove", callback_data: `gl:-1001:t:${A}` },
       ],
+      [{ text: "Watched token alerts", callback_data: "al:-1001:tw" }],
       [{ text: "Back", callback_data: "al:-1001" }],
     ])
   })

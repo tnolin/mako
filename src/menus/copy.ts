@@ -56,7 +56,7 @@ export const TARGET_TOKENS_ONLY =
 export const TARGET_PICK_RANKED = (called: string) =>
   `More than one token is called ${called}, ranked by 24h volume. Which one?`
 /** `called` is `$TICKER`, or the name as typed. */
+export const TARGET_PICK = (called: string) => `More than one token is called ${called}. Which one?`
+/** The pick list's heading when it lists a verified token. */
 export const TARGET_PICK_VERIFIED = (called: string) =>
   `More than one token is called ${called}, verified first, then by 24h volume. Which one?`
-
-export const TARGET_PICK = (called: string) => `More than one token is called ${called}. Which one?`

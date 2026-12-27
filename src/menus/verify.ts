@@ -26,7 +26,7 @@ async function setVerified(ctx: Context, deps: BotDeps, cmd: string, args: strin
     // Verifying again saves a name that could not be read the first time.
     if (added.length === 0 && names.name !== null)
       await deps.sql`
-        update bot.verified set name = ${names.name}, ticker = ${names.ticker}
+        update bot.verified set name = ${names.name}, ticker = coalesce(${names.ticker}, ticker)
         where kind = ${kind} and address = ${address}`
     return void (await ctx.reply(`${what}${added.length ? "" : " already"} verified.`))
   }

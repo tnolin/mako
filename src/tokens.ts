@@ -31,8 +31,8 @@ export type Match = {
 }
 
 /**
- * Verified tokens come first. Supported and DexScreener tokens whose whole ticker or name is the query, ignoring case: highest 24-hour
- * volume first, then supported tokens without a volume, at most 8.
+ * Supported and DexScreener tokens whose whole ticker or name is the query, ignoring case, at most 8: verified
+ * tokens first, then by highest 24-hour volume, then supported tokens without a volume.
  */
 export async function searchTokens(
   sql: Sql,

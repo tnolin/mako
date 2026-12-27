@@ -397,6 +397,13 @@ describe("the saved names", () => {
     ])
   })
 
+  it("keep a ticker /live saved when /verify runs again", async () => {
+    await boot()
+    await verify("nft", NFT, "Hornet", "HRNT")
+    await show(`/verify ${NFT}`)
+    expect(await rows(NFT)).toEqual([[NFT, "Hornet", "HRNT"]])
+  })
+
   it("are filled at startup from the launch, the collection or DexScreener", async () => {
     await boot()
     const DEX = addr(0x78)

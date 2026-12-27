@@ -56,7 +56,7 @@ import { isVerified, sameName, verifiedAddresses } from "../verified"
 import { REFRESH_COOLDOWN_MS, refreshCooldown } from "./cooldown"
 import { NOT_FOUND } from "./copy"
 import type { BotDeps } from "./deps"
-import { VERIFIED_MARK } from "./pick"
+import { withBadges } from "./pick"
 import { showUpcoming } from "./upcoming"
 import { findUser } from "./users"
 
@@ -729,21 +729,22 @@ export async function openMatch(
   const listed = [...m.contracts, ...(m.more ?? [])]
     .sort((a, b) => Number(verified.has(b)) - Number(verified.has(a)))
     .slice(0, PICK_SIZE)
-  const kb: Kb = listed.map((c) => {
+  const rows = listed.map((c) => {
     const s = state.get(c)!
     const name = stateName(s, c)
     const holders =
       s.stats?.owners != null
         ? ` · ${count(s.stats.owners)} holder${s.stats.owners === 1 ? "" : "s"}`
         : ""
-    // The mark is part of the tail, so a long name is shortened and the mark stays.
-    const mark = verified.has(c) ? VERIFIED_MARK : ""
-    return [btn(withTail(name, `${mark} · ${shortAddr(c)}${holders}`, 34), `nc:${c}`)]
+    return {
+      // The mark is part of the tail, so a long name is shortened and the mark stays.
+      label: (mark: string) => withTail(name, `${mark} · ${shortAddr(c)}${holders}`, 34),
+      data: `nc:${c}`,
+      verified: verified.has(c),
+    }
   })
-  await show(
-    ctx,
-    `More than one collection matches "${escapeHtml(clean(text, 40))}". Pick one:`,
-    kb,
+  await withBadges(rows, (kb) =>
+    show(ctx, `More than one collection matches "${escapeHtml(clean(text, 40))}". Pick one:`, kb),
   )
 }
 

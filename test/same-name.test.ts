@@ -7,6 +7,7 @@ import { startSource } from "../src/menus/start"
 import { makeNftAlertCard } from "../src/nft/card"
 import { loadNftState } from "../src/nft/state"
 import { createSend } from "../src/platforms/telegram/send"
+import { VERIFIED_EMOJI_ID } from "../src/points"
 import { makeCard } from "../src/rules/card"
 import { ALERTS, type AlertKind, TOKEN_ALERTS } from "../src/settings"
 import { searchTokens } from "../src/tokens"
@@ -399,11 +400,19 @@ describe("the pick lists", () => {
     await verify("nft", NFT, "Hornet")
   })
 
-  it("lists the verified token first, the badge after its name", async () => {
+  const icon = { icon_custom_emoji_id: VERIFIED_EMOJI_ID }
+  const refuseIcons = () =>
+    h.on("sendMessage", (p) =>
+      JSON.stringify(p.reply_markup).includes("icon_custom_emoji_id")
+        ? { error: "Bad Request: BUTTON_INVALID" }
+        : { message_id: 1, date: 0, chat: { id: p.chat_id, type: "private" }, text: "" },
+    )
+
+  it("lists the verified token first with the badge as its button icon", async () => {
     const m = await show("/t $SIPHON")
     expect(m).toContain("verified first, then by 24h volume")
     expect(buttons()).toEqual([
-      { text: "Siphons ✔️ · 0xecfe…6338", callback_data: `t:${SIPHONS}` },
+      { text: "Siphons · 0xecfe…6338", callback_data: `t:${SIPHONS}`, ...icon },
       { text: "Siphons · 0x305d…9d01", callback_data: `t:${COPY}` },
     ])
   })
@@ -426,18 +435,31 @@ describe("the pick lists", () => {
       reply.mock.calls[0]![1].reply_markup.inline_keyboard.map(
         ([b]: { text: string }[]) => b!.text,
       ),
-    ).toEqual(["Volly ✔️ · 0x0000…0082 · $765K vol", "Volly · 0x0000…0081 · $900K vol"])
+    ).toEqual(["Volly · 0x0000…0082 · $765K vol", "Volly · 0x0000…0081 · $900K vol"])
   })
 
-  it("lists the verified collection first, the badge after its name", async () => {
+  it("lists the verified collection first with the badge as its button icon", async () => {
     await show("/nft hornet")
+    expect(buttons().map((b) => b.icon_custom_emoji_id)).toEqual([VERIFIED_EMOJI_ID, undefined])
     expect(buttons().map((b) => b.text)).toEqual([
-      "Hornet ✔️ · 0x0000…abc2 · 500 holders",
+      "Hornet · 0x0000…abc2 · 500 holders",
       "Hornet · 0x0000…abc4 · 900 holders",
     ])
   })
 
-  it("shortens a long collection name, not the badge", async () => {
+  it("puts ✔️ after the name when Telegram rejects the icon", async () => {
+    refuseIcons()
+    for (const [cmd, first, second] of [
+      ["/t $SIPHON", "Siphons ✔️ · 0xecfe…6338", "Siphons · 0x305d…9d01"],
+      ["/nft hornet", "Hornet ✔️ · 0x0000…abc2 · 500 holders", "Hornet · 0x0000…abc4 · 900 holders"],
+    ] as const) {
+      await show(cmd)
+      expect(buttons().map((b) => b.text)).toEqual([first, second])
+      expect(buttons().some((b) => b.icon_custom_emoji_id)).toBe(false)
+    }
+  })
+
+  it("shortens a long collection name, not the ✔️ that replaces a rejected icon", async () => {
     const long = "A Very Long Collection Name Indeed"
     const contracts = [addr(0xdd1), addr(0xdd2)]
     const ids = await insertEvents(
@@ -447,6 +469,7 @@ describe("the pick lists", () => {
     const state = await loadNftState(sql, ids.at(-1)!)
     ;({ h, api } = await upcomingBot(sql, { nft: () => state }))
     await verify("nft", contracts[0]!, long)
+    refuseIcons()
     await show(`/nft ${long}`)
     expect(buttons()[0]!.text).toMatch(/^A Very.*… ✔️ · 0x0000…0dd1$/)
   })

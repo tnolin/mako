@@ -4,6 +4,8 @@ Notable changes are listed here. The format follows [Keep a Changelog](https://k
 
 ## [Unreleased]
 
+## [0.19.0] - 2026-12-27
+
 ### Added
 
 - Buy and sell cards show the X handle of known traders.

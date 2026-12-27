@@ -2,6 +2,7 @@ import { afterAll, beforeEach, describe, expect, inject, it, vi } from "vitest"
 import type { Payload as Delivery } from "../src/cards/card"
 import type { Sql } from "../src/db"
 import { NOT_FOUND } from "../src/menus/copy"
+import { pickToken } from "../src/menus/pick"
 import { startSource } from "../src/menus/start"
 import { makeNftAlertCard } from "../src/nft/card"
 import { loadNftState } from "../src/nft/state"
@@ -415,10 +416,17 @@ describe("the pick lists", () => {
       liquidity: 5000,
       volume24h,
     })
-    const dex = { search: async () => [found(addr(0x81), 900), found(addr(0x82), 100)] }
+    const dex = { search: async () => [found(addr(0x81), 900_000), found(addr(0x82), 765_000)] }
     await verify("token", addr(0x82), "Volly", "VOL")
     const { hits } = await searchTokens(sql, dex as never, "VOL")
     expect(hits.map((t) => t.token)).toEqual([addr(0x82), addr(0x81)])
+    const reply = vi.fn()
+    await pickToken({ reply } as never, sql, "$VOL", hits, (token) => `t:${token}`)
+    expect(
+      reply.mock.calls[0]![1].reply_markup.inline_keyboard.map(
+        ([b]: { text: string }[]) => b!.text,
+      ),
+    ).toEqual(["Volly ✔️ · 0x0000…0082 · $765K vol", "Volly · 0x0000…0081 · $900K vol"])
   })
 
   it("lists the verified collection first, the badge after its name", async () => {

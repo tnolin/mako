@@ -3,7 +3,7 @@ import type { Payload } from "../../cards/card"
 import type { ChatType } from "../../delivery/recipients"
 import type { Viewer } from "../../delivery/viewer"
 import type { Handles } from "../../known-wallets"
-import type { VerifiedKind } from "../../verified"
+import type { NameCheck, Subject, VerifiedKind } from "../../verified"
 import { classify, type Failure, sendFirstPhoto } from "./errors"
 import type { Images } from "./images"
 import {
@@ -52,6 +52,8 @@ export function createSend(
     viewer?: Viewer
     /** Whether an alert's token or collection carries the verified badge. Absent: none does. */
     verified?: (kind: VerifiedKind, address: string) => Promise<boolean>
+    /** Which tokens and collections copy a verified name or ticker. Absent: none is marked. */
+    checkNames?: (subjects: Subject[]) => Promise<NameCheck>
     /** The X handles of the known wallets among these. Absent: cards show addresses only. */
     handles?: (addresses: string[]) => Promise<Handles>
   },
@@ -105,8 +107,15 @@ export function createSend(
         })
         return { ok: true, ...(await posted(p.announce, message)) }
       }
+      // Looked up at send time, so /verify and /unverify apply to cards already queued. A failed lookup sends
+      // the card unmarked.
+      const check = async (subjects: Subject[]) =>
+        await opts.checkNames?.(subjects).catch(() => undefined)
+      const sameName = async (subject: Subject) =>
+        (await check([subject]))?.same.get(subject.address.toLowerCase())
       if (p.type === "newtokens") {
-        await api.sendMessage(chat, renderNewTokens(p, opts.botUsername), {
+        const names = await check(p.entries.map((e) => ({ ...e, address: e.token })))
+        await api.sendMessage(chat, renderNewTokens(p, opts.botUsername, names), {
           parse_mode: "HTML",
           message_thread_id: thread,
           link_preview_options: { is_disabled: true },
@@ -133,6 +142,7 @@ export function createSend(
             p.card,
             await verified("nft", p.card.contract),
             await handles(Object.values(p.card.wallets ?? {})),
+            await sameName({ address: p.card.contract, name: p.card.name }),
           ),
           reply_markup: nftAlertKeyboard(p.card, {
             linksBase: opts.linksBase,
@@ -154,6 +164,7 @@ export function createSend(
           p.card,
           await verified("token", p.card.token),
           await handles(p.card.trade ? [p.card.trade.trader] : []),
+          await sameName({ address: p.card.token, name: p.card.name, ticker: p.card.ticker }),
         ),
         reply_markup: alertKeyboard(p.card, {
           linksBase: opts.linksBase,

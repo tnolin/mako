@@ -16,6 +16,7 @@ import { floorAt, lastSaleOf, recentSales, salesSince } from "../nft/history"
 import {
   type Match,
   matchCollection,
+  PICK_SIZE,
   parseNftQuery,
   parseOpenSeaLink,
   WINDOW_S,
@@ -36,6 +37,7 @@ import {
   optional,
   renderNftAlert,
   renderRows,
+  sameNameLines,
 } from "../platforms/telegram/render"
 import {
   btn,
@@ -50,10 +52,11 @@ import {
 import { nftPointsOf, pointsLine } from "../points"
 import { NATIVE } from "../prices"
 import { findUpcomingByName } from "../upcoming"
-import { isVerified } from "../verified"
+import { checkNames, isVerified, sameName } from "../verified"
 import { REFRESH_COOLDOWN_MS, refreshCooldown } from "./cooldown"
 import { NOT_FOUND } from "./copy"
 import type { BotDeps } from "./deps"
+import { withBadges } from "./pick"
 import { showUpcoming } from "./upcoming"
 import { findUser } from "./users"
 
@@ -174,9 +177,11 @@ export async function collectionCard(
   const mint = mintRow(st, now)
   if (mint) rows.push(["mint", mint])
   const mark = nftMark(await isVerified(deps.sql, "nft", contract), base.verified)
+  const same = await sameName(deps.sql, { address: contract, name: stateName(st, contract) })
   const lines = [
     `<b>${escapeHtml(stateName(st, contract))}${mark} · ${market}</b>`,
     ...optional(pointsLine(base.points)),
+    ...sameNameLines(same),
     "",
     ...renderRows(rows),
     "",
@@ -257,9 +262,11 @@ async function sendLiveCard(ctx: Context, deps: BotDeps, contract: string): Prom
   const stats = d && (d.floorWei ?? d.volume24hWei ?? d.sales24h ?? d.owners) !== null
   const name = clean(d?.name, 64) || shortAddr(contract)
   const mark = nftMark(await isVerified(deps.sql, "nft", contract), d?.verified)
+  const same = await sameName(deps.sql, { address: contract, name })
   const lines = [
     `<b>${escapeHtml(name)}${mark} · OpenSea</b>`,
     ...optional(pointsLine(nftPointsOf(contract))),
+    ...sameNameLines(same),
     "",
     ...renderRows(rows),
     ...(stats ? [] : [PARTIAL]),
@@ -323,7 +330,12 @@ async function sendUpcomingCard(ctx: Context, deps: BotDeps, contract: string): 
     thread: threadOf(ctx),
     imageKey: card.imageKey,
     imageUrl: card.imageUrl,
-    html: renderNftAlert(card, await isVerified(deps.sql, "nft", contract)),
+    html: renderNftAlert(
+      card,
+      await isVerified(deps.sql, "nft", contract),
+      undefined,
+      await sameName(deps.sql, { address: contract, name: card.name }),
+    ),
     reply_markup: nftAlertKeyboard(card, {
       chatType: ctx.chat!.type,
       linksBase: deps.linksBase,
@@ -471,9 +483,11 @@ export async function itemCard(
   // Labels pad to two past the longest.
   const w = Math.max(9, ...rows.map(([l]) => l.length + 2))
   const mark = nftMark(await isVerified(deps.sql, "nft", contract), base.verified)
+  const same = await sameName(deps.sql, { address: contract, name: stateName(st, contract) })
   const lines = [
     `<b>${escapeHtml(stateName(st, contract))}${mark} #${escapeHtml(tokenId)} · OpenSea</b>`,
     ...optional(pointsLine(base.points)),
+    ...sameNameLines(same),
     "",
     ...(noRank ? [NO_RANK] : []),
     ...rows.map(([l, v]) => `<code>${escapeHtml(l.padEnd(w))}${escapeHtml(v)}</code>`),
@@ -707,19 +721,30 @@ export async function openMatch(
   if (m.kind === "short") return void (await show(ctx, SHORT))
   if (m.kind === "none") return void (await show(ctx, COPY.none))
   if (m.kind === "one") return sendCard(ctx, deps, m.contract, win)
-  const kb: Kb = m.contracts.map((c) => {
+  const all = [...m.contracts, ...(m.more ?? [])]
+  const names = await checkNames(
+    deps.sql,
+    all.map((c) => ({ address: c, name: stateName(state.get(c), c) })),
+  )
+  // Verified collections first, then the matching order.
+  const listed = all
+    .sort((a, b) => Number(names.verified.has(b)) - Number(names.verified.has(a)))
+    .slice(0, PICK_SIZE)
+  const rows = listed.map((c) => {
     const s = state.get(c)!
-    const name = stateName(s, c)
     const holders =
       s.stats?.owners != null
         ? ` · ${count(s.stats.owners)} holder${s.stats.owners === 1 ? "" : "s"}`
         : ""
-    return [btn(withTail(name, ` · ${shortAddr(c)}${holders}`, 34), `nc:${c}`)]
+    return {
+      text: withTail(stateName(s, c), ` · ${shortAddr(c)}${holders}`, 34),
+      data: `nc:${c}`,
+      verified: names.verified.has(c),
+      copy: names.same.has(c),
+    }
   })
-  await show(
-    ctx,
-    `More than one collection matches "${escapeHtml(clean(text, 40))}". Pick one:`,
-    kb,
+  await withBadges(rows, (kb) =>
+    show(ctx, `More than one collection matches "${escapeHtml(clean(text, 40))}". Pick one:`, kb),
   )
 }
 

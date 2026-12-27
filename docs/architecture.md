@@ -152,6 +152,8 @@ The operator (`OPERATOR_TELEGRAM_ID`) adds a launch by name with `/upcoming` and
 
 Token and NFT cards for an address in `bot.verified` carry a custom emoji badge after the ticker or name. `/live` adds the addresses it confirms, and the operator adds or removes one with `/verify <address>` and `/unverify <address>` in a private chat with the bot. See [ADR 0038](adr/0038-verified-badge.md).
 
+A token or collection with the same name or ticker as a verified one, at another address, carries a warning on its cards, and the NEW TOKENS card and the pick lists mark it. `bot.verified` holds the names compared. See [ADR 0042](adr/0042-same-name-warning.md).
+
 ## Known traders
 
 Buy and sell cards for a wallet in `bot.known_wallets` show the owner's X handle with MAKO's verified badge. The operator adds and removes wallets with `/kol` in a private chat with the bot. See [ADR 0041](adr/0041-known-traders.md).

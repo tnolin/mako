@@ -8,6 +8,7 @@ import { DEXSCREENER } from "../../launchpads"
 import { type NftAlertCard, shortAddr } from "../../nft/card"
 import { safeSlug } from "../../nft/nftx"
 import { pointsLine, VERIFIED_BADGE } from "../../points"
+import type { NameCheck, SameName } from "../../verified"
 import { warningLines, warningOf } from "../../warnings"
 import { btnOn, stateBtn } from "./ui"
 
@@ -66,8 +67,28 @@ export const badge = (verified: boolean): string => (verified ? ` ${VERIFIED_BAD
 export const nftMark = (verified: boolean, openSea: boolean | undefined): string =>
   verified ? badge(true) : openSea ? " ✓" : ""
 
+/** The warning on a copy of a verified name or ticker, after the blank line that sets it off from a card's header. */
+export const sameNameLines = (same: SameName | undefined): string[] =>
+  same
+    ? [
+        "",
+        `<b>⚠ SAME ${same.field} AS: ${escapeHtml(same.name)}${badge(true)} (${same.kind === "nft" ? "NFT" : "token"}, ${shortAddr(same.address)})</b>`,
+      ]
+    : []
+
+/** A card's warnings without its own `⚠ SAME` row about the address the same-name warning is about. */
+const otherWarnings = (warnings: string[] | undefined, same: SameName | undefined) =>
+  same
+    ? warnings?.filter((w) => !(w.startsWith("⚠ SAME ") && w.includes(shortAddr(same.address))))
+    : warnings
+
 /** Alert HTML: title line, ticker line, name line, one <code> row per line, CA, links. Every creator-written string is escaped here. */
-export function renderCard(card: Card, verified = false, handles = NO_HANDLES): string {
+export function renderCard(
+  card: Card,
+  verified = false,
+  handles = NO_HANDLES,
+  same?: SameName,
+): string {
   const rows = renderRows(card.rows)
   const trade = card.trade && tradeLinks(card.trade, handles)
   const lines = [
@@ -76,10 +97,11 @@ export function renderCard(card: Card, verified = false, handles = NO_HANDLES): 
     `${escapeHtml(card.name)} · ${escapeHtml(card.launchpad)}`,
     ...optional(pointsLine(card.points)),
     ...warningLines(card.token),
+    ...sameNameLines(same),
     "",
     ...rows,
     ...(trade ? [trade] : []),
-    ...renderWarnings(card.warnings),
+    ...renderWarnings(otherWarnings(card.warnings, same)),
     "",
     `CA   <code>${escapeHtml(card.token)}</code>`,
   ]
@@ -94,7 +116,12 @@ export function renderCard(card: Card, verified = false, handles = NO_HANDLES): 
 }
 
 /** An NFT alert: bold title, `Name <badge or ✓> · OpenSea`, one <code> row per line, CA (and any token address), links. */
-export function renderNftAlert(card: NftAlertCard, verified = false, handles = NO_HANDLES): string {
+export function renderNftAlert(
+  card: NftAlertCard,
+  verified = false,
+  handles = NO_HANDLES,
+  same?: SameName,
+): string {
   // An NFTX card has no address lines: View opens the collection on NFTX.
   const addrs: [string, string][] =
     card.link === "nftx" ? [] : [["CA", card.contract], ...card.extra]
@@ -104,12 +131,13 @@ export function renderNftAlert(card: NftAlertCard, verified = false, handles = N
     `<b>${escapeHtml(card.title)}</b>`,
     `${escapeHtml(card.name)}${nftMark(verified, card.verified)} · ${escapeHtml(card.marketplace)}`,
     ...optional(pointsLine(card.points)),
+    ...sameNameLines(same),
     "",
     ...renderRows(card.rows, {
       buyer: knownTrader(card.wallets?.buyer, handles),
       seller: knownTrader(card.wallets?.seller, handles),
     }),
-    ...renderWarnings(card.warnings),
+    ...renderWarnings(otherWarnings(card.warnings, same)),
   ]
   if (addrs.length > 0) {
     lines.push(
@@ -260,6 +288,7 @@ export function toKeyboard(buttons: Button[][]): InlineKeyboardMarkup {
 export function renderNewTokens(
   p: Extract<Payload, { type: "newtokens" }>,
   botUsername: string,
+  names?: NameCheck,
 ): string {
   const shown = [...p.entries].reverse().slice(0, BATCH_SHOWN)
   const more = p.entries.length - shown.length
@@ -267,10 +296,11 @@ export function renderNewTokens(
     "<b>NEW TOKENS</b>",
     escapeHtml(p.launchpad),
     "",
-    ...shown.map(
-      (e) =>
-        `<a href="https://t.me/${botUsername}?start=t_${e.token}">${escapeHtml(e.name)} · $${escapeHtml(e.ticker)}</a>`,
-    ),
+    ...shown.map((e) => {
+      const token = e.token.toLowerCase()
+      const link = `<a href="https://t.me/${botUsername}?start=t_${e.token}">${escapeHtml(e.name)} · $${escapeHtml(e.ticker)}</a>`
+      return `${names?.same.has(token) ? "⚠ " : ""}${link}${badge(names?.verified.has(token) ?? false)}`
+    }),
   ]
   if (more > 0) lines.push(`and ${more} more token${more === 1 ? "" : "s"}`)
   return lines.join("\n")

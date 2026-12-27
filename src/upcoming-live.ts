@@ -5,6 +5,7 @@ import { escapeHtml } from "./format"
 import type { BotDeps } from "./menus/deps"
 import { PRIORITY } from "./settings"
 import { type Upcoming, xHandle } from "./upcoming"
+import type { Names } from "./verified"
 
 /** The longest the lookup of the collection's own image may delay a card. */
 export const IMAGE_WAIT_MS = 3000
@@ -127,7 +128,14 @@ const json = (p: Payload) => p as unknown as postgres.JSONValue
 export async function confirmLaunch(
   deps: Pick<BotDeps, "sql" | "items" | "nft" | "linksBase">,
   botUsername: string,
-  l: { slug: string; announcementUrl: string; token: string | null; nft: string | null },
+  l: {
+    slug: string
+    announcementUrl: string
+    token: string | null
+    nft: string | null
+    /** The names of those addresses, saved with their verified rows. */
+    names?: Record<string, Names>
+  },
 ): Promise<Confirmed> {
   const sql = deps.sql
   const [row] = await sql<{ slug: string }[]>`select slug from bot.upcoming where slug = ${l.slug}`
@@ -180,8 +188,14 @@ export async function confirmLaunch(
       ["token", l.token],
       ["nft", l.nft],
     ] as const)
-      if (address)
-        await tx`insert into bot.verified (kind, address) values (${kind}, ${address}) on conflict do nothing`
+      if (address) {
+        const { name = null, ticker = null } = l.names?.[address] ?? {}
+        await tx`
+          insert into bot.verified as v (kind, address, name, ticker)
+          values (${kind}, ${address}, ${name}, ${ticker})
+          on conflict (kind, address) do update set
+            name = coalesce(excluded.name, v.name), ticker = coalesce(excluded.ticker, v.ticker)`
+      }
 
     if (corrected) {
       const oldToken = cur.token && cur.token !== l.token ? cur.token : null

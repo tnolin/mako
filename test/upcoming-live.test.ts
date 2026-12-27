@@ -528,6 +528,17 @@ describe("verification", () => {
     expect(await verified()).toEqual([`token:${TOKEN}`, `nft:${NFT}`])
   })
 
+  it("/live saves the names and tickers it read from the chain", async () => {
+    await confirm()
+    const rows = await sql`
+      select address, name, ticker from bot.verified where address = any(${[TOKEN, NFT]})
+      order by kind`
+    expect(rows.map((r) => [r.address, r.name, r.ticker])).toEqual([
+      [NFT, "Example Worlds", "EXWN"],
+      [TOKEN, "Example Token", "EXW"],
+    ])
+  })
+
   it("a correction verifies the new address and removes the one it replaces", async () => {
     await confirm(`Example Worlds ${POST} ${TOKEN}`)
     await confirm(`Example Worlds ${POST} ${OTHER_TOKEN} ${OTHER_NFT}`)

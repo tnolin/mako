@@ -20,7 +20,7 @@ import { createSend, type PendingRow } from "../src/platforms/telegram/send"
 import type { DevHolds, HoldsReq } from "../src/rpc"
 import { rulesFor, withDevHolds } from "../src/rules/index"
 import { basicPreset, wantsImage } from "../src/settings"
-import { isVerified } from "../src/verified"
+import { checkNames, isVerified } from "../src/verified"
 import { BOT_INFO, type Call, harness } from "../test/helpers/tg"
 
 const USAGE = `usage: smoke.ts [--chat private|group] <"/command args" | --tap <callback data> | --event <id>>...`
@@ -155,6 +155,7 @@ async function replay(
     images: d.images,
     viewer: createViewer(d.sql),
     verified: (kind, address) => isVerified(d.sql, kind, address),
+    checkNames: (subjects) => checkNames(d.sql, subjects),
     handles: (addresses) => knownHandles(d.sql, addresses),
   })
   const s = basicPreset("private")

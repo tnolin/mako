@@ -28,7 +28,7 @@ import { createSend } from "./platforms/telegram/send"
 import { setButtonColours } from "./platforms/telegram/ui"
 import { DEFAULT_RPC, rpcBlockNumber } from "./rpc"
 import { initSentry } from "./sentry"
-import { isVerified } from "./verified"
+import { checkNames, fillVerifiedNames, isVerified } from "./verified"
 
 const env = process.env
 const need = (k: string): string => {
@@ -110,12 +110,16 @@ const stopSender = startSender({
     images,
     viewer: createViewer(sql),
     verified: (kind, address) => isVerified(sql, kind, address),
+    checkNames: (subjects) => checkNames(sql, subjects),
     handles: (addresses) => knownHandles(sql, addresses),
   }),
   notify,
   log,
   report,
 })
+
+// Not awaited: a slow DexScreener must not delay the start.
+void fillVerifiedNames(sql, deps.dex, log)
 
 const stopDexChecks = deps.dex
   ? startDexChecks({ sql, dex: deps.dex, log, report: (m) => reporter.message(m) })

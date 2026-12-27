@@ -7,7 +7,7 @@ import { bondOf, cursorBlock, DAY_BLOCKS, launchOf, swapsOf, tradesOf } from "..
 import { matchCollection } from "../nft/match"
 import { classify } from "../platforms/telegram/errors"
 import { CAPTION_MAX, captionLength } from "../platforms/telegram/images"
-import { badge, optional, renderRows, tradeUrl } from "../platforms/telegram/render"
+import { badge, optional, renderRows, sameNameLines, tradeUrl } from "../platforms/telegram/render"
 import { btn, findAddress, type Kb, link, show, stateBtn, threadOf } from "../platforms/telegram/ui"
 import { pointsLine } from "../points"
 import { deepestPool, isPoolId, latestPerPool, poolMcap, STATE_VIEWS, swapLiquidity } from "../pool"
@@ -16,7 +16,7 @@ import { hooksRow } from "../rules/hooks-row"
 import { acrossQuotes, devCounts, fills, windowStats, windowVolumeText } from "../rules/stats"
 import { searchTokens } from "../tokens"
 import { findUpcomingByName } from "../upcoming"
-import { isVerified } from "../verified"
+import { isVerified, sameName } from "../verified"
 import { warningLines, warningOf } from "../warnings"
 import { REFRESH_COOLDOWN_MS, refreshCooldown } from "./cooldown"
 import { LOOKUP_UNAVAILABLE, NOT_FOUND } from "./copy"
@@ -74,10 +74,12 @@ async function dexTokenCard(deps: BotDeps, ca: string): Promise<TokenCard | null
   if (t.volume24h !== null) rows.push(["volume", `${usd(t.volume24h)} (24h)`])
   if (t.trades24h) rows.push(["trades", `${buysSells(t.trades24h.buys, t.trades24h.sells)} (24h)`])
   if (t.poolCreatedAt !== null) rows.push(["pool age", age(now - t.poolCreatedAt)])
+  const same = await sameName(deps.sql, { address: ca, name: t.name, ticker: t.ticker })
   const lines = [
     `<b>$${escapeHtml(t.ticker)}</b>${badge(await isVerified(deps.sql, "token", ca))}`,
     `${escapeHtml(t.name)} · DexScreener`,
     ...warningLines(ca),
+    ...sameNameLines(same),
     "",
     ...renderRows(rows),
     "",
@@ -165,11 +167,13 @@ export async function tokenCard(deps: BotDeps, ca: string): Promise<TokenCard | 
   if (hooks) rows.push(hooks)
   const card = makeCard("new", "", l.p, rows, creatorLinks(l.p))
   const desc = clean(l.p.description, 200)
+  const same = await sameName(sql, { address: ca, name: card.name, ticker: card.ticker })
   const lines = [
     `<b>$${escapeHtml(card.ticker)}</b>${badge(await isVerified(sql, "token", ca))}`,
     `${escapeHtml(card.name)} · ${escapeHtml(card.launchpad)}`,
     ...optional(pointsLine(card.points)),
     ...warningLines(ca),
+    ...sameNameLines(same),
     "",
     ...renderRows(rows),
     "",
@@ -320,7 +324,7 @@ async function tokenCommand(ctx: Context, deps: BotDeps, raw: string): Promise<v
     return openMatch(ctx, deps, state, matchCollection(state, q), q, "24h")
   const { hits, unavailable } = await searchTokens(deps.sql, deps.dex, q)
   if (hits.length === 1) return sendTokenCard(ctx, deps, hits[0]!.token)
-  if (hits.length > 1) return pickToken(ctx, q, hits, (token) => `t:${token}`)
+  if (hits.length > 1) return pickToken(ctx, deps.sql, q, hits, (token) => `t:${token}`)
   await show(ctx, escapeHtml(unavailable ? LOOKUP_UNAVAILABLE : NOT_FOUND))
 }
 

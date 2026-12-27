@@ -1,21 +1,11 @@
 import type { Bot, Context } from "grammy"
-import { clean } from "../format"
-import { launchOf } from "../history"
 import { shortAddr, stateName } from "../nft/card"
 import { findAddress } from "../platforms/telegram/ui"
 import { commandOf } from "../upcoming"
-import type { VerifiedKind } from "../verified"
+import { namesOf, type VerifiedKind } from "../verified"
 import type { BotDeps } from "./deps"
 import { COPY } from "./nft"
 import { isOperator } from "./upcoming"
-
-/** The token's name from its launch, else from DexScreener, else the short address. */
-async function tokenName(deps: BotDeps, ca: string): Promise<string> {
-  const launch = await launchOf(deps.sql, ca)
-  if (launch) return clean(launch.p.name, 64) || shortAddr(ca)
-  const dex = await deps.dex?.lookup(ca)
-  return dex && dex !== "unavailable" ? dex.name : shortAddr(ca)
-}
 
 async function setVerified(ctx: Context, deps: BotDeps, cmd: string, args: string) {
   const address = findAddress(args.trim())
@@ -25,12 +15,19 @@ async function setVerified(ctx: Context, deps: BotDeps, cmd: string, args: strin
   if (deps.nft && !state) return void (await ctx.reply(COPY.loading))
   const collection = state?.get(address)
   const kind: VerifiedKind = collection ? "nft" : "token"
-  const name = collection ? stateName(collection, address) : await tokenName(deps, address)
+  const names = await namesOf(deps.sql, deps.dex, kind, address)
+  const name = collection ? stateName(collection, address) : (names.name ?? shortAddr(address))
   const what = `${name}: ${collection ? "collection" : "token"}`
   if (cmd === "verify") {
     const added = await deps.sql`
-      insert into bot.verified (kind, address) values (${kind}, ${address})
+      insert into bot.verified (kind, address, name, ticker)
+      values (${kind}, ${address}, ${names.name}, ${names.ticker})
       on conflict do nothing returning 1`
+    // Verifying again saves a name that could not be read the first time.
+    if (added.length === 0 && names.name !== null)
+      await deps.sql`
+        update bot.verified set name = ${names.name}, ticker = ${names.ticker}
+        where kind = ${kind} and address = ${address}`
     return void (await ctx.reply(`${what}${added.length ? "" : " already"} verified.`))
   }
   // Both kinds: /live can store a collection before MAKO has loaded any of its events.

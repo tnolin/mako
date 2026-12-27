@@ -143,36 +143,31 @@ describe("BIG BUY and BIG SELL (synthetic)", () => {
 })
 
 describe("SOLD, BIG SALE and SWEEP (synthetic)", () => {
-  /** The card with the line the lookup adds removed, which must be today's card. */
-  const added = async (card: NftAlertCard) => {
-    const today = await deliver(nft(card), "none")
-    const out = await deliver(nft(card))
-    const lines = out.split("\n")
-    const at = lines.findIndex((l) => l.includes(">@"))
-    if (at < 0) {
-      expect(out).toBe(today)
-      return null
-    }
-    expect(lines.filter((_, i) => i !== at).join("\n")).toBe(today)
-    // Directly under the last row.
-    expect(lines[at - 1]).toMatch(/^<code>/)
-    return lines[at]
+  /** The rows the lookup changed. Every other line, and the line count, must be today's. */
+  const changed = async (card: NftAlertCard) => {
+    const today = (await deliver(nft(card), "none")).split("\n")
+    const out = (await deliver(nft(card))).split("\n")
+    expect(out).toHaveLength(today.length)
+    return out.filter((l, i) => l !== today[i])
   }
+  /** A row with the handle in the value column: the padded label stays monospace, so it lines up. */
+  const row = (label: string, handle: string) => `<code>${label.padEnd(9)}</code>${who(handle)}`
 
-  it("adds a line under the rows naming the known buyer, seller or both", async () => {
+  it("puts a known buyer's or seller's handle in their row", async () => {
     await say(`/kol add @buyer ${A}`)
     await say(`/kol add @seller ${B}`)
     const both = await nftCards(mixed(A), B)
-    expect(await added(both("sale"))).toBe(`Buyer ${who("buyer")} · Seller ${who("seller")}`)
-    expect(await added(both("bigsale"))).toBe(`Buyer ${who("buyer")} · Seller ${who("seller")}`)
-    expect(await added((await nftCards(A, OTHER))("sale"))).toBe(`Buyer ${who("buyer")}`)
-    expect(await added((await nftCards(OTHER, B))("sale"))).toBe(`Seller ${who("seller")}`)
-    expect(await added((await nftCards(A, OTHER, 5))("sweep"))).toBe(`Buyer ${who("buyer")}`)
+    const rows = [row("buyer", "buyer"), row("seller", "seller")]
+    expect(await changed(both("sale"))).toEqual(rows)
+    expect(await changed(both("bigsale"))).toEqual(rows)
+    expect(await changed((await nftCards(A, OTHER))("sale"))).toEqual([row("buyer", "buyer")])
+    expect(await changed((await nftCards(OTHER, B))("sale"))).toEqual([row("seller", "seller")])
+    expect(await changed((await nftCards(A, OTHER, 5))("sweep"))).toEqual([row("buyer", "buyer")])
   })
 
   it("is unchanged without a match or when the lookup fails", async () => {
     const card = await nftCards(OTHER, OTHER, 5)
-    for (const alert of ["sale", "bigsale", "sweep"]) expect(await added(card(alert))).toBeNull()
+    for (const alert of ["sale", "bigsale", "sweep"]) expect(await changed(card(alert))).toEqual([])
     await say(`/kol add @buyer ${OTHER}`)
     const today = await deliver(nft(card("sale")), "none")
     expect(await deliver(nft(card("sale")), "fails")).toBe(today)
@@ -181,7 +176,7 @@ describe("SOLD, BIG SALE and SWEEP (synthetic)", () => {
   it("sends a card queued without addresses", async () => {
     await say(`/kol add @buyer ${A}`)
     const { wallets: _, ...queued } = (await nftCards(A, B))("sale")
-    expect(await added(queued as NftAlertCard)).toBeNull()
+    expect(await changed(queued as NftAlertCard)).toEqual([])
   })
 })
 

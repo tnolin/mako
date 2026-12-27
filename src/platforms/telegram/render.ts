@@ -14,10 +14,16 @@ import { btnOn, stateBtn } from "./ui"
 /** A line that may be absent, as zero or one list entries. */
 export const optional = (line: string | null): string[] => (line === null ? [] : [line])
 
-/** Data rows: one <code> per line, labels padded to max(9, longest + 1) so values align. */
-export function renderRows(rows: Card["rows"]): string[] {
+/**
+ * Data rows: one <code> per line, labels padded to max(9, longest + 1) so values align. `html` replaces the value of
+ * a label; it goes after the <code>, because Telegram allows no link inside one.
+ */
+export function renderRows(rows: Card["rows"], html: Record<string, string | null> = {}): string[] {
   const width = Math.max(9, ...rows.map(([label]) => label.length + 1))
-  return rows.map(([l, v]) => `<code>${escapeHtml(l.padEnd(width))}${escapeHtml(v)}</code>`)
+  return rows.map(([l, v]) => {
+    const label = escapeHtml(l.padEnd(width))
+    return html[l] ? `<code>${label}</code>${html[l]}` : `<code>${label}${escapeHtml(v)}</code>`
+  })
 }
 
 /** Warnings in bold, with a blank line before them. The caller's next block starts with its own blank line. */
@@ -30,10 +36,10 @@ const TX_HASH = /^0x[0-9a-fA-F]{64}$/
 
 const NO_HANDLES: Handles = new Map()
 
-/** `Buyer @handle <badge>`, or null for a wallet without a handle. */
-function knownTrader(role: string, address: string | undefined, handles: Handles): string | null {
+/** `@handle <badge>`, or null for a wallet without a handle. */
+function knownTrader(address: string | undefined, handles: Handles): string | null {
   const handle = address && handles.get(address.toLowerCase())
-  return handle ? `${role} <a href="https://x.com/${handle}">@${handle}</a>${badge(true)}` : null
+  return handle ? `<a href="https://x.com/${handle}">@${handle}</a>${badge(true)}` : null
 }
 
 /**
@@ -42,8 +48,9 @@ function knownTrader(role: string, address: string | undefined, handles: Handles
  */
 function tradeLinks(trade: NonNullable<Card["trade"]>, handles: Handles): string | null {
   const role = trade.side === "buy" ? "Buyer" : "Seller"
+  const known = knownTrader(trade.trader, handles)
   const links = [
-    knownTrader(role, trade.trader, handles) ??
+    (known && `${role} ${known}`) ||
       (ADDRESS.test(trade.trader)
         ? `<a href="${EXPLORER}/address/${trade.trader}">${role} ${shortAddr(trade.trader)}</a>`
         : null),
@@ -88,10 +95,6 @@ export function renderCard(card: Card, verified = false, handles = NO_HANDLES): 
 
 /** An NFT alert: bold title, `Name <badge or ✓> · OpenSea`, one <code> row per line, CA (and any token address), links. */
 export function renderNftAlert(card: NftAlertCard, verified = false, handles = NO_HANDLES): string {
-  const known = [
-    knownTrader("Buyer", card.wallets?.buyer, handles),
-    knownTrader("Seller", card.wallets?.seller, handles),
-  ].filter((l) => l !== null)
   // An NFTX card has no address lines: View opens the collection on NFTX.
   const addrs: [string, string][] =
     card.link === "nftx" ? [] : [["CA", card.contract], ...card.extra]
@@ -102,8 +105,10 @@ export function renderNftAlert(card: NftAlertCard, verified = false, handles = N
     `${escapeHtml(card.name)}${nftMark(verified, card.verified)} · ${escapeHtml(card.marketplace)}`,
     ...optional(pointsLine(card.points)),
     "",
-    ...renderRows(card.rows),
-    ...(known.length ? [known.join(" · ")] : []),
+    ...renderRows(card.rows, {
+      buyer: knownTrader(card.wallets?.buyer, handles),
+      seller: knownTrader(card.wallets?.seller, handles),
+    }),
     ...renderWarnings(card.warnings),
   ]
   if (addrs.length > 0) {

@@ -152,6 +152,10 @@ The operator (`OPERATOR_TELEGRAM_ID`) adds a launch by name with `/upcoming` and
 
 Token and NFT cards for an address in `bot.verified` carry a custom emoji badge after the ticker or name. `/live` adds the addresses it confirms, and the operator adds or removes one with `/verify <address>` and `/unverify <address>` in a private chat with the bot. See [ADR 0038](adr/0038-verified-badge.md).
 
+## Known traders
+
+Buy and sell cards for a wallet in `bot.known_wallets` show the owner's X handle with MAKO's verified badge. The operator adds and removes wallets with `/kol` in a private chat with the bot. See [ADR 0041](adr/0041-known-traders.md).
+
 ## Flagged tokens
 
 `src/warnings.ts` lists token addresses with a confirmed contract fault, each with its warning. Every card for a listed address, alerts and `/t` alike, shows the warning above its rows, below the name and points lines, and has no Trade or Chart button. Addresses are matched without regard to letter case, never by ticker. See [ADR 0039](adr/0039-flagged-token-warning.md).
@@ -244,6 +248,7 @@ The bot owns the `bot` schema in the same Postgres as the indexer. It reads `ind
 | `upcoming_followers` | The watchers a confirmed launch was sent to, and which of their watches Confirm made |
 | `dex_tokens` | Name, ticker, image and links of watched or muted tokens with no launch event |
 | `verified` | Token and collection addresses whose cards carry the verified badge |
+| `known_wallets` | X handles of wallets their owners have posted publicly |
 | `token_images` | The Telegram file id of each uploaded token image |
 | `state` | Key-value state such as the poller cursor and the NFT alerts start time |
 

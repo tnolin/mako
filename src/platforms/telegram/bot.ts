@@ -5,6 +5,7 @@ import { registerAlerts } from "../../menus/alerts"
 import { registerAnnounce } from "../../menus/announce"
 import { registerChats } from "../../menus/chats"
 import type { BotDeps } from "../../menus/deps"
+import { registerKol } from "../../menus/kol"
 import { registerLists } from "../../menus/lists"
 import { registerLive } from "../../menus/live"
 import { registerMain } from "../../menus/main"
@@ -51,6 +52,7 @@ export function createBot(deps: BotDeps & { token: string; botInfo?: UserFromGet
   registerUpcoming(bot, deps)
   registerLive(bot, deps)
   registerVerify(bot, deps)
+  registerKol(bot, deps)
   registerAnnounce(bot, deps)
   registerStart(bot, deps)
   registerMain(bot, deps)

@@ -39,6 +39,8 @@ export type NftAlertCard = {
   /** The image cache key: `nft:` and 32 hex characters of the image URL's SHA-256, so a new URL is uploaded again. `nft:<contract>` when there is no URL. */
   imageKey: string
   links: { label: "X" | "Website" | "Discord"; url: string }[]
+  /** SOLD, BIG SALE and SWEEP: who traded, in full, to look up their X handles when the card is sent. */
+  wallets?: { buyer: string; seller?: string }
   /** Adds a Remind me button to a card that is not UPCOMING (AUCTION LIVE). */
   remind?: true
 }
@@ -140,6 +142,7 @@ export function makeNftAlertCard(
     /** `"nftx"` labels the card NFTX and sends View and Buy to NFTX. */
     market?: "nftx"
     nftxSlug?: string | null
+    wallets?: NftAlertCard["wallets"]
     remind?: true
   },
 ): NftAlertCard {
@@ -169,6 +172,7 @@ export function makeNftAlertCard(
     imageUrl: item ?? col?.imageUrl ?? null,
     imageKey: imageKeyFor(item ?? col?.imageUrl ?? null, contract),
     links,
+    ...(opts.wallets ? { wallets: opts.wallets } : {}),
     ...(opts.remind ? { remind: true as const } : {}),
   }
 }

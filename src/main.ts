@@ -10,6 +10,7 @@ import { createViewer } from "./delivery/viewer"
 import { createHealth } from "./health"
 import { createHeartbeat } from "./heartbeat"
 import { cursorBlock, tokenLaunchpads } from "./history"
+import { knownHandles } from "./known-wallets"
 import { referralLink, TokenLaunchpads, tradeTarget } from "./launchpads"
 import {
   createLinkServer,
@@ -109,6 +110,7 @@ const stopSender = startSender({
     images,
     viewer: createViewer(sql),
     verified: (kind, address) => isVerified(sql, kind, address),
+    handles: (addresses) => knownHandles(sql, addresses),
   }),
   notify,
   log,

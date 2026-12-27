@@ -141,7 +141,7 @@ Each alert can be turned off, and its image hidden, in My alerts. MCAP TARGET ha
 
 ## Privacy
 
-MAKO is an open source project built to store as little data as possible. It does not store personal information like your name, username, phone number or messages. MAKO only stores your Telegram user ID, to remember your notification settings, the tokens and NFTs you watch or mute, your mint reminders, and the alerts queued for you (kept for 90 days).
+MAKO is an open source project built to store as little data as possible. It does not store personal information like your name, username, phone number or messages. MAKO only stores your Telegram user ID, to remember your notification settings, the tokens and NFTs you watch or mute, your mint reminders, and the alerts queued for you (kept for 90 days). MAKO also keeps public X handles for wallets their owners have posted publicly, to show them on buy and sell cards.
 
 An address, ticker or name that MAKO can't answer from its own data is sent to DexScreener to look it up, without anything about you.
 

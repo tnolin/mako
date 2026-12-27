@@ -24,6 +24,7 @@ it("creates the bot schema once", async () => {
     "deliveries",
     "delivery_daily",
     "dex_tokens",
+    "known_wallets",
     "migrations",
     "nft_watches",
     "notices",

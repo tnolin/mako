@@ -9,6 +9,7 @@ import { buildDeps } from "../src/app"
 import { connect, isLocal, type Sql } from "../src/db"
 import { createViewer } from "../src/delivery/viewer"
 import { eventsAfter, maxEventId, tokenLaunchpads } from "../src/history"
+import { knownHandles } from "../src/known-wallets"
 import { TokenLaunchpads, tradeTarget } from "../src/launchpads"
 import { type Logger, log } from "../src/log"
 import type { BotDeps } from "../src/menus/deps"
@@ -154,6 +155,7 @@ async function replay(
     images: d.images,
     viewer: createViewer(d.sql),
     verified: (kind, address) => isVerified(d.sql, kind, address),
+    handles: (addresses) => knownHandles(d.sql, addresses),
   })
   const s = basicPreset("private")
   for (const c of cands) {

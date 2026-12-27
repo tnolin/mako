@@ -218,6 +218,7 @@ async function sale(
   const key = `${p.txHash}:${p.logIndex}:${p.tokenId}`
 
   if (!isLate("sale", p.blockTimestamp, ctx.now())) {
+    const wallets = { buyer: p.buyer, seller: p.seller }
     const rows: Rows = [
       ["item", item],
       ["price", ethText(price, rate)],
@@ -225,7 +226,7 @@ async function sale(
     if (floor) rows.push(["floor", `${ethText(floor, null)} ${premium(price, floor)}`])
     if (rank) rows.push(["rank", rank])
     rows.push(...viaRow(p.via), ["buyer", walletText(p.buyer)], ["seller", walletText(p.seller)])
-    const card = makeNftAlertCard("sale", "SOLD", col, rows, opts)
+    const card = makeNftAlertCard("sale", "SOLD", col, rows, { ...opts, wallets })
     out.push(cand(ev, "sale", `sale:${key}`, card, p.blockTimestamp, st, { salePriceWei: price }))
 
     if (floor && price >= BigInt(MIN_BIGSALE_WEI) && price >= floor * BIGSALE_MIN_FLOOR_MULTIPLE) {
@@ -236,7 +237,7 @@ async function sale(
       big.push(["floor", `${ethText(floor, null)} (${multiple(price, floor)})`])
       if (rank) big.push(["rank", rank])
       big.push(...viaRow(p.via), ["buyer", walletText(p.buyer)], ["seller", walletText(p.seller)])
-      const bigCard = makeNftAlertCard("bigsale", "BIG SALE", col, big, opts)
+      const bigCard = makeNftAlertCard("bigsale", "BIG SALE", col, big, { ...opts, wallets })
       out.push(
         cand(ev, "bigsale", `bigsale:${key}`, bigCard, p.blockTimestamp, st, {
           salePriceWei: price,
@@ -270,6 +271,7 @@ async function sale(
       const onNftx = mine.every((r) => r.p.market === "nftx")
       const card = makeNftAlertCard("sweep", "SWEEP", col, rows, {
         contract: p.contract,
+        wallets: { buyer: p.buyer },
         ...(onNftx ? nftxOpts(st, "nftx", p.nftxSlug) : {}),
       })
       out.push(

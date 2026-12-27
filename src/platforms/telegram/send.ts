@@ -2,6 +2,7 @@ import type { Api } from "grammy"
 import type { Payload } from "../../cards/card"
 import type { ChatType } from "../../delivery/recipients"
 import type { Viewer } from "../../delivery/viewer"
+import type { Handles } from "../../known-wallets"
 import type { VerifiedKind } from "../../verified"
 import { classify, type Failure, sendFirstPhoto } from "./errors"
 import type { Images } from "./images"
@@ -51,6 +52,8 @@ export function createSend(
     viewer?: Viewer
     /** Whether an alert's token or collection carries the verified badge. Absent: none does. */
     verified?: (kind: VerifiedKind, address: string) => Promise<boolean>
+    /** The X handles of the known wallets among these. Absent: cards show addresses only. */
+    handles?: (addresses: string[]) => Promise<Handles>
   },
 ): (row: PendingRow) => Promise<SendResult> {
   return async (row) => {
@@ -116,6 +119,9 @@ export function createSend(
       // sends the alert without the badge.
       const verified = async (kind: VerifiedKind, address: string) =>
         (await opts.verified?.(kind, address).catch(() => false)) ?? false
+      // Looked up at send time too, and a failed lookup sends the card with addresses only.
+      const handles = async (addresses: string[]) =>
+        addresses.length ? await opts.handles?.(addresses).catch(() => undefined) : undefined
       if (p.type === "nftalert") {
         const state = await mine?.nft(chat, p.card.contract).catch(() => undefined)
         await opts.images.send(api, {
@@ -123,7 +129,11 @@ export function createSend(
           thread,
           imageKey: p.card.imageKey,
           imageUrl: p.image ? p.card.imageUrl : null,
-          html: renderNftAlert(p.card, await verified("nft", p.card.contract)),
+          html: renderNftAlert(
+            p.card,
+            await verified("nft", p.card.contract),
+            await handles(Object.values(p.card.wallets ?? {})),
+          ),
           reply_markup: nftAlertKeyboard(p.card, {
             linksBase: opts.linksBase,
             botUsername: opts.botUsername,
@@ -140,7 +150,11 @@ export function createSend(
         thread,
         imageKey: p.card.token,
         imageUrl: p.image ? p.card.imageUrl : null,
-        html: renderCard(p.card, await verified("token", p.card.token)),
+        html: renderCard(
+          p.card,
+          await verified("token", p.card.token),
+          await handles(p.card.trade ? [p.card.trade.trader] : []),
+        ),
         reply_markup: alertKeyboard(p.card, {
           linksBase: opts.linksBase,
           botUsername: opts.botUsername,

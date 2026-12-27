@@ -3,6 +3,7 @@ import type { Button, Card, Payload } from "../../cards/card"
 import { BATCH_SHOWN } from "../../delivery/flood"
 import type { ChatType } from "../../delivery/recipients"
 import { escapeHtml, safeUrl } from "../../format"
+import type { Handles } from "../../known-wallets"
 import { DEXSCREENER } from "../../launchpads"
 import { type NftAlertCard, shortAddr } from "../../nft/card"
 import { safeSlug } from "../../nft/nftx"
@@ -27,12 +28,25 @@ const EXPLORER = "https://explorer.inkonchain.com"
 const ADDRESS = /^0x[0-9a-fA-F]{40}$/
 const TX_HASH = /^0x[0-9a-fA-F]{64}$/
 
-/** `Buyer 0x12ab…cd34 · Txn`, each link only for a well-formed address or hash; null when neither is. */
-function tradeLinks(trade: NonNullable<Card["trade"]>): string | null {
+const NO_HANDLES: Handles = new Map()
+
+/** `Buyer @handle <badge>`, or null for a wallet without a handle. */
+function knownTrader(role: string, address: string | undefined, handles: Handles): string | null {
+  const handle = address && handles.get(address.toLowerCase())
+  return handle ? `${role} <a href="https://x.com/${handle}">@${handle}</a>${badge(true)}` : null
+}
+
+/**
+ * `Buyer 0x12ab…cd34 · Txn`, each link only for a well-formed address or hash; null when neither is. A known wallet
+ * shows its handle in place of the address.
+ */
+function tradeLinks(trade: NonNullable<Card["trade"]>, handles: Handles): string | null {
+  const role = trade.side === "buy" ? "Buyer" : "Seller"
   const links = [
-    ADDRESS.test(trade.trader)
-      ? `<a href="${EXPLORER}/address/${trade.trader}">${trade.side === "buy" ? "Buyer" : "Seller"} ${shortAddr(trade.trader)}</a>`
-      : null,
+    knownTrader(role, trade.trader, handles) ??
+      (ADDRESS.test(trade.trader)
+        ? `<a href="${EXPLORER}/address/${trade.trader}">${role} ${shortAddr(trade.trader)}</a>`
+        : null),
     TX_HASH.test(trade.txHash) ? `<a href="${EXPLORER}/tx/${trade.txHash}">Txn</a>` : null,
   ].filter((l) => l !== null)
   return links.length > 0 ? links.join(" · ") : null
@@ -46,9 +60,9 @@ export const nftMark = (verified: boolean, openSea: boolean | undefined): string
   verified ? badge(true) : openSea ? " ✓" : ""
 
 /** Alert HTML: title line, ticker line, name line, one <code> row per line, CA, links. Every creator-written string is escaped here. */
-export function renderCard(card: Card, verified = false): string {
+export function renderCard(card: Card, verified = false, handles = NO_HANDLES): string {
   const rows = renderRows(card.rows)
-  const trade = card.trade && tradeLinks(card.trade)
+  const trade = card.trade && tradeLinks(card.trade, handles)
   const lines = [
     `<b>${escapeHtml(card.title)}</b>`,
     `$${escapeHtml(card.ticker)}${badge(verified)}`,
@@ -73,7 +87,11 @@ export function renderCard(card: Card, verified = false): string {
 }
 
 /** An NFT alert: bold title, `Name <badge or ✓> · OpenSea`, one <code> row per line, CA (and any token address), links. */
-export function renderNftAlert(card: NftAlertCard, verified = false): string {
+export function renderNftAlert(card: NftAlertCard, verified = false, handles = NO_HANDLES): string {
+  const known = [
+    knownTrader("Buyer", card.wallets?.buyer, handles),
+    knownTrader("Seller", card.wallets?.seller, handles),
+  ].filter((l) => l !== null)
   // An NFTX card has no address lines: View opens the collection on NFTX.
   const addrs: [string, string][] =
     card.link === "nftx" ? [] : [["CA", card.contract], ...card.extra]
@@ -85,6 +103,7 @@ export function renderNftAlert(card: NftAlertCard, verified = false): string {
     ...optional(pointsLine(card.points)),
     "",
     ...renderRows(card.rows),
+    ...(known.length ? [known.join(" · ")] : []),
     ...renderWarnings(card.warnings),
   ]
   if (addrs.length > 0) {

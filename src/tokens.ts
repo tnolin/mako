@@ -1,18 +1,19 @@
 import type { Sql } from "./db"
 import type { DexScreener } from "./dexscreener"
 import { type TokenHit, tokensNamed } from "./history"
+import { verifiedAddresses } from "./verified"
 
 export type { TokenHit }
 
 /**
  * Tokens matching a ticker (with or without `$`) or a name exactly, ignoring case: bonded first, then by the most
- * recent trade or swap, at most 8.
+ * recent trade or swap, at most 8. The `first` addresses come before all others.
  */
-export function findTokens(sql: Sql, query: string): Promise<TokenHit[]> {
+export function findTokens(sql: Sql, query: string, first: string[] = []): Promise<TokenHit[]> {
   const q = query.trim()
   const bare = q.replace(/^\$/, "")
   if (bare === "") return Promise.resolve([])
-  return tokensNamed(sql, bare, [...new Set([q, bare])])
+  return tokensNamed(sql, bare, [...new Set([q, bare])], first)
 }
 
 /** A DexScreener token with less liquidity than this is not listed by name, and sends no alerts. */
@@ -30,8 +31,8 @@ export type Match = {
 }
 
 /**
- * Supported and DexScreener tokens whose whole ticker or name is the query, ignoring case: highest 24-hour
- * volume first, then supported tokens without a volume, at most 8.
+ * Supported and DexScreener tokens whose whole ticker or name is the query, ignoring case, at most 8: verified
+ * tokens first, then by highest 24-hour volume, then supported tokens without a volume.
  */
 export async function searchTokens(
   sql: Sql,
@@ -40,8 +41,9 @@ export async function searchTokens(
 ): Promise<{ hits: Match[]; unavailable: boolean }> {
   const bare = query.trim().replace(/^\$/, "")
   const ask = dex !== undefined && bare !== "" && bare.length <= QUERY_MAX
+  const verified = await verifiedAddresses(sql, "token")
   const [supported, found] = await Promise.all([
-    findTokens(sql, query),
+    findTokens(sql, query, verified),
     ask ? dex.search(bare) : [],
   ])
   const listed = found === "unavailable" ? [] : found
@@ -60,6 +62,10 @@ export async function searchTokens(
       .map((t) => ({ token: t.address, ticker: t.ticker, name: t.name, volume: t.volume24h })),
   ]
   // The sort is stable, so tokens without a volume keep the order the database gave them.
-  hits.sort((a, b) => (b.volume ?? -1) - (a.volume ?? -1))
+  const top = new Set(verified)
+  hits.sort(
+    (a, b) =>
+      Number(top.has(b.token)) - Number(top.has(a.token)) || (b.volume ?? -1) - (a.volume ?? -1),
+  )
   return { hits: hits.slice(0, LIST_SIZE), unavailable: found === "unavailable" }
 }

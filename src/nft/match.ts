@@ -27,9 +27,13 @@ export const WINDOW_S: Record<Window, number> = {
 
 export type Match =
   | { kind: "one"; contract: string }
-  | { kind: "pick"; contracts: string[] }
+  /** `more` holds the matches past the first PICK_SIZE, so a list can move one of them up. */
+  | { kind: "pick"; contracts: string[]; more?: string[] }
   | { kind: "none" }
   | { kind: "short" }
+
+/** The most collections a pick list shows. */
+export const PICK_SIZE = 8
 
 /**
  * The closest-match rule. An address or OpenSea link finds that collection or nothing. A name under 3
@@ -53,7 +57,12 @@ export function matchCollection(state: NftState, q: string): Match {
   const reals = top.filter((m) => m.state.col?.verdict === "real")
   const only = uniq[0]!.tier === 1 ? top[0] : reals.length === 1 ? reals[0] : undefined
   if (only) return { kind: "one", contract: contract(only) }
-  return { kind: "pick", contracts: uniq.slice(0, 8).map(contract) }
+  const [contracts, more] = [uniq.slice(0, PICK_SIZE), uniq.slice(PICK_SIZE)]
+  return {
+    kind: "pick",
+    contracts: contracts.map(contract),
+    ...(more.length > 0 ? { more: more.map(contract) } : {}),
+  }
 }
 
 /**

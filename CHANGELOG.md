@@ -7,6 +7,8 @@ Notable changes are listed here. The format follows [Keep a Changelog](https://k
 ### Added
 
 - Buy and sell cards show the X handle of known traders.
+- Alerts warn when a token or collection has the same name or ticker as a verified one.
+- Search results show the verified badge, with verified results first.
 
 ## [0.18.0] - 2026-12-26
 

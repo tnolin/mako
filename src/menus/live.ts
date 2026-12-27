@@ -6,6 +6,7 @@ import { clean, escapeHtml } from "../format"
 import { btn } from "../platforms/telegram/ui"
 import { commandOf, getUpcoming, slugOf, xHandle, xUrl } from "../upcoming"
 import { confirmLaunch, recipientCounts } from "../upcoming-live"
+import type { Names } from "../verified"
 import type { BotDeps } from "./deps"
 import { isOperator } from "./upcoming"
 
@@ -20,6 +21,7 @@ type Pending = {
   announcementUrl: string
   token: string | null
   nft: string | null
+  names: Record<string, Names>
   at: number
 }
 type Found = { address: string; name: string; symbol: string }
@@ -104,6 +106,14 @@ async function liveCommand(
     announcementUrl: announcement,
     token: r.token?.address ?? null,
     nft: r.nft?.address ?? null,
+    names: Object.fromEntries(
+      [r.token, r.nft]
+        .filter((f) => f !== null)
+        .map((f) => [
+          f.address,
+          { name: clean(f.name, 64) || null, ticker: clean(f.symbol, 32) || null },
+        ]),
+    ),
     at: nowS(deps),
   })
   const handle = xHandle(announcement)

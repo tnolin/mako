@@ -305,11 +305,38 @@ export type TokenHit = {
   lastTradeTs: number | null
 }
 
+/** A collection's name from its newest `nft.collection` event, else from the token of its NFTX open. */
+export async function collectionName(sql: Sql, contract: string): Promise<string | null> {
+  const [r] = await sql<{ name: string }[]>`
+    select coalesce(payload->>'name', payload->>'tokenName') as name from indexer.events
+    where entity = ${contract}
+      and (type = 'nft.collection' or (type = 'nft.launch' and payload->>'launchpad' = 'nftx'))
+      and coalesce(payload->>'name', payload->>'tokenName') <> ''
+    order by (type = 'nft.collection') desc, id desc limit 1`
+  return r?.name ?? null
+}
+
+/** Whether the indexer records `a` and `b` as one project's token and collection. Uses events_entity_id. */
+export async function arePaired(sql: Sql, a: string, b: string): Promise<boolean> {
+  const both = [a, b]
+  const rows = await sql`
+    select 1 from indexer.events
+    where entity = any(${both}) and type in ('nft.collection', 'nft.launch')
+      and coalesce(payload->>'launchToken', payload->>'token') = any(${both})
+    limit 1`
+  return rows.length > 0
+}
+
 /**
- * Tokens whose ticker equals `ticker` or whose name equals one of `names`, ignoring case: bonded first, then by
- * the newest curve trade or pool swap, at most 8.
+ * Tokens whose ticker equals `ticker` or whose name equals one of `names`, ignoring case: the `first` addresses,
+ * then bonded ones, then by the newest curve trade or pool swap, at most 8.
  */
-export function tokensNamed(sql: Sql, ticker: string, names: string[]): Promise<TokenHit[]> {
+export function tokensNamed(
+  sql: Sql,
+  ticker: string,
+  names: string[],
+  first: string[] = [],
+): Promise<TokenHit[]> {
   const lower = names.map((n) => n.toLowerCase())
   // shortcut: compares every launch's ticker and name; add an expression index past ~100K launches.
   return sql`
@@ -323,7 +350,7 @@ export function tokensNamed(sql: Sql, ticker: string, names: string[]): Promise<
     from indexer.events l
     where l.type = 'launchpad.launch'
       and (lower(l.payload->>'ticker') = ${ticker.toLowerCase()} or lower(l.payload->>'name') = any(${lower}))
-    order by bonded desc, "lastTradeTs" desc nulls last, l.id desc
+    order by l.entity = any(${first}) desc, bonded desc, "lastTradeTs" desc nulls last, l.id desc
     limit 8`
 }
 

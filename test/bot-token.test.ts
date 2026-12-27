@@ -102,7 +102,7 @@ describe("token card image", () => {
     await sql`delete from indexer.events`
     await insertEvents(sql, [l])
     const deps = { sql, prices, log, report, nft: () => nft } as never
-    return (await tokenCard(deps, WIRED_TOKEN))!.imageUrl
+    return (await tokenCard(deps, WIRED_TOKEN, "makoinkbot"))!.imageUrl
   }
   const col = (o = {}) =>
     nftCollection({ launchpad: "chimera", launchToken: WIRED_TOKEN, imageUrl: IMG, ...o })

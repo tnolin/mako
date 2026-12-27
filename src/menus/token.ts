@@ -7,7 +7,7 @@ import { bondOf, cursorBlock, DAY_BLOCKS, launchOf, swapsOf, tradesOf } from "..
 import { matchCollection } from "../nft/match"
 import { classify } from "../platforms/telegram/errors"
 import { CAPTION_MAX, captionLength } from "../platforms/telegram/images"
-import { badge, optional, renderRows, tradeUrl } from "../platforms/telegram/render"
+import { badge, optional, renderRows, sameNameLines, tradeUrl } from "../platforms/telegram/render"
 import { btn, findAddress, type Kb, link, show, stateBtn, threadOf } from "../platforms/telegram/ui"
 import { pointsLine } from "../points"
 import { deepestPool, isPoolId, latestPerPool, poolMcap, STATE_VIEWS, swapLiquidity } from "../pool"
@@ -16,7 +16,7 @@ import { hooksRow } from "../rules/hooks-row"
 import { acrossQuotes, devCounts, fills, windowStats, windowVolumeText } from "../rules/stats"
 import { searchTokens } from "../tokens"
 import { findUpcomingByName } from "../upcoming"
-import { isVerified } from "../verified"
+import { isVerified, sameName } from "../verified"
 import { warningLines, warningOf } from "../warnings"
 import { REFRESH_COOLDOWN_MS, refreshCooldown } from "./cooldown"
 import { LOOKUP_UNAVAILABLE, NOT_FOUND } from "./copy"
@@ -63,7 +63,11 @@ async function liveMcap(
 }
 
 /** The card of a token on no supported launchpad, from DexScreener. A collection's address asks nothing. */
-async function dexTokenCard(deps: BotDeps, ca: string): Promise<TokenCard | null | "unavailable"> {
+async function dexTokenCard(
+  deps: BotDeps,
+  ca: string,
+  botUsername: string,
+): Promise<TokenCard | null | "unavailable"> {
   if (!deps.dex || deps.nft?.()?.get(ca)) return null
   const t = await deps.dex.lookup(ca)
   if (t === null || t === "unavailable") return t
@@ -74,6 +78,7 @@ async function dexTokenCard(deps: BotDeps, ca: string): Promise<TokenCard | null
   if (t.volume24h !== null) rows.push(["volume", `${usd(t.volume24h)} (24h)`])
   if (t.trades24h) rows.push(["trades", `${buysSells(t.trades24h.buys, t.trades24h.sells)} (24h)`])
   if (t.poolCreatedAt !== null) rows.push(["pool age", age(now - t.poolCreatedAt)])
+  const same = await sameName(deps.sql, { address: ca, name: t.name, ticker: t.ticker })
   const lines = [
     `<b>$${escapeHtml(t.ticker)}</b>${badge(await isVerified(deps.sql, "token", ca))}`,
     `${escapeHtml(t.name)} · DexScreener`,
@@ -81,6 +86,7 @@ async function dexTokenCard(deps: BotDeps, ca: string): Promise<TokenCard | null
     "",
     ...renderRows(rows),
     "",
+    ...sameNameLines(same, botUsername),
     `CA   <code>${ca}</code>`,
   ]
   if (t.links.length > 0) lines.push(linkLine(t.links))
@@ -90,7 +96,11 @@ async function dexTokenCard(deps: BotDeps, ca: string): Promise<TokenCard | null
 const linkLine = (links: Card["links"]) =>
   links.map((x) => `<a href="${escapeHtml(x.url)}">${x.label}</a>`).join(" · ")
 
-export async function tokenCard(deps: BotDeps, ca: string): Promise<TokenCard | null> {
+export async function tokenCard(
+  deps: BotDeps,
+  ca: string,
+  botUsername: string,
+): Promise<TokenCard | null> {
   const { sql, prices } = deps
   const l = await launchOf(sql, ca)
   if (!l) return null
@@ -165,6 +175,7 @@ export async function tokenCard(deps: BotDeps, ca: string): Promise<TokenCard | 
   if (hooks) rows.push(hooks)
   const card = makeCard("new", "", l.p, rows, creatorLinks(l.p))
   const desc = clean(l.p.description, 200)
+  const same = await sameName(sql, { address: ca, name: card.name, ticker: card.ticker })
   const lines = [
     `<b>$${escapeHtml(card.ticker)}</b>${badge(await isVerified(sql, "token", ca))}`,
     `${escapeHtml(card.name)} · ${escapeHtml(card.launchpad)}`,
@@ -174,6 +185,7 @@ export async function tokenCard(deps: BotDeps, ca: string): Promise<TokenCard | 
     ...renderRows(rows),
     "",
     ...(desc ? [escapeHtml(desc), ""] : []),
+    ...sameNameLines(same, botUsername),
     `CA   <code>${ca}</code>`,
   ]
   if (card.links.length > 0) lines.push(linkLine(card.links))
@@ -223,7 +235,8 @@ async function loadCard(
     await show(ctx, "Send a token address, $TICKER or name.")
     return null
   }
-  const card = (await tokenCard(deps, ca)) ?? (await dexTokenCard(deps, ca))
+  const bot = ctx.me.username
+  const card = (await tokenCard(deps, ca, bot)) ?? (await dexTokenCard(deps, ca, bot))
   if (card === "unavailable") {
     // A tapped card or list stays as it is.
     if (ctx.callbackQuery)
@@ -320,7 +333,7 @@ async function tokenCommand(ctx: Context, deps: BotDeps, raw: string): Promise<v
     return openMatch(ctx, deps, state, matchCollection(state, q), q, "24h")
   const { hits, unavailable } = await searchTokens(deps.sql, deps.dex, q)
   if (hits.length === 1) return sendTokenCard(ctx, deps, hits[0]!.token)
-  if (hits.length > 1) return pickToken(ctx, q, hits, (token) => `t:${token}`)
+  if (hits.length > 1) return pickToken(ctx, deps.sql, q, hits, (token) => `t:${token}`)
   await show(ctx, escapeHtml(unavailable ? LOOKUP_UNAVAILABLE : NOT_FOUND))
 }
 

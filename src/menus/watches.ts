@@ -426,6 +426,7 @@ async function watchCommand(ctx: Context, deps: BotDeps, raw: string): Promise<v
     const fresh = isDm ? await ensureUser(deps.sql, ctx.from!.id) : null
     await pickToken(
       ctx,
+      deps.sql,
       query,
       hits,
       (token) => `wt:${token}:${targetUsd === null ? 0 : Math.round(targetUsd)}`,

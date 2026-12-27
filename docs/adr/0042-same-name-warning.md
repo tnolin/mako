@@ -11,8 +11,10 @@ A token or collection can be created with the name and ticker of a verified one.
 
 - `bot.verified` also holds a name and a ticker. `/verify` and `/live` save them. At startup MAKO fills rows without a name from the launch, the collection or DexScreener, without delaying the start.
 - A token or collection is a copy when its name equals a verified name, or its ticker a verified ticker, ignoring case and surrounding spaces, and its own address is not verified. A token and collection that the indexer pairs as one project are not copies of each other.
-- Token and NFT alerts, `/t` and `/nft` cards carry `⚠ SAME NAME AS` or `⚠ SAME TICKER AS` with the verified name, kind and short address. It replaces a card's own `⚠ SAME` row about that address.
-- The grouped NEW TOKENS card and the pick lists mark a copy with ⚠ and a verified entry with the badge. Pick lists put verified entries first. On a button the badge is the button's icon, or ✔️ in the label when Telegram refuses the icon.
+- Token and NFT alerts, `/t`, `/nft` and item cards carry `⚠ SAME NAME AS` or `⚠ SAME TICKER AS` with the verified name, kind and short address, above `CA` with the other warnings. It replaces a card's own `⚠ SAME` row about that address.
+- The name and the address link to the verified entry's card in the bot: `?start=t_<address>` for a token, `?start=n_<contract>` for a collection.
+- The grouped NEW TOKENS card shows the badge after a verified token's ticker. Pick lists put verified entries first and show ✔️ after their name. A button's custom emoji icon is drawn before the label, so the mark is part of the label.
+- Lists do not mark copies.
 - The lookup runs when a card is rendered for sending. A failed lookup sends the card or list unmarked.
 
 ## Consequences

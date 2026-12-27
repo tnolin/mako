@@ -63,7 +63,11 @@ async function liveMcap(
 }
 
 /** The card of a token on no supported launchpad, from DexScreener. A collection's address asks nothing. */
-async function dexTokenCard(deps: BotDeps, ca: string): Promise<TokenCard | null | "unavailable"> {
+async function dexTokenCard(
+  deps: BotDeps,
+  ca: string,
+  botUsername: string,
+): Promise<TokenCard | null | "unavailable"> {
   if (!deps.dex || deps.nft?.()?.get(ca)) return null
   const t = await deps.dex.lookup(ca)
   if (t === null || t === "unavailable") return t
@@ -79,10 +83,10 @@ async function dexTokenCard(deps: BotDeps, ca: string): Promise<TokenCard | null
     `<b>$${escapeHtml(t.ticker)}</b>${badge(await isVerified(deps.sql, "token", ca))}`,
     `${escapeHtml(t.name)} · DexScreener`,
     ...warningLines(ca),
-    ...sameNameLines(same),
     "",
     ...renderRows(rows),
     "",
+    ...sameNameLines(same, botUsername),
     `CA   <code>${ca}</code>`,
   ]
   if (t.links.length > 0) lines.push(linkLine(t.links))
@@ -92,7 +96,11 @@ async function dexTokenCard(deps: BotDeps, ca: string): Promise<TokenCard | null
 const linkLine = (links: Card["links"]) =>
   links.map((x) => `<a href="${escapeHtml(x.url)}">${x.label}</a>`).join(" · ")
 
-export async function tokenCard(deps: BotDeps, ca: string): Promise<TokenCard | null> {
+export async function tokenCard(
+  deps: BotDeps,
+  ca: string,
+  botUsername: string,
+): Promise<TokenCard | null> {
   const { sql, prices } = deps
   const l = await launchOf(sql, ca)
   if (!l) return null
@@ -173,11 +181,11 @@ export async function tokenCard(deps: BotDeps, ca: string): Promise<TokenCard | 
     `${escapeHtml(card.name)} · ${escapeHtml(card.launchpad)}`,
     ...optional(pointsLine(card.points)),
     ...warningLines(ca),
-    ...sameNameLines(same),
     "",
     ...renderRows(rows),
     "",
     ...(desc ? [escapeHtml(desc), ""] : []),
+    ...sameNameLines(same, botUsername),
     `CA   <code>${ca}</code>`,
   ]
   if (card.links.length > 0) lines.push(linkLine(card.links))
@@ -227,7 +235,8 @@ async function loadCard(
     await show(ctx, "Send a token address, $TICKER or name.")
     return null
   }
-  const card = (await tokenCard(deps, ca)) ?? (await dexTokenCard(deps, ca))
+  const bot = ctx.me.username
+  const card = (await tokenCard(deps, ca, bot)) ?? (await dexTokenCard(deps, ca, bot))
   if (card === "unavailable") {
     // A tapped card or list stays as it is.
     if (ctx.callbackQuery)

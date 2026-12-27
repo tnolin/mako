@@ -28,7 +28,7 @@ import { createSend } from "./platforms/telegram/send"
 import { setButtonColours } from "./platforms/telegram/ui"
 import { DEFAULT_RPC, rpcBlockNumber } from "./rpc"
 import { initSentry } from "./sentry"
-import { checkNames, fillVerifiedNames, isVerified } from "./verified"
+import { fillVerifiedNames, isVerified, sameName } from "./verified"
 
 const env = process.env
 const need = (k: string): string => {
@@ -110,7 +110,7 @@ const stopSender = startSender({
     images,
     viewer: createViewer(sql),
     verified: (kind, address) => isVerified(sql, kind, address),
-    checkNames: (subjects) => checkNames(sql, subjects),
+    sameName: (subject) => sameName(sql, subject),
     handles: (addresses) => knownHandles(sql, addresses),
   }),
   notify,

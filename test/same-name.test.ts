@@ -1,24 +1,36 @@
 import { afterAll, beforeEach, describe, expect, inject, it, vi } from "vitest"
 import type { Payload as Delivery } from "../src/cards/card"
 import type { Sql } from "../src/db"
+import { NOT_FOUND } from "../src/menus/copy"
+import { startSource } from "../src/menus/start"
 import { makeNftAlertCard } from "../src/nft/card"
 import { loadNftState } from "../src/nft/state"
 import { createSend } from "../src/platforms/telegram/send"
-import { VERIFIED_EMOJI_ID } from "../src/points"
 import { makeCard } from "../src/rules/card"
 import { ALERTS, type AlertKind, TOKEN_ALERTS } from "../src/settings"
 import { searchTokens } from "../src/tokens"
-import { checkNames, fillVerifiedNames, isVerified } from "../src/verified"
+import { fillVerifiedNames, isVerified, sameName } from "../src/verified"
 import { insertEvents, resetDb } from "./helpers/db"
 import { fakeDex } from "./helpers/dex"
 import { addr, launch, nftCollection, nftLaunch, nftStats } from "./helpers/events"
 import { testImages } from "./helpers/images"
 import { OPERATOR, upcomingBot } from "./helpers/upcoming"
 
-const BADGE = `<tg-emoji emoji-id="${VERIFIED_EMOJI_ID}">✔️</tg-emoji>`
+const BADGE = '<tg-emoji emoji-id="6152068016138887422">✔️</tg-emoji>'
 const SIPHONS = "0xecfef29306bfc7b8d4ce714a289a54f251e06338"
 const COPY = "0x305d776ee40209482dba2c1e27896fb1dfb99d01"
-const WARN = `<b>⚠ SAME NAME AS: Siphons ${BADGE} (token, 0xecfe…6338)</b>`
+const linked = (start: string, text: string) =>
+  `<a href="https://t.me/makoinkbot?start=${start}">${text}</a>`
+const warning = (
+  name: string,
+  address: string,
+  o: { kind?: "token" | "NFT"; field?: "NAME" | "TICKER" } = {},
+) => {
+  const start = `${o.kind === "NFT" ? "n" : "t"}_${address}`
+  const short = `${address.slice(0, 6)}…${address.slice(-4)}`
+  return `<b>⚠ SAME ${o.field ?? "NAME"} AS: ${linked(start, name)} ${BADGE} (${o.kind ?? "token"}, ${linked(start, short)})</b>`
+}
+const WARN = warning("Siphons", SIPHONS)
 const NFT = addr(0xabc2)
 const NFT_COPY = addr(0xabc4)
 const PAIRED = addr(0xabc6)
@@ -62,7 +74,7 @@ async function deliver(card: Delivery, sameNames = true): Promise<string> {
     botUsername: "makoinkbot",
     images: testImages().images,
     verified: (kind, address) => isVerified(sql, kind, address),
-    ...(sameNames ? { checkNames: (s) => checkNames(sql, s) } : {}),
+    ...(sameNames ? { sameName: (s) => sameName(sql, s) } : {}),
   })
   h.clear()
   const r = await send({
@@ -125,12 +137,83 @@ describe("a copy of the verified Siphons (synthetic)", () => {
     await verify("token", SIPHONS, "Siphons", "SIPHON")
   })
 
-  it("warns under the name line on PUMPING, BIG BUY and /t", async () => {
+  it("warns above CA on PUMPING, BIG BUY and /t", async () => {
     for (const alert of ["pumping", "big"] as const) {
       const lines = (await deliver(tokenCard(alert, COPY))).split("\n")
-      expect(lines.slice(2, 5)).toEqual(["Siphons · InkyPump", "", WARN])
+      expect(lines.slice(-4)).toEqual(["", WARN, "", `CA   <code>${COPY}</code>`])
     }
-    expect((await show(`/t ${COPY}`)).split("\n")).toContain(WARN)
+    const lines = (await show(`/t ${COPY}`)).split("\n")
+    const at = lines.indexOf(WARN)
+    expect(lines.slice(at + 1, at + 3)).toEqual(["", `CA   <code>${COPY}</code>`])
+    expect(at).toBeGreaterThan(lines.findIndex((l) => l.startsWith("<code>dev")))
+  })
+
+  it("is the whole token card with the warning in place", async () => {
+    const card = tokenCard("pumping", COPY) as Extract<Delivery, { type: "card" }>
+    card.card.rows = [["mcap", "$1K"]]
+    expect(await deliver(card)).toBe(
+      [
+        "<b>PUMPING</b>",
+        "$SIPHON",
+        "Siphons · InkyPump",
+        "",
+        "<code>mcap     $1K</code>",
+        "",
+        WARN,
+        "",
+        `CA   <code>${COPY}</code>`,
+      ].join("\n"),
+    )
+  })
+
+  it("is the whole NFT card with the warning in place", async () => {
+    const card = nftCard("soldout", NFT_COPY) as Extract<Delivery, { type: "nftalert" }>
+    card.card.rows = [["price", "1 ETH"]]
+    card.card.links = []
+    expect(await deliver(card)).toBe(
+      [
+        "<b>SOLD OUT</b>",
+        "Siphons · OpenSea",
+        "",
+        "<code>price    1 ETH</code>",
+        "",
+        WARN,
+        "",
+        `CA   <code>${NFT_COPY}</code>`,
+      ].join("\n"),
+    )
+  })
+
+  it("sits after the serial creator row and before other SAME rows", async () => {
+    const serial = "⚠ SERIAL CREATOR: 9 launches"
+    const other = "⚠ SAME X AS: Goblo (token, 0x0000…00d1)"
+    for (const [warnings, expected] of [
+      [[other], [WARN, `<b>${other}</b>`]],
+      [
+        [serial, other],
+        [`<b>${serial}</b>`, WARN, `<b>${other}</b>`],
+      ],
+    ] as const) {
+      const lines = (await deliver(tokenCard("new", COPY, { warnings: [...warnings] }))).split("\n")
+      expect(lines.slice(4)).toEqual(["", ...expected, "", `CA   <code>${COPY}</code>`])
+    }
+  })
+
+  it("keeps the flagged contract warning above the stats, this one above CA", async () => {
+    const flagged = "0x48041f42f403dbb5def3da39f03f444fdf89c3b2"
+    const card = tokenCard("new", flagged) as Extract<Delivery, { type: "card" }>
+    card.card.rows = [["mcap", "$1K"]]
+    const lines = (await deliver(card)).split("\n")
+    expect(lines.slice(3)).toEqual([
+      "",
+      expect.stringContaining("backdoor"),
+      "",
+      "<code>mcap     $1K</code>",
+      "",
+      WARN,
+      "",
+      `CA   <code>${flagged}</code>`,
+    ])
   })
 
   it("leaves the verified token alone", async () => {
@@ -176,7 +259,7 @@ describe("a copy of the verified Siphons (synthetic)", () => {
       linksBase: "https://go.makobot.xyz",
       botUsername: "makoinkbot",
       images: testImages().images,
-      checkNames: () => Promise.reject(new Error("down")),
+      sameName: () => Promise.reject(new Error("down")),
     })
     const r = await send({
       id: "1",
@@ -201,8 +284,8 @@ describe("a copy of the verified Siphons (synthetic)", () => {
 })
 
 describe("the match", () => {
-  const one = async (address: string, name: string | null, ticker: string | null) =>
-    (await checkNames(sql, [{ address, name, ticker }])).same.get(address)
+  const one = (address: string, name: string | null, ticker: string | null) =>
+    sameName(sql, { address, name, ticker })
 
   beforeEach(() => boot())
 
@@ -213,7 +296,7 @@ describe("the match", () => {
     expect(await one(COPY, "SIPHON", "Siphons")).toBeUndefined()
     expect(await one(COPY, "Siphon", "SIPHONS")).toBeUndefined()
     expect(await deliver(tokenCard("new", COPY, { name: "Other" }))).toContain(
-      "⚠ SAME TICKER AS: Siphons",
+      warning("Siphons", SIPHONS, { field: "TICKER" }),
     )
   })
 
@@ -248,16 +331,30 @@ describe("the match", () => {
   it("escapes HTML in names and labels a collection NFT", async () => {
     await verify("nft", NFT, "A<b>&")
     expect(await deliver(tokenCard("new", COPY, { name: "A<b>&" }))).toContain(
-      `⚠ SAME NAME AS: A&lt;b&gt;&amp; ${BADGE} (NFT, 0x0000…abc2)`,
+      warning("A&lt;b&gt;&amp;", NFT, { kind: "NFT" }),
     )
   })
 
   it("is on the /nft collection and item cards", async () => {
     await verify("nft", NFT, "Hornet")
     for (const cmd of [`/nft ${NFT_COPY}`, `/nft ${NFT_COPY} 12`])
-      expect(await show(cmd)).toContain("⚠ SAME NAME AS: Hornet")
+      expect(await show(cmd)).toContain(
+        `${warning("Hornet", NFT, { kind: "NFT" })}\n\nCA   <code>${NFT_COPY}</code>`,
+      )
     for (const cmd of [`/nft ${NFT}`, `/nft ${NFT} 12`])
       expect(await show(cmd)).not.toContain("⚠ SAME")
+  })
+
+  it("links to cards that open, and rejects a bad address", async () => {
+    await verify("nft", NFT, "Hornet")
+    await verify("token", SIPHONS, "Siphons", "SIPHON")
+    // A new user gets the welcome message after the card.
+    await show("/start")
+    expect((await show(`/start t_${SIPHONS}`)).split("\n")[0]).toBe(`<b>$SIPHON</b> ${BADGE}`)
+    expect((await show(`/start n_${NFT}`)).split("\n")[0]).toBe(`<b>Hornet ${BADGE} · OpenSea</b>`)
+    for (const bad of ["n_0x123", `n_${NFT}ff`, "n_hornet"])
+      expect(await show(`/start ${bad}`)).toBe(NOT_FOUND)
+    expect(startSource(`n_${NFT}`)).toBe("n")
   })
 
   it("is on the DexScreener token card", async () => {
@@ -273,23 +370,17 @@ describe("the match", () => {
 })
 
 describe("the grouped NEW TOKENS card", () => {
-  it("marks a copy and badges the verified token", async () => {
+  it("badges the verified token after its ticker and leaves a copy as it is", async () => {
     await boot()
     await verify("token", SIPHONS, "Siphons", "SIPHON")
+    const entry = (token: string) => ({ token, name: "Siphons", ticker: "SIPHON" })
     const out = await deliver({
       type: "newtokens",
       launchpad: "InkyPump",
-      entries: [
-        { token: COPY, name: "Siphons", ticker: "SIPHON" },
-        { token: SIPHONS, name: "Siphons", ticker: "SIPHON" },
-        { token: addr(0xd5), name: "Other", ticker: "OTHER" },
-      ],
+      entries: [entry(COPY), entry(SIPHONS)],
     })
-    const [other, verified, copy] = out.split("\n").slice(3)
-    expect(other).toMatch(/^<a /)
-    expect(other).toMatch(/<\/a>$/)
-    expect(verified).toMatch(/^<a .*<\/a> <tg-emoji/)
-    expect(copy).toMatch(/^⚠ <a .*<\/a>$/)
+    const line = (token: string) => linked(`t_${token}`, "Siphons · $SIPHON")
+    expect(out.split("\n").slice(3)).toEqual([`${line(SIPHONS)} ${BADGE}`, line(COPY)])
   })
 })
 
@@ -307,64 +398,49 @@ describe("the pick lists", () => {
     await verify("nft", NFT, "Hornet")
   })
 
-  it("lists the verified token first with the badge and marks the copy", async () => {
+  it("lists the verified token first, the badge after its name", async () => {
     const m = await show("/t $SIPHON")
     expect(m).toContain("verified first, then by 24h volume")
-    const [a, b] = buttons()
-    expect(a).toMatchObject({
-      callback_data: `t:${SIPHONS}`,
-      icon_custom_emoji_id: VERIFIED_EMOJI_ID,
-    })
-    expect(a!.text).toMatch(/^Siphons/)
-    expect(b!.text).toMatch(/^⚠ Siphons/)
-    expect(b!.icon_custom_emoji_id).toBeUndefined()
+    expect(buttons()).toEqual([
+      { text: "Siphons ✔️ · 0xecfe…6338", callback_data: `t:${SIPHONS}` },
+      { text: "Siphons · 0x305d…9d01", callback_data: `t:${COPY}` },
+    ])
   })
 
   it("lists the verified token above a copy with more volume", async () => {
-    const pool = (token: string, h24: number) => ({
-      chainId: "ink",
-      pairAddress: addr(0x77),
-      baseToken: { address: token, name: "Volly", symbol: "VOL" },
-      liquidity: { usd: 5000 },
-      volume: { h24 },
+    const found = (address: string, volume24h: number) => ({
+      address,
+      name: "Volly",
+      ticker: "VOL",
+      liquidity: 5000,
+      volume24h,
     })
-    const dex = {
-      search: async () =>
-        [pool(addr(0x81), 900), pool(addr(0x82), 100)].map((p) => ({
-          address: p.baseToken.address,
-          name: "Volly",
-          ticker: "VOL",
-          liquidity: 5000,
-          volume24h: p.volume.h24,
-        })),
-    }
+    const dex = { search: async () => [found(addr(0x81), 900), found(addr(0x82), 100)] }
     await verify("token", addr(0x82), "Volly", "VOL")
     const { hits } = await searchTokens(sql, dex as never, "VOL")
     expect(hits.map((t) => t.token)).toEqual([addr(0x82), addr(0x81)])
   })
 
-  it("lists the verified collection first", async () => {
+  it("lists the verified collection first, the badge after its name", async () => {
     await show("/nft hornet")
-    const [a, b] = buttons()
-    expect(a).toMatchObject({ callback_data: `nc:${NFT}`, icon_custom_emoji_id: VERIFIED_EMOJI_ID })
-    expect(b!.text).toMatch(/^⚠ Hornet/)
+    expect(buttons().map((b) => b.text)).toEqual([
+      "Hornet ✔️ · 0x0000…abc2 · 500 holders",
+      "Hornet · 0x0000…abc4 · 900 holders",
+    ])
   })
 
-  it("puts ✔️ in the label when Telegram rejects the icon", async () => {
-    h.on("sendMessage", (p) =>
-      JSON.stringify(p.reply_markup).includes("icon_custom_emoji_id")
-        ? { error: "Bad Request: BUTTON_INVALID" }
-        : { message_id: 1, date: 0, chat: { id: p.chat_id, type: "private" }, text: "" },
+  it("shortens a long collection name, not the badge", async () => {
+    const long = "A Very Long Collection Name Indeed"
+    const contracts = [addr(0xdd1), addr(0xdd2)]
+    const ids = await insertEvents(
+      sql,
+      contracts.map((contract, i) => nftCollection({ contract, name: long, slug: `long-${i}` })),
     )
-    for (const [cmd, verified] of [
-      ["/t $SIPHON", "✔️ Siphons"],
-      ["/nft hornet", "✔️ Hornet"],
-    ] as const) {
-      await show(cmd)
-      const [a] = buttons()
-      expect(a!.text.startsWith(verified)).toBe(true)
-      expect(a!.icon_custom_emoji_id).toBeUndefined()
-    }
+    const state = await loadNftState(sql, ids.at(-1)!)
+    ;({ h, api } = await upcomingBot(sql, { nft: () => state }))
+    await verify("nft", contracts[0]!, long)
+    await show(`/nft ${long}`)
+    expect(buttons()[0]!.text).toMatch(/^A Very.*… ✔️ · 0x0000…0dd1$/)
   })
 
   it("keeps a verified token that 8 newer copies would push off the list", async () => {

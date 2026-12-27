@@ -13,7 +13,7 @@ export async function isVerified(sql: Sql, kind: VerifiedKind, address: string):
   return rows.length > 0
 }
 
-/** The token or collection a card or list line is about. */
+/** The token or collection a card is about. */
 export type Subject = { address: string; name?: string | null; ticker?: string | null }
 
 /** The verified token or collection a subject copies. */
@@ -24,61 +24,44 @@ export type SameName = {
   address: string
 }
 
-/** Lowercase addresses: the verified ones, and each copy with what it copies. */
-export type NameCheck = { verified: Set<string>; same: Map<string, SameName> }
-
 const key = (v: string | null | undefined, max: number) => clean(v, max).toLowerCase()
 
 /**
- * Which subjects are verified, and which of the others go by the name or ticker of a verified address (ADR 0042).
- * A name match comes before a ticker match. Never throws: after a failed lookup nothing is marked, and the card
- * or list is sent as it is.
+ * What an unverified subject copies: a verified address with its name, else with its ticker (ADR 0042). Never
+ * throws: after a failed lookup the card is sent as it is.
  */
-export async function checkNames(sql: Sql, subjects: Subject[]): Promise<NameCheck> {
-  const out: NameCheck = { verified: new Set(), same: new Map() }
+export async function sameName(sql: Sql, subject: Subject): Promise<SameName | undefined> {
   try {
+    const address = subject.address.toLowerCase()
     const rows = await sql<
       { kind: VerifiedKind; address: string; name: string | null; ticker: string | null }[]
     >`select kind, address, name, ticker from bot.verified order by address, kind`
-    const all = new Set(rows.map((r) => r.address))
-    for (const s of subjects) {
-      const address = s.address.toLowerCase()
-      if (all.has(address)) {
-        out.verified.add(address)
-        continue
-      }
-      const name = key(s.name, 64)
-      const ticker = key(s.ticker, 32)
-      const hits = [
-        ...rows
-          .filter((r) => name && key(r.name, 64) === name)
-          .map((r) => ({ r, field: "NAME" as const })),
-        ...rows
-          .filter((r) => ticker && key(r.ticker, 32) === ticker)
-          .map((r) => ({ r, field: "TICKER" as const })),
-      ]
-      for (const { r, field } of hits) {
-        if (await arePaired(sql, address, r.address)) continue
-        const shown = clean(r.name, 32) || clean(r.ticker, 32)
-        out.same.set(address, { field, name: shown, kind: r.kind, address: r.address })
-        break
-      }
+    if (rows.some((r) => r.address === address)) return
+    const name = key(subject.name, 64)
+    const ticker = key(subject.ticker, 32)
+    const hits = [
+      ...rows
+        .filter((r) => name && key(r.name, 64) === name)
+        .map((r) => ({ r, field: "NAME" as const })),
+      ...rows
+        .filter((r) => ticker && key(r.ticker, 32) === ticker)
+        .map((r) => ({ r, field: "TICKER" as const })),
+    ]
+    for (const { r, field } of hits) {
+      if (await arePaired(sql, address, r.address)) continue
+      const shown = clean(r.name, 32) || clean(r.ticker, 32)
+      return { field, name: shown, kind: r.kind, address: r.address }
     }
   } catch {
-    return { verified: new Set(), same: new Map() }
+    return
   }
-  return out
 }
 
-/** What one token or collection copies, or undefined. Never throws. */
-export const sameName = async (sql: Sql, subject: Subject): Promise<SameName | undefined> =>
-  (await checkNames(sql, [subject])).same.get(subject.address.toLowerCase())
-
-/** The verified token addresses, for lists that put them first. Empty after a failed lookup. */
-export async function verifiedTokens(sql: Sql): Promise<string[]> {
+/** The verified addresses of one kind, for lists that put them first. Empty after a failed lookup. */
+export async function verifiedAddresses(sql: Sql, kind: VerifiedKind): Promise<string[]> {
   try {
     const rows = await sql<{ address: string }[]>`
-      select address from bot.verified where kind = 'token'`
+      select address from bot.verified where kind = ${kind}`
     return rows.map((r) => r.address)
   } catch {
     return []

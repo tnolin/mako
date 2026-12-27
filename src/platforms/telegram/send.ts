@@ -3,7 +3,7 @@ import type { Payload } from "../../cards/card"
 import type { ChatType } from "../../delivery/recipients"
 import type { Viewer } from "../../delivery/viewer"
 import type { Handles } from "../../known-wallets"
-import type { NameCheck, Subject, VerifiedKind } from "../../verified"
+import type { SameName, Subject, VerifiedKind } from "../../verified"
 import { classify, type Failure, sendFirstPhoto } from "./errors"
 import type { Images } from "./images"
 import {
@@ -52,8 +52,8 @@ export function createSend(
     viewer?: Viewer
     /** Whether an alert's token or collection carries the verified badge. Absent: none does. */
     verified?: (kind: VerifiedKind, address: string) => Promise<boolean>
-    /** Which tokens and collections copy a verified name or ticker. Absent: none is marked. */
-    checkNames?: (subjects: Subject[]) => Promise<NameCheck>
+    /** The verified token or collection a card's subject copies. Absent: none is reported. */
+    sameName?: (subject: Subject) => Promise<SameName | undefined>
     /** The X handles of the known wallets among these. Absent: cards show addresses only. */
     handles?: (addresses: string[]) => Promise<Handles>
   },
@@ -107,15 +107,20 @@ export function createSend(
         })
         return { ok: true, ...(await posted(p.announce, message)) }
       }
-      // Looked up at send time, so /verify and /unverify apply to cards already queued. A failed lookup sends
-      // the card unmarked.
-      const check = async (subjects: Subject[]) =>
-        await opts.checkNames?.(subjects).catch(() => undefined)
+      // Looked up at send time, so /verify and /unverify apply to cards already queued. A failed lookup
+      // sends the alert without the badge.
+      const verified = async (kind: VerifiedKind, address: string) =>
+        (await opts.verified?.(kind, address).catch(() => false)) ?? false
       const sameName = async (subject: Subject) =>
-        (await check([subject]))?.same.get(subject.address.toLowerCase())
+        await opts.sameName?.(subject).catch(() => undefined)
       if (p.type === "newtokens") {
-        const names = await check(p.entries.map((e) => ({ ...e, address: e.token })))
-        await api.sendMessage(chat, renderNewTokens(p, opts.botUsername, names), {
+        const badged = new Set<string>()
+        await Promise.all(
+          p.entries.map(async ({ token }) => {
+            if (await verified("token", token)) badged.add(token.toLowerCase())
+          }),
+        )
+        await api.sendMessage(chat, renderNewTokens(p, opts.botUsername, badged), {
           parse_mode: "HTML",
           message_thread_id: thread,
           link_preview_options: { is_disabled: true },
@@ -124,10 +129,6 @@ export function createSend(
       }
       // Best effort: a failed lookup sends the alert with inactive buttons.
       const mine = row.chat_type === "private" && opts.viewer ? opts.viewer : null
-      // Looked up at send time, so /verify and /unverify apply to cards already queued. A failed lookup
-      // sends the alert without the badge.
-      const verified = async (kind: VerifiedKind, address: string) =>
-        (await opts.verified?.(kind, address).catch(() => false)) ?? false
       // Looked up at send time too, and a failed lookup sends the card with addresses only.
       const handles = async (addresses: string[]) =>
         addresses.length ? await opts.handles?.(addresses).catch(() => undefined) : undefined
@@ -143,6 +144,7 @@ export function createSend(
             await verified("nft", p.card.contract),
             await handles(Object.values(p.card.wallets ?? {})),
             await sameName({ address: p.card.contract, name: p.card.name }),
+            opts.botUsername,
           ),
           reply_markup: nftAlertKeyboard(p.card, {
             linksBase: opts.linksBase,
@@ -165,6 +167,7 @@ export function createSend(
           await verified("token", p.card.token),
           await handles(p.card.trade ? [p.card.trade.trader] : []),
           await sameName({ address: p.card.token, name: p.card.name, ticker: p.card.ticker }),
+          opts.botUsername,
         ),
         reply_markup: alertKeyboard(p.card, {
           linksBase: opts.linksBase,

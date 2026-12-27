@@ -1,7 +1,7 @@
 import type { Sql } from "./db"
 import type { DexScreener } from "./dexscreener"
 import { type TokenHit, tokensNamed } from "./history"
-import { verifiedTokens } from "./verified"
+import { verifiedAddresses } from "./verified"
 
 export type { TokenHit }
 
@@ -41,7 +41,7 @@ export async function searchTokens(
 ): Promise<{ hits: Match[]; unavailable: boolean }> {
   const bare = query.trim().replace(/^\$/, "")
   const ask = dex !== undefined && bare !== "" && bare.length <= QUERY_MAX
-  const verified = await verifiedTokens(sql)
+  const verified = await verifiedAddresses(sql, "token")
   const [supported, found] = await Promise.all([
     findTokens(sql, query, verified),
     ask ? dex.search(bare) : [],

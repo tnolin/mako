@@ -203,9 +203,10 @@ Tokens and NFTs list the discovery screens: Hot now, Near bonding and Recently b
 
 | Button | Opens |
 |---|---|
-| Trade on a NEW TOKEN alert | The token's launchpad |
+| Trade on a NEW TOKEN alert, and Token on a go-live card | The token's launchpad |
 | Trade for an InkyPump or ink.fun token, on any card | The launchpad |
 | Every other Trade, and every Chart | The token on HyperBloom |
+
 **NFT collection card buttons:** the 1h, 24h, 7d and 30d windows, Watch, Recent sales, View.
 **Group settings** open in the admin's DM from `/setup`'s Open settings button: Token alerts, NFT alerts, Watched tokens, Watched NFTs, Pause, Remove MAKO, Announcements.
 
@@ -277,7 +278,7 @@ The bot owns the `bot` schema in the same Postgres as the indexer. It reads `ind
 
 Outbound trade and marketplace links carry referral codes where the platform offers one (InkyPump). ink.fun, Tsunami, Hookit and Sentry links are plain. Chimera links are plain too and open its home page, since it has no public token pages. HyperBloom links are plain.
 
-- Trade and Chart buttons open `go.makobot.xyz/t/<address>`, which redirects to the launchpad or to `www.hyb.ag/token/<address>` (ADR 0044). A NEW TOKEN alert's link ends in `new=1`. InkyPump links carry `?ref=<code>`, which tags the visitor.
+- Trade and Chart buttons open `go.makobot.xyz/t/<address>`, which redirects to the launchpad or to `www.hyb.ag/token/<address>` (ADR 0044). A link that carries `new=1` (NEW TOKEN alerts and go-live cards) opens the launchpad. InkyPump links carry `?ref=<code>`, which tags the visitor.
 - The Tokens screen links the launchpad through `go.makobot.xyz/inkypump`, which redirects to the launchpad's referral join page.
 - NFT buttons (View, Recent sales, the NFT card) open OpenSea through `go.makobot.xyz/n/…`. OpenSea links carry no referral code. NFTX cards open the NFTX page through `go.makobot.xyz/n/x/<slug>` and `go.makobot.xyz/n/xi/<slug>/<id>`, or `go.makobot.xyz/p/nftx` when a card has no slug. The NFTs screen links OpenSea and NFTX through `go.makobot.xyz/p/…`.
 - A launch announced by name has a short link, `go.makobot.xyz/<slug>`, which redirects to the bot's watch link for it. The slugs are held in memory and refreshed every minute.

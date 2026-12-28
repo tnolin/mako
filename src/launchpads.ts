@@ -8,7 +8,7 @@ export type Launchpad = {
   referralUrl: (code?: string) => string
   /** A token's links arrive in a `launchpad.details` event after its launch. */
   linksAfterLaunch?: true
-  /** Every Trade button of its tokens opens the launchpad, not only the one on NEW TOKEN. */
+  /** Every Trade button of its tokens opens the launchpad, not only marked links. */
   tradesOnLaunchpad?: true
 }
 
@@ -118,11 +118,14 @@ export const DEXSCREENER = "dexscreener"
 
 export const hyperBloomUrl = (ca: string): string => `https://www.hyb.ag/token/${ca}`
 
-/** Query parameter of the Trade link on a NEW TOKEN alert. The redirect cannot read the delivery to learn that. */
+/**
+ * Query parameter that makes the redirect open the launchpad, for a token that has just launched: the links on NEW
+ * TOKEN alerts and go-live cards. The redirect reads no database, so the link itself has to carry it.
+ */
 export const NEW_TOKEN_MARK = "new"
 
 /**
- * The Trade and Chart redirect's target. NEW TOKEN alerts, and tokens of a `tradesOnLaunchpad` launchpad, open the
+ * The Trade and Chart redirect's target. Marked links, and tokens of a `tradesOnLaunchpad` launchpad, open the
  * token's launchpad; everything else opens HyperBloom. The launchpad comes from the in-memory map, so the redirect
  * never reads the database.
  */

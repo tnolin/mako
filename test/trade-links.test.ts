@@ -5,6 +5,8 @@ import { DEXSCREENER, LAUNCHPADS, TokenLaunchpads, tradeTarget } from "../src/la
 import { createLinkServer } from "../src/links"
 import { tokenKb } from "../src/menus/token"
 import { alertKeyboard } from "../src/platforms/telegram/render"
+import type { Upcoming } from "../src/upcoming"
+import { liveButtons } from "../src/upcoming-live"
 
 const CA = "0x5ab27c4e9d1f03b8a6e2c5d7f940b1a8c3d6e3c8"
 const UNKNOWN = "0x1111111111111111111111111111111111111111"
@@ -91,6 +93,16 @@ describe.each(Object.keys(LAUNCHPADS) as (keyof typeof LAUNCHPADS)[])("a %s toke
       expect(await opens(button(card(alert, key), "private").url)).toBe(elsewhere)
     },
   )
+
+  it("opens the launchpad from the go-live card's Token button", async () => {
+    launchpad = key
+    const token = liveButtons(
+      { linksBase: base },
+      { slug: "s", token: CA, nft: null, xUrl: "https://x.com/s", website: null } as Upcoming,
+      { dm: true, watching: false, botUsername: "makoinkbot", openseaSlug: null },
+    )[0]!.find((b) => b.text === "Token")!
+    expect(await opens(token.url!)).toBe(LAUNCHPAD_PAGE[key])
+  })
 
   it("has the other rows' link on a lookup card and on a button without the mark", async () => {
     launchpad = key

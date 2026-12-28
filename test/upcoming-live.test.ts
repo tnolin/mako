@@ -224,7 +224,7 @@ describe("Confirm", () => {
       [
         { text: "Watching", data: "uw:example_worlds", on: true },
         { text: "Explorer", url: `https://go.makobot.xyz/n/a/${NFT}` },
-        { text: "Token", url: `https://go.makobot.xyz/t/${TOKEN}` },
+        { text: "Token", url: `https://go.makobot.xyz/t/${TOKEN}?new=1` },
       ],
       [
         { text: "Official X", url: X },

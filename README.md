@@ -37,6 +37,7 @@ MAKO currently works with:
 - **Chimera:** new Chimera-404 collections, and trades of each collection's token from launch. Trade buttons open Chimera's home page.
 - **Sentry:** tokens launched on Sentry (V4 and V5), against ETH or a tokenized stock, and their trades from launch.
 - **DexScreener:** any other token with a pool on Ink: card, search by name, watching, PUMPING and MCAP TARGET. Chart buttons open DexScreener.
+- **HyperBloom:** the [token check](https://docs.hyperbloom.xyz/api-reference/token-check) before PUMPING alerts is provided by [HyperBloom](https://www.hyb.ag).
 - **OpenSea:** NFT collection details, floors, listings, rarity ranks and mint schedules. View and Buy buttons open OpenSea.
 - **NFTX:** collections with an NFTX market on Ink: pool price, sales, listings and auctions. View and Buy buttons open NFTX for these.
 
@@ -143,7 +144,7 @@ Each alert can be turned off, and its image hidden, in My alerts. MCAP TARGET ha
 
 MAKO is an open source project built to store as little data as possible. It does not store personal information like your name, username, phone number or messages. MAKO only stores your Telegram user ID, to remember your notification settings, the tokens and NFTs you watch or mute, your mint reminders, and the alerts queued for you (kept for 90 days). MAKO also keeps public X handles for wallets their owners have posted publicly, to show them on buy and sell cards.
 
-An address, ticker or name that MAKO can't answer from its own data is sent to DexScreener to look it up, without anything about you.
+An address, ticker or name that MAKO can't answer from its own data is sent to DexScreener to look it up, without anything about you. Before a PUMPING alert, only the token address is sent to HyperBloom to check the token.
 
 You can delete your data in Settings → Delete my data. Server backups are deleted after 14 days.
 

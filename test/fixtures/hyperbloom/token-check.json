@@ -1,0 +1,47 @@
+{
+  "chainId": 57073,
+  "token": {
+    "address": "0xbf9612e2e801161dcae291621cace8e2a8d08c2f",
+    "symbol": "OCTOCHAN",
+    "name": "Octochan",
+    "decimals": 18,
+    "priceUsd": 2.39211e-6
+  },
+  "status": "tested",
+  "verdict": "taken",
+  "isDangerous": true,
+  "meaning": "Its creator or another address can take it out of any wallet without permission, so whatever is bought can disappear.",
+  "sellTest": {
+    "testedAt": "2026-12-24T20:33:46Z",
+    "returnedPercent": 100,
+    "boughtWithEth": 0.01,
+    "heldSeconds": 60
+  },
+  "canBeTaken": true,
+  "taken": {
+    "by": "0x3fe3a9da8c3e5f7e429836d0c6caca973fdfff64",
+    "byCreator": true,
+    "byAnyone": false,
+    "wallets": 8
+  },
+  "sharesHoneypotCode": false,
+  "isRugRing": false,
+  "recentSellers": null,
+  "mainPool": {
+    "worthUsd": 2,
+    "hook": null,
+    "liquidity": {
+      "burnedPercent": 100,
+      "walletsPercent": 0,
+      "contractsPercent": 0,
+      "largestOwner": {
+        "address": "0x000000000000000000000000000000000000dead",
+        "kind": "burned",
+        "percent": 100
+      }
+    }
+  },
+  "liquidityWithdrawn": false,
+  "holders": { "count": 13, "top10Percent": 0, "largestPercent": 0, "creatorPercent": 0 },
+  "url": "https://www.hyb.ag/token/0xbf9612e2e801161dcae291621cace8e2a8d08c2f"
+}

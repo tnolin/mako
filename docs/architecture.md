@@ -67,6 +67,8 @@ Alert settings are edited in the user's DM, for the user and for each group or c
 
 **Tokens with no launch event** (ADR 0033) have PUMPING and MCAP TARGET, from their market cap over the last 10 minutes. A check sends nothing when the pool changed or liquidity is under $1,000. PUMPING is sent at most once an hour per token in each chat. Watchers always get it; a feed also needs $25,000 of 24-hour volume, $5,000 of 1-hour volume, $10,000 of liquidity and its market cap minimum. The tokens checked are the watched ones and those in DexScreener's WETH and ETH pools, read every 2 minutes.
 
+**Token check** (ADR 0043). With `HYPERBLOOM_API_KEY` set, a PUMPING alert is not sent for a token HyperBloom marks as dangerous. Without a `true` or `false` answer, a launchpad token's alert is sent, and another token's is held for up to its 3 minutes. Verified tokens and chats that watch the token always get it.
+
 **NFT alerts, All collections**
 
 | Alert | Fires when |
@@ -263,6 +265,7 @@ The bot owns the `bot` schema in the same Postgres as the indexer. It reads `ind
 - The NFT state is rebuilt from the cursor after a failed pass, so a collection turning real is seen once.
 - Group and channel settings are admin-only, with a live admin check on every tap.
 - DexScreener requests run apart from the event poller and the sender. A failed one skips its tokens until the next minute, and 30 minutes of failures are reported once. Lookups are capped at 20 a minute.
+- Token check requests start from the sender and are never waited for. A request has a 3 second limit, at most 190 are sent a minute, and 30 minutes of failures are reported once.
 - Secrets live in env vars. A secret scanner runs in CI.
 
 ## Links and referrals

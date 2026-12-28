@@ -2,9 +2,11 @@ import type postgres from "postgres"
 import type { Payload } from "../cards/card"
 import { moveChat } from "../chat-move"
 import type { Sql } from "../db"
+import { DEXSCREENER } from "../launchpads"
 import type { Logger } from "../log"
 import type { PendingRow, SendResult } from "../platforms/telegram/send"
 import { type AlertKind, LONG_WINDOW, PRIORITY, readSettings } from "../settings"
+import type { CheckToken } from "../token-check"
 import { createFailureLimiter } from "./limit"
 import type { Notify } from "./notices"
 import type { ChatType } from "./recipients"
@@ -16,6 +18,8 @@ export type SenderDeps = {
   log: Logger
   report: (err: unknown) => void
   now?: () => number
+  /** HyperBloom's answer for a PUMPING alert's token. Unset, PUMPING is sent unchecked. */
+  checkToken?: CheckToken
   /** Shared by startSender so settle and tick failures are rate-limited together. */
   limiter?: ReturnType<typeof createFailureLimiter>
 }
@@ -45,15 +49,54 @@ export function createSender(deps: SenderDeps) {
       ${thread === undefined ? sql`` : sql`and thread_id is not distinct from ${thread}`}`
 
   /**
+   * Decides which queued PUMPING alerts may be sent (ADR 0043). `passed` may be sent now. A dangerous token's alert
+   * is skipped. A token with no launch event and no true or false answer is `held` until it has one or the
+   * alert's 3 minutes end. Skipped ones are marked summarized: they say nothing about volume. Verified tokens and
+   * chats that watch the token are never checked.
+   */
+  async function gate(check: CheckToken) {
+    const rows = await sql<
+      { id: string; token: string; dex: boolean; exempt: boolean; expired: boolean }[]
+    >`
+      select d.id::text, d.token,
+             coalesce(d.card->'card'->>'launchpadKey' = ${DEXSCREENER}, false) as dex,
+             d.event_ts < now() - interval '3 minutes' as expired,
+             exists (select 1 from bot.verified v where v.kind = 'token' and v.address = d.token)
+             or exists (select 1 from bot.subscriptions s join bot.users u on u.id = s.user_id
+                        where s.kind = 'watch' and s.target = d.token and u.platform_user_id = d.chat_id)
+             or exists (select 1 from bot.chat_token_watches w
+                        where w.target = d.token and w.chat_id = d.chat_id) as exempt
+      from bot.deliveries d
+      where d.status = 'pending' and d.alert = 'pumping' and d.token is not null`
+    const passed: string[] = []
+    const held: string[] = []
+    const drop = (id: string, verdict: string) => sql`
+      update bot.deliveries set status = 'skipped', summarized = true, error = ${`token check: ${verdict}`}
+      where id = ${id}`
+    for (const r of rows) {
+      const a = r.exempt ? null : check(r.token)
+      if (a === null) passed.push(r.id)
+      else if (a !== "waiting" && a.dangerous === true) await drop(r.id, a.verdict)
+      else if (a !== "waiting" && (a.dangerous === false || !r.dex)) passed.push(r.id)
+      else if (r.dex) {
+        held.push(r.id)
+        if (r.expired) await drop(r.id, a === "waiting" ? "no answer" : a.verdict)
+      }
+    }
+    return { passed, held }
+  }
+
+  /**
    * Skips alerts past their window. One that was queued in time and waited out its window was crowded out by
    * volume and counts toward the chat's summary. One that was already past its window when it was queued (the bot
    * or the indexer was behind) says nothing about volume, so it is marked summarized and never counted.
    */
-  async function lateDrop() {
+  async function lateDrop(held: string[]) {
     const window = sql`case when alert = any(${LONG}) then interval '30 minutes' else interval '3 minutes' end`
     await sql`
       update bot.deliveries set status = 'skipped', summarized = (created_at >= event_ts + ${window})
-      where status = 'pending' and alert <> 'announce' and event_ts < now() - ${window}`
+      where status = 'pending' and alert <> 'announce' and event_ts < now() - ${window}
+        and not id = any(${held}::uuid[])`
   }
 
   /** At a held card's deadline, what still waits for links has none: entries leave their card, empty cards go. */
@@ -82,7 +125,8 @@ export function createSender(deps: SenderDeps) {
       select alert, count(*)::int as n from bot.deliveries
       where chat_id = ${chatId} and status = 'skipped' and alert not in ('summary', 'notice', 'announce')
         and created_at > now() - interval '1 hour'
-        -- Dropped by Links only, not by volume.
+        -- Dropped by the token check or by Links only, not by volume.
+        and coalesce(error, '') not like 'token check:%'
         and not card ? 'needsLink' and card->'entries' is distinct from '[]'::jsonb
       group by alert order by n desc, alert`
     const total = feeds.reduce((a, f) => a + f.n, 0)
@@ -270,7 +314,9 @@ export function createSender(deps: SenderDeps) {
 
   return {
     async tick() {
-      await lateDrop()
+      // Before the late drop, which would count a held PUMPING as skipped for volume.
+      const checked = deps.checkToken ? await gate(deps.checkToken) : null
+      await lateDrop(checked?.held ?? [])
       await dropUnlinked()
       const t = now()
       if (t - summarizedAt >= SUMMARY_EVERY_MS) {
@@ -295,6 +341,8 @@ export function createSender(deps: SenderDeps) {
         where status = 'pending' and (send_after is null or send_after <= now())
           -- A deadline can pass between the drop above and this read.
           and not jsonb_path_exists(card, '$.**.needsLink')
+          -- Only a PUMPING the token check passed: one queued since that read waits for the next tick.
+          ${checked ? sql`and (alert <> 'pumping' or token is null or id = any(${checked.passed}::uuid[]))` : sql``}
           -- An alert released from a Links only hold, or queued beside one, follows its token's NEW TOKEN. Once
           -- that row is sent, skipped or failed, nothing holds it back.
           and not exists (select 1 from bot.deliveries w, bot.deliveries n where w.id = d.id and ${waits})

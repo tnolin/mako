@@ -391,13 +391,14 @@ export async function loadAudience(
         select chat_id::text as "chatId", target from bot.chat_token_watches where target = any(${tokens})`
     : []
   // Curve PUMPING's cooldown is an hour, and only a candidate within its queue window can still be sent, so two
-  // hours of deliveries cover it. A row dropped for want of links was never sent, so it cools nothing. Bonded
+  // hours of deliveries cover it. A row dropped for want of links or by the token check was never sent, so it cools
+  // nothing. Bonded
   // PUMPING re-arms in memory and reads only the rows still held.
   const pumps = tokens.length
     ? await sql<{ chatId: string; token: string; ts: number; key: string }[]>`
         select chat_id::text as "chatId", token, extract(epoch from event_ts)::int as ts, dedupe_key as key
         from bot.deliveries where alert = 'pumping' and token = any(${tokens}) and status <> 'superseded'
-          and not (status = 'skipped' and card ? 'needsLink')
+          and not (status = 'skipped' and (card ? 'needsLink' or coalesce(error, '') like 'token check:%'))
           and event_ts > to_timestamp(${nowS - 2 * 3600})`
     : []
   const held = tokens.length

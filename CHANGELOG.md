@@ -4,6 +4,14 @@ Notable changes are listed here. The format follows [Keep a Changelog](https://k
 
 ## [Unreleased]
 
+### Added
+
+- PUMPING alerts are no longer sent for tokens HyperBloom marks as dangerous, such as ones that can't be sold. Watched and verified tokens still send them.
+
+### Upgrade
+
+- Add `HYPERBLOOM_API_KEY=<key>` to the bot's environment file to turn the token check on. Without it PUMPING alerts are sent unchecked.
+
 ## [0.19.0] - 2026-12-27
 
 ### Added

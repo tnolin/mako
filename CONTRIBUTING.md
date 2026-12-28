@@ -19,7 +19,7 @@ pnpm smoke --tap "t:r:0x…"          # a button tap, by its callback data
 pnpm smoke --event 123456           # the cards the rules make for stored event 123456
 ```
 
-Each Trade button also prints `trade_target`, the launchpad page the link redirects to. The exit code is 1 when a handler logs an error. `--event` shows how each alert looks. It does not choose recipients or apply the poller's launch-flood, NFT backfill cutoff, late-write and PUMPING re-arm checks, so it can print a card the bot would not send. Use `scripts/queue-from.ts` for the full path.
+Each Trade button also prints `trade_target`, the page the link redirects to. The exit code is 1 when a handler logs an error. `--event` shows how each alert looks. It does not choose recipients or apply the poller's launch-flood, NFT backfill cutoff, late-write and PUMPING re-arm checks, so it can print a card the bot would not send. Use `scripts/queue-from.ts` for the full path.
 
 ## Rules
 

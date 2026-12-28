@@ -8,6 +8,8 @@ export type Launchpad = {
   referralUrl: (code?: string) => string
   /** A token's links arrive in a `launchpad.details` event after its launch. */
   linksAfterLaunch?: true
+  /** Every Trade button of its tokens opens the launchpad, not only the one on NEW TOKEN. */
+  tradesOnLaunchpad?: true
 }
 
 /** How long after its launch an alert may wait for its token's links, where they arrive after the launch. */
@@ -27,6 +29,7 @@ export const LAUNCHPADS = {
       code
         ? `https://inkypump.com/ink/join/${encodeURIComponent(code)}`
         : "https://inkypump.com/ink",
+    tradesOnLaunchpad: true,
   },
   inkfun: {
     name: "ink.fun",
@@ -34,6 +37,7 @@ export const LAUNCHPADS = {
     refParam: null,
     refEnv: null,
     referralUrl: () => "https://ink.fun",
+    tradesOnLaunchpad: true,
   },
   tsunami: {
     name: "Tsunami",
@@ -109,22 +113,29 @@ export function tradeLink(
   return url.href
 }
 
-/** The key and name of a card for a token that is on no supported launchpad. DexScreener has no referral code. */
+/** The key and name of a card for a token that is on no supported launchpad. */
 export const DEXSCREENER = "dexscreener"
-export const dexScreenerUrl = (ca: string): string => `https://dexscreener.com/ink/${ca}`
+
+export const hyperBloomUrl = (ca: string): string => `https://www.hyb.ag/token/${ca}`
+
+/** Query parameter of the Trade link on a NEW TOKEN alert. The redirect cannot read the delivery to learn that. */
+export const NEW_TOKEN_MARK = "new"
 
 /**
- * The Trade redirect's target: each token's trade page on its own launchpad, from the in-memory map, so the
- * redirect never reads the database. A token the map doesn't hold goes to its DexScreener page.
+ * The Trade and Chart redirect's target. NEW TOKEN alerts, and tokens of a `tradesOnLaunchpad` launchpad, open the
+ * token's launchpad; everything else opens HyperBloom. The launchpad comes from the in-memory map, so the redirect
+ * never reads the database.
  */
 export function tradeTarget(
-  launchpads: TokenLaunchpads,
+  launchpads: Pick<TokenLaunchpads, "get">,
   env: Record<string, string | undefined> = process.env,
   list: Record<string, Launchpad> = LAUNCHPADS,
-): (ca: string) => string {
-  return (ca) => {
+): (ca: string, newToken?: boolean) => string {
+  return (ca, newToken = false) => {
     const key = launchpads.get(ca)
-    return key ? tradeLink(key, ca, env, list) : dexScreenerUrl(ca)
+    return key && (newToken || list[key]?.tradesOnLaunchpad)
+      ? tradeLink(key, ca, env, list)
+      : hyperBloomUrl(ca)
   }
 }
 

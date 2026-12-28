@@ -197,7 +197,15 @@ Tokens and NFTs list the discovery screens: Hot now, Near bonding and Recently b
 
 **Buttons:** an active state is green and reads Watching, Muted or Reminder set; tapping it undoes it. Alert switches are green when on and grey when off. Group buttons never change state: Watch and Remind me open the user's DM.
 
-**Token card buttons:** Trade, Watch, Refresh, Explorer. A token with no launch event has Chart, which opens DexScreener, in place of Trade. A flagged token has neither.
+**Token card buttons:** Trade, Watch, Refresh, Explorer. A token with no launch event has Chart in place of Trade. A flagged token has neither.
+
+**Where Trade and Chart go** (ADR 0044):
+
+| Button | Opens |
+|---|---|
+| Trade on a NEW TOKEN alert | The token's launchpad |
+| Trade for an InkyPump or ink.fun token, on any card | The launchpad |
+| Every other Trade, and every Chart | The token on HyperBloom |
 **NFT collection card buttons:** the 1h, 24h, 7d and 30d windows, Watch, Recent sales, View.
 **Group settings** open in the admin's DM from `/setup`'s Open settings button: Token alerts, NFT alerts, Watched tokens, Watched NFTs, Pause, Remove MAKO, Announcements.
 
@@ -267,9 +275,9 @@ The bot owns the `bot` schema in the same Postgres as the indexer. It reads `ind
 
 ## Links and referrals
 
-Outbound trade and marketplace links carry referral codes where the platform offers one (InkyPump). ink.fun, Tsunami, Hookit and Sentry links are plain. Chimera links are plain too and open its home page, since it has no public token pages. DexScreener has no referral code.
+Outbound trade and marketplace links carry referral codes where the platform offers one (InkyPump). ink.fun, Tsunami, Hookit and Sentry links are plain. Chimera links are plain too and open its home page, since it has no public token pages. HyperBloom links are plain.
 
-- Trade buttons open `go.makobot.xyz/t/<address>`, which redirects to the token on its launchpad with `?ref=<code>`, or to its DexScreener page when it has no launch event (the Chart button uses the same link). InkyPump tags a visitor who arrives with `?ref=`.
+- Trade and Chart buttons open `go.makobot.xyz/t/<address>`, which redirects to the launchpad or to `www.hyb.ag/token/<address>` (ADR 0044). A NEW TOKEN alert's link ends in `new=1`. InkyPump links carry `?ref=<code>`, which tags the visitor.
 - The Tokens screen links the launchpad through `go.makobot.xyz/inkypump`, which redirects to the launchpad's referral join page.
 - NFT buttons (View, Recent sales, the NFT card) open OpenSea through `go.makobot.xyz/n/…`. OpenSea links carry no referral code. NFTX cards open the NFTX page through `go.makobot.xyz/n/x/<slug>` and `go.makobot.xyz/n/xi/<slug>/<id>`, or `go.makobot.xyz/p/nftx` when a card has no slug. The NFTs screen links OpenSea and NFTX through `go.makobot.xyz/p/…`.
 - A launch announced by name has a short link, `go.makobot.xyz/<slug>`, which redirects to the bot's watch link for it. The slugs are held in memory and refreshed every minute.

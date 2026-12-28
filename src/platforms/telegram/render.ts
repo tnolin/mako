@@ -4,7 +4,7 @@ import { BATCH_SHOWN } from "../../delivery/flood"
 import type { ChatType } from "../../delivery/recipients"
 import { escapeHtml, safeUrl } from "../../format"
 import type { Handles } from "../../known-wallets"
-import { DEXSCREENER } from "../../launchpads"
+import { DEXSCREENER, NEW_TOKEN_MARK } from "../../launchpads"
 import { type NftAlertCard, shortAddr } from "../../nft/card"
 import { safeSlug } from "../../nft/nftx"
 import { pointsLine, VERIFIED_BADGE } from "../../points"
@@ -240,8 +240,16 @@ export function nftAlertKeyboard(
   return { inline_keyboard: rows }
 }
 
-export function tradeUrl(linksBase: string, ca: string, deliveryId?: string): string {
-  return `${linksBase}/t/${ca}${deliveryId ? `?d=${deliveryId}` : ""}`
+export function tradeUrl(
+  linksBase: string,
+  ca: string,
+  deliveryId?: string,
+  newToken = false,
+): string {
+  const query = new URLSearchParams()
+  if (deliveryId) query.set("d", deliveryId)
+  if (newToken) query.set(NEW_TOKEN_MARK, "1")
+  return `${linksBase}/t/${ca}${query.size ? `?${query}` : ""}`
 }
 
 export function alertKeyboard(
@@ -260,7 +268,7 @@ export function alertKeyboard(
     : [
         {
           text: card.launchpadKey === DEXSCREENER ? "Chart" : "Trade",
-          url: tradeUrl(ctx.linksBase, card.token, ctx.deliveryId),
+          url: tradeUrl(ctx.linksBase, card.token, ctx.deliveryId, card.alert === "new"),
         },
       ]
   if (ctx.chatType !== "private") {

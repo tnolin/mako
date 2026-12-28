@@ -34,9 +34,10 @@ MAKO currently works with:
 - **ink.fun:** memecoin launches, bonding progress, and trading in each token's Uniswap pool after it graduates.
 - **Tsunami:** memecoin launches, bonding progress, and trading in each token's Calamari pool after it graduates.
 - **Hookit:** tokens launched on Hookit.fun, the Uniswap v4 launchpad with programmable hook combinations.
-- **Chimera:** new Chimera-404 collections, and trades of each collection's token from launch. Trade buttons open Chimera's home page.
+- **Chimera:** new Chimera-404 collections, and trades of each collection's token from launch. Trade buttons open HyperBloom.
 - **Sentry:** tokens launched on Sentry (V4 and V5), against ETH or a tokenized stock, and their trades from launch.
-- **DexScreener:** any other token with a pool on Ink: card, search by name, watching, PUMPING and MCAP TARGET. Chart buttons open DexScreener.
+- **DexScreener:** any other token with a pool on Ink: card, search by name, watching, PUMPING and MCAP TARGET.
+- **HyperBloom:** Trade and Chart buttons open the token there, with its chart, a sell check and the best price across Ink's exchanges. NEW TOKEN alerts, and InkyPump and ink.fun tokens, open the launchpad.
 - **OpenSea:** NFT collection details, floors, listings, rarity ranks and mint schedules. View and Buy buttons open OpenSea.
 - **NFTX:** collections with an NFTX market on Ink: pool price, sales, listings and auctions. View and Buy buttons open NFTX for these.
 

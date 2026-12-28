@@ -111,6 +111,20 @@ describe("smoke run", () => {
     expect(trade?.trade_target).not.toContain(LINKS)
   })
 
+  it("resolves a NEW TOKEN card's Trade link to the launchpad and a lookup card's to HyperBloom", async () => {
+    const token = addr(0xe1)
+    const [id] = await insertEvents(sql, [
+      launch({ token, launchpad: "hookit", txHash: hash(0x1e), blockTimestamp: T0 }),
+    ])
+    const targets = async (args: string[]) =>
+      (await run(args, opts())).out
+        .flatMap((o) => o.buttons ?? [])
+        .flat()
+        .flatMap((b) => b.trade_target ?? [])
+    expect(await targets(["--event", id!])).toEqual([`https://www.hookit.fun/token/${token}`])
+    expect(await targets([`/t ${token}`])).toEqual([`https://www.hyb.ag/token/${token}`])
+  })
+
   it("renders a stored event as the sender renders its delivery", async () => {
     await addUser(sql, 1501)
     const launchpads = new TokenLaunchpads()

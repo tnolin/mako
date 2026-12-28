@@ -4,6 +4,10 @@ Notable changes are listed here. The format follows [Keep a Changelog](https://k
 
 ## [Unreleased]
 
+### Changed
+
+- Trade and Chart buttons open the token on HyperBloom. NEW TOKEN alerts, and InkyPump and ink.fun tokens, still open the launchpad.
+
 ## [0.19.0] - 2026-12-27
 
 ### Added

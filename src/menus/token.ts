@@ -14,6 +14,7 @@ import { deepestPool, isPoolId, latestPerPool, poolMcap, STATE_VIEWS, swapLiquid
 import { collectionImage, creatorLinks, makeCard } from "../rules/card"
 import { hooksRow } from "../rules/hooks-row"
 import { acrossQuotes, devCounts, fills, windowStats, windowVolumeText } from "../rules/stats"
+import { dangerousAmong } from "../token-check"
 import { searchTokens } from "../tokens"
 import { findUpcomingByName } from "../upcoming"
 import { isVerified, sameName } from "../verified"
@@ -62,6 +63,12 @@ async function liveMcap(
   }
 }
 
+/** The card line of a token HyperBloom's check marks as dangerous. A verified token is not checked. */
+async function dangerLines(deps: BotDeps, ca: string, verified: boolean): Promise<string[]> {
+  if (verified || !(await dangerousAmong(deps.checkToken, [ca])).has(ca)) return []
+  return ["<b>⚠ DANGEROUS: reported by HyperBloom's token check</b>"]
+}
+
 /** The card of a token on no supported launchpad, from DexScreener. A collection's address asks nothing. */
 async function dexTokenCard(
   deps: BotDeps,
@@ -79,10 +86,12 @@ async function dexTokenCard(
   if (t.trades24h) rows.push(["trades", `${buysSells(t.trades24h.buys, t.trades24h.sells)} (24h)`])
   if (t.poolCreatedAt !== null) rows.push(["pool age", age(now - t.poolCreatedAt)])
   const same = await sameName(deps.sql, { address: ca, name: t.name, ticker: t.ticker })
+  const verified = await isVerified(deps.sql, "token", ca)
   const lines = [
-    `<b>$${escapeHtml(t.ticker)}</b>${badge(await isVerified(deps.sql, "token", ca))}`,
+    `<b>$${escapeHtml(t.ticker)}</b>${badge(verified)}`,
     `${escapeHtml(t.name)} · DexScreener`,
     ...warningLines(ca),
+    ...(await dangerLines(deps, ca, verified)),
     "",
     ...renderRows(rows),
     "",
@@ -176,11 +185,13 @@ export async function tokenCard(
   const card = makeCard("new", "", l.p, rows, creatorLinks(l.p))
   const desc = clean(l.p.description, 200)
   const same = await sameName(sql, { address: ca, name: card.name, ticker: card.ticker })
+  const verified = await isVerified(sql, "token", ca)
   const lines = [
-    `<b>$${escapeHtml(card.ticker)}</b>${badge(await isVerified(sql, "token", ca))}`,
+    `<b>$${escapeHtml(card.ticker)}</b>${badge(verified)}`,
     `${escapeHtml(card.name)} · ${escapeHtml(card.launchpad)}`,
     ...optional(pointsLine(card.points)),
     ...warningLines(ca),
+    ...(await dangerLines(deps, ca, verified)),
     "",
     ...renderRows(rows),
     "",
@@ -326,7 +337,7 @@ async function tokenCommand(ctx: Context, deps: BotDeps, raw: string): Promise<v
   const state = deps.nft?.()
   if (!q.startsWith("$") && state && exactCollection(state, q))
     return openMatch(ctx, deps, state, matchCollection(state, q), q, "24h")
-  const { hits, unavailable } = await searchTokens(deps.sql, deps.dex, q)
+  const { hits, unavailable } = await searchTokens(deps.sql, deps.dex, q, deps.checkToken)
   if (hits.length === 1) return sendTokenCard(ctx, deps, hits[0]!.token)
   if (hits.length > 1) return pickToken(ctx, deps.sql, q, hits, (token) => `t:${token}`)
   await show(ctx, escapeHtml(unavailable ? LOOKUP_UNAVAILABLE : NOT_FOUND))

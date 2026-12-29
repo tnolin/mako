@@ -468,7 +468,8 @@ async function watchCommand(ctx: Context, deps: BotDeps, raw: string): Promise<v
   // /watch did before tokens could be named; `$TICKER` or an address picks the token.
   const plainName = !ca && targetUsd === null && !query.startsWith("$")
   const collectionFirst = plainName && state !== undefined && exactCollection(state, query)
-  const found = ca || collectionFirst ? null : await searchTokens(deps.sql, deps.dex, query)
+  const found =
+    ca || collectionFirst ? null : await searchTokens(deps.sql, deps.dex, query, deps.checkToken)
   const hits = found?.hits ?? []
   if (hits.length === 1) return watchOne(ctx, deps, hits[0]!.token, targetUsd, true)
   if (hits.length > 1) {

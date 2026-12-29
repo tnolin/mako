@@ -1,6 +1,7 @@
 import type { Sql } from "./db"
 import type { DexScreener } from "./dexscreener"
 import { type TokenHit, tokensNamed } from "./history"
+import { type CheckToken, dangerousAmong } from "./token-check"
 import { verifiedAddresses } from "./verified"
 
 export type { TokenHit }
@@ -28,16 +29,20 @@ export type Match = {
   name: string | null
   /** DexScreener's 24-hour volume in USD, or null when it has none. */
   volume: number | null
+  /** HyperBloom's token check marks it as dangerous. Verified tokens are not checked. */
+  dangerous?: boolean
 }
 
 /**
  * Supported and DexScreener tokens whose whole ticker or name is the query, ignoring case, at most 8: verified
- * tokens first, then by highest 24-hour volume, then supported tokens without a volume.
+ * tokens first, then by highest 24-hour volume, then supported tokens without a volume. Of those 8, the ones the
+ * token check marks as dangerous go last.
  */
 export async function searchTokens(
   sql: Sql,
   dex: DexScreener | undefined,
   query: string,
+  check?: CheckToken,
 ): Promise<{ hits: Match[]; unavailable: boolean }> {
   const bare = query.trim().replace(/^\$/, "")
   const ask = dex !== undefined && bare !== "" && bare.length <= QUERY_MAX
@@ -67,5 +72,13 @@ export async function searchTokens(
     (a, b) =>
       Number(top.has(b.token)) - Number(top.has(a.token)) || (b.volume ?? -1) - (a.volume ?? -1),
   )
-  return { hits: hits.slice(0, LIST_SIZE), unavailable: found === "unavailable" }
+  // Only the listed tokens are checked, which bounds the requests one search can make.
+  const listedHits = hits.slice(0, LIST_SIZE)
+  const dangerous = await dangerousAmong(
+    check,
+    listedHits.map((t) => t.token).filter((t) => !top.has(t)),
+  )
+  const marked = listedHits.map((t) => ({ ...t, dangerous: dangerous.has(t.token) }))
+  marked.sort((a, b) => Number(a.dangerous) - Number(b.dangerous))
+  return { hits: marked, unavailable: found === "unavailable" }
 }

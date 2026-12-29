@@ -4,6 +4,10 @@ Notable changes are listed here. The format follows [Keep a Changelog](https://k
 
 ## [Unreleased]
 
+### Added
+
+- `/t` and `/watch` lists put tokens HyperBloom marks as dangerous last, with a ⚠ mark, and their token cards say so. Needs `HYPERBLOOM_API_KEY`.
+
 ## [0.20.0] - 2026-12-29
 
 ### Added

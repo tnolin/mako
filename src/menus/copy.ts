@@ -56,6 +56,8 @@ export const TARGET_TOKENS_ONLY =
 /** The pick list's heading when its entries carry 24-hour volumes. */
 export const TARGET_PICK_RANKED = (called: string) =>
   `More than one token is called ${called}, ranked by 24h volume. Which one?`
+/** Added under a pick list's heading when it marks a token. */
+export const TARGET_PICK_DANGEROUS = "\n⚠ marks a token HyperBloom reports as dangerous."
 /** `called` is `$TICKER`, or the name as typed. */
 export const TARGET_PICK = (called: string) => `More than one token is called ${called}. Which one?`
 /** The pick list's heading when it lists a verified token. */

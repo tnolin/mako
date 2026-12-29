@@ -13,6 +13,9 @@ const RETRY_MS = 30_000
 const PER_MINUTE = 190
 const OUTAGE_MS = 30 * 60_000
 const FORGET_MS = 24 * 3600_000
+/** How long a list or card waits for answers that are not in memory. */
+const WAIT_MS = 1500
+const POLL_MS = 50
 
 /** `dangerous` is null when HyperBloom does not know, or gave no answer: it never means safe. */
 export type TokenAnswer = { dangerous: boolean | null; verdict: string }
@@ -95,5 +98,32 @@ export function createTokenCheck(deps: {
     running.add(token)
     void run(token)
     return "waiting"
+  }
+}
+
+/**
+ * The tokens HyperBloom marks as dangerous (ADR 0046). The requests run side by side, and a token without an
+ * answer after `waitMs` is left unmarked; its request still ends and the answer is kept.
+ */
+// shortcut: updates are handled one at a time, so the wait delays the updates behind it by up to `waitMs`. Upgrade
+// path: run updates concurrently, or send the list at once and edit it when the answers arrive.
+export async function dangerousAmong(
+  check: CheckToken | undefined,
+  tokens: string[],
+  waitMs = WAIT_MS,
+): Promise<Set<string>> {
+  const dangerous = new Set<string>()
+  if (!check) return dangerous
+  const end = Date.now() + waitMs
+  let waiting = tokens
+  for (;;) {
+    waiting = waiting.filter((token) => {
+      const a = check(token)
+      if (a === "waiting") return true
+      if (a.dangerous === true) dangerous.add(token)
+      return false
+    })
+    if (waiting.length === 0 || Date.now() >= end) return dangerous
+    await new Promise((r) => setTimeout(r, POLL_MS))
   }
 }

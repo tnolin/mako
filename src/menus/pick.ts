@@ -6,7 +6,12 @@ import { VERIFIED_EMOJI_ID } from "../points"
 import { shortAddress } from "../quotes"
 import type { Match } from "../tokens"
 import { verifiedAddresses } from "../verified"
-import { TARGET_PICK, TARGET_PICK_RANKED, TARGET_PICK_VERIFIED } from "./copy"
+import {
+  TARGET_PICK,
+  TARGET_PICK_DANGEROUS,
+  TARGET_PICK_RANKED,
+  TARGET_PICK_VERIFIED,
+} from "./copy"
 
 /** One button of a pick list. `label` puts `mark` after the name. */
 export type PickRow = { label: (mark: string) => string; data: string; verified: boolean }
@@ -50,7 +55,8 @@ export async function pickToken(
     const name = clean(t.name, 20) || `$${clean(t.ticker, 20) || "?"}`
     const volume = t.volume === null ? "" : ` · ${usd(t.volume)} vol`
     return {
-      label: (mark) => `${name}${mark} · ${shortAddress(t.token)}${volume}`,
+      label: (mark) =>
+        `${t.dangerous ? "⚠ " : ""}${name}${mark} · ${shortAddress(t.token)}${volume}`,
       data: data(t.token),
       verified: verified.has(t.token),
     }
@@ -61,7 +67,7 @@ export async function pickToken(
       ? TARGET_PICK_RANKED
       : TARGET_PICK
   await withBadges(rows, (kb) =>
-    ctx.reply(heading(called), {
+    ctx.reply(heading(called) + (hits.some((t) => t.dangerous) ? TARGET_PICK_DANGEROUS : ""), {
       reply_markup: { inline_keyboard: kb },
       message_thread_id:
         ctx.msg && "is_topic_message" in ctx.msg && ctx.msg.is_topic_message

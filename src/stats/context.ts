@@ -6,7 +6,7 @@ import { dangerVerdicts } from "../token-check"
 import { verifiedAddresses } from "../verified"
 import { dollars, ether } from "./format"
 import { at, type History, loadMoney, type Money, type Series } from "./money"
-import type { StatWindow } from "./parse"
+import { STAT_WINDOWS, type StatWindow } from "./parse"
 import type { Range, Run } from "./queries"
 
 /** What building one chart needs. */
@@ -43,15 +43,41 @@ export const LINE_GAP_S: Record<StatWindow, number> = {
   "90d": 5 * 86_400,
 }
 
-/** The window ending with the current hour. */
+/** Whole UTC days ending with today's so far; over 24h, hours ending with this one. */
 function rangeOf(window: StatWindow, now: number, step: number): Range {
-  const to = Math.floor(now / 3600) * 3600 + 3600
+  const hourly = window === "24h"
+  const unit = hourly ? 3600 : 86_400
+  const to = Math.floor(now / unit) * unit + unit
   const from = to - WINDOW_S[window]
-  return { from, to, step, count: Math.ceil((to - from) / step) }
+  return { from, to, step, count: Math.ceil((to - from) / step), hourly }
 }
 export const barRange = (w: StatWindow, now: number) => rangeOf(w, now, BAR_S[w])
 export const lineRange = (w: StatWindow, now: number, hourly = false) =>
   rangeOf(w, now, hourly ? Math.max(LINE_S[w], 3600) : LINE_S[w])
+
+/** `r` from `start` on, when that is inside it. */
+export const since = (r: Range, start: number | null): Range =>
+  start === null || start <= r.from
+    ? r
+    : { ...r, from: start, count: Math.ceil((r.to - start) / r.step) }
+
+/** The day of a first trade, sale or mint that the window holds: the days before it would be empty. */
+export function newSince(w: StatWindow, now: number, first: number | null): number | null {
+  if (w === "24h" || first === null) return null
+  const day = first - (first % 86_400)
+  return day >= barRange(w, now).from ? day : null
+}
+
+/** The period a chart's heading names. */
+export const periodOf = (w: StatWindow, start: number | null) =>
+  start === null ? w : `since ${utcDate(start)}`
+
+/** A line from `start` on has the finer points of the shortest window that holds it. */
+export function lineSince(w: StatWindow, now: number, start: number | null, hourly = false): Range {
+  const short = start !== null && start > barRange(w, now).from
+  const fits = short ? STAT_WINDOWS.slice(1).find((v) => barRange(v, now).from <= start)! : w
+  return since(lineRange(fits, now, hourly), start)
+}
 
 /** A bucket's middle, for pricing what happened in it. */
 export const midOf = (r: Range, b: number) => Math.min(r.from + (b + 0.5) * r.step, r.to - 3600)

@@ -193,7 +193,7 @@ export async function overviewChart(ctx: Ctx, window: StatWindow): Promise<Built
     chart: {
       type: "overview",
       head: { title: "Ink", what: `Volume per ${r.step < 86_400 ? "hour" : "day"}, ${window}` },
-      axis: { from: r.from, to: r.to },
+      axis: r,
       panels: [
         {
           label: "Tokens",
@@ -223,7 +223,7 @@ function counts(
   return {
     type: "bars" as const,
     head: { title, what, big },
-    axis: { from: r.from, to: r.to },
+    axis: r,
     series: [{ color, values }],
     fmt: count,
   }
@@ -408,7 +408,7 @@ export async function tokensChart(ctx: Ctx, metric: Metric, window: StatWindow):
     {
       type: "bars",
       head: head("Tokens on Ink", `Volume per ${per(r)}`, fmt(trade.total)),
-      axis: { from: r.from, to: r.to },
+      axis: r,
       series: stacked(
         r,
         trade.ranked,
@@ -579,7 +579,7 @@ export async function nftsChart(ctx: Ctx, metric: Metric, window: StatWindow): P
         {
           type: "mirror",
           head: head("NFT buyers on Ink", "Buyers vs sellers"),
-          axis: { from: r.from, to: r.to },
+          axis: r,
           up,
           down,
           sides: [
@@ -620,7 +620,7 @@ export async function nftsChart(ctx: Ctx, metric: Metric, window: StatWindow): P
         {
           type: "bars",
           head: head("NFTs on Ink", `Volume per ${per(r)}`, fmt(trade.total)),
-          axis: { from: r.from, to: r.to },
+          axis: r,
           series: stacked(
             r,
             trade.ranked,
@@ -738,7 +738,7 @@ export async function platformChart(
     {
       type: "bars",
       head: { title: name, what: `Volume per ${per(r)}, ${window}`, big: fmt(total) },
-      axis: { from: r.from, to: r.to },
+      axis: r,
       series: [{ color: "warm", values }],
       fmt,
     },

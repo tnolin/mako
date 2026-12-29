@@ -21,7 +21,14 @@ const HKT = "0xcf010ba185fd6ee6027b141e2c32614d673f8258"
 export const BIG_ASSETS = [NATIVE, ...Object.keys(QUOTE_ASSETS).filter((a) => a !== HKT)]
 
 /** A time range in `count` buckets of `step` seconds. `to` is exclusive. */
-export type Range = { from: number; to: number; step: number; count: number }
+export type Range = {
+  from: number
+  to: number
+  step: number
+  count: number
+  /** A 24h window, whose chart is labelled with times rather than days. */
+  hourly?: boolean
+}
 
 type Tx = postgres.TransactionSql
 export type Run = <T>(fn: (tx: Tx) => PromiseLike<T>) => Promise<T>
@@ -70,6 +77,40 @@ const fills = (tx: Tx, r: Range, s: Scope) => tx`
 
 const bucket = (tx: Tx, r: Range) =>
   tx`(((payload->>'blockTimestamp')::bigint - ${r.from}) / ${r.step})::int`
+
+/** When a token first traded: its launchpad trades, or its pools' first hour. */
+export async function firstTrade(run: Run, token: string, launched: boolean) {
+  const rows = await run((tx) =>
+    launched
+      ? tx<{ ts: number | null }[]>`
+          select min((payload->>'blockTimestamp')::bigint)::int as ts from indexer.events
+          where entity = ${token} and type in ('launchpad.trade', 'launchpad.swap') and confirmed`
+      : tx<{ ts: number | null }[]>`
+          select extract(epoch from min(h.hour))::int as ts
+          from (${sides(tx)}) s
+          join indexer.v4_pool_hours_all h on h.manager = s.manager and h.pool_id = s.pool_id
+          where s.token = ${token}`,
+  )
+  return rows[0]!.ts
+}
+
+export async function firstSale(run: Run, contract: string) {
+  const rows = await run(
+    (tx) => tx<{ ts: number | null }[]>`
+      select min((payload->>'blockTimestamp')::bigint)::int as ts from indexer.events
+      where entity = ${contract} and type = 'nft.sale' and confirmed`,
+  )
+  return rows[0]!.ts
+}
+
+export async function firstMint(run: Run, contract: string) {
+  const rows = await run(
+    (tx) => tx<{ ts: number | null }[]>`
+      select extract(epoch from min(day)::timestamp at time zone 'utc')::int as ts
+      from indexer.nft_days where contract = ${contract} and mints > 0`,
+  )
+  return rows[0]!.ts
+}
 
 export type FlowRow = {
   token: string

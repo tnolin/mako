@@ -1,7 +1,7 @@
 import type { SwapEvent } from "@ink-indexer/events"
 import { count, escapeHtml, utcDate } from "../format"
 import { lastMarketOf, launchOf } from "../history"
-import { DANGER_CARD_LINE, dangerLabel } from "../menus/copy"
+import { DANGER_CARD_LINE } from "../menus/copy"
 import { badge, optional } from "../platforms/telegram/render"
 import { pointsLine, pointsOf } from "../points"
 import { swapLiquidity } from "../pool"
@@ -18,11 +18,14 @@ import {
   fmtMoney,
   LEFT_OUT,
   LINE_GAP_S,
-  lineRange,
+  lineSince,
   midOf,
   moneyFor,
+  newSince,
+  periodOf,
   row,
   SourceError,
+  since,
   sum,
   tokenLabels,
   zeros,
@@ -184,16 +187,18 @@ export async function tokenChart(
     return { text: `Stats for $${escapeHtml(label.ticker)} don't include ${metric}.` }
   const verdict = dangerous.get(address)
   const src = await source(ctx, address)
-  const bars = barRange(window, ctx.now)
+  const first = window === "24h" ? null : await q.firstTrade(ctx.run, address, src.launched)
+  const start = newSince(window, ctx.now, first)
+  const bars = since(barRange(window, ctx.now), start)
+  const lineOf = (hourly = false) => lineSince(window, ctx.now, start, hourly)
   const scope = { token: address }
   const head = (what: string, big?: string, change?: string) => ({
     title: label.ticker,
     ca: shortAddress(address),
     verified,
-    what: `${what}, ${window}`,
+    what: `${what}, ${periodOf(window, start)}`,
     big,
     change,
-    warn: verdict === undefined ? undefined : dangerLabel(verdict),
   })
   const points = launch ? pointsLine(pointsOf(launch.p)) : null
   const caption = (lines: string[]) =>
@@ -208,7 +213,6 @@ export async function tokenChart(
       ...(t.leftOut ? [LEFT_OUT] : []),
       ...(verdict === undefined ? [] : ["", DANGER_CARD_LINE(verdict)]),
     ].join("\n")
-  const axis = (r: Range) => ({ from: r.from, to: r.to })
 
   // The volume bars under a line, and the totals every text uses.
   const flowRows = await src.flows(bars)
@@ -243,7 +247,7 @@ export async function tokenChart(
         last === undefined ? undefined : f(last),
         first && last !== undefined && pts.length > 1 ? signedPct(last / first - 1) : undefined,
       ),
-      axis: axis(r),
+      axis: r,
       points: pts,
       gap: LINE_GAP_S[window],
       color: "warm",
@@ -267,7 +271,7 @@ export async function tokenChart(
 
   switch (metric) {
     case "price": {
-      const r = lineRange(window, ctx.now, !src.launched)
+      const r = lineOf(!src.launched)
       const { money: m, points: pts } = await src.prices(r, load)
       const lines = [
         ...(mcapNow === null ? [] : [row("MCap", fmt(mcapNow))]),
@@ -279,7 +283,7 @@ export async function tokenChart(
       return { chart: await line(r, pts, "Price", fmtMoney(m)), caption: caption(lines), metrics }
     }
     case "mcap": {
-      const r = lineRange(window, ctx.now)
+      const r = lineOf()
       const fills = await q.lastFills(ctx.run, r, address)
       const m = await load(
         r,
@@ -308,7 +312,7 @@ export async function tokenChart(
       }
     }
     case "liquidity": {
-      const r = lineRange(window, ctx.now)
+      const r = lineOf()
       const fills = (await q.lastFills(ctx.run, r, address)).filter(
         (f) => f.quoteLiquidity !== null,
       )
@@ -359,7 +363,7 @@ export async function tokenChart(
         chart: {
           type: "bars",
           head: head("Volume", fmt(volume)),
-          axis: axis(bars),
+          axis: bars,
           series: [{ color: "warm", values: t.volume }],
           fmt,
         },
@@ -379,7 +383,7 @@ export async function tokenChart(
         chart: {
           type: "mirror",
           head: head("Money in minus money out"),
-          axis: axis(bars),
+          axis: bars,
           up: net.map((v) => Math.max(v, 0)),
           down: net.map((v) => Math.max(-v, 0)),
           sides: [
@@ -425,7 +429,7 @@ export async function tokenChart(
         chart: {
           type: "mirror",
           head: head("Buys vs sells"),
-          axis: axis(bars),
+          axis: bars,
           up: t.buys,
           down: t.sells,
           sides: [
@@ -449,7 +453,7 @@ export async function tokenChart(
             `Unique wallets per ${bars.step < 86_400 ? "hour" : "day"}`,
             `${count(wallets.all)} traders`,
           ),
-          axis: axis(bars),
+          axis: bars,
           series: [{ color: "warm", values }],
           fmt: count,
         },

@@ -12,10 +12,13 @@ import {
   type Ctx,
   ethIn,
   LINE_GAP_S,
-  lineRange,
+  lineSince,
   moneyFor,
+  newSince,
+  periodOf,
   row,
   SourceError,
+  since,
   sum,
   zeros,
 } from "./context"
@@ -45,7 +48,9 @@ export async function nftChart(
     return { text: `Stats for ${escapeHtml(name)} don't include ${metric}.` }
   const verified = await isVerified(ctx.deps.sql, "nft", address)
   const openSea = s?.col?.safelist === "verified"
-  const bars = barRange(window, ctx.now)
+  const first = window === "24h" ? null : await q.firstSale(ctx.run, address)
+  const start = newSince(window, ctx.now, first)
+  const bars = since(barRange(window, ctx.now), start)
   const money = await moneyFor(ctx, bars, [NATIVE])
   const rate = ethIn(money, ctx.now)
   /** "0.2458 ETH ($380)", or ETH alone without a dollar price. */
@@ -55,7 +60,7 @@ export async function nftChart(
     title: name,
     ca: shortAddress(address),
     verified,
-    what: `${what}, ${window}`,
+    what: `${what}, ${periodOf(window, start)}`,
     big,
     change,
   })
@@ -71,7 +76,6 @@ export async function nftChart(
     caption: caption(lines),
     metrics: METRICS.nft,
   })
-  const axis = { from: bars.from, to: bars.to }
 
   const perDay = async () => {
     const [volume, sales] = [zeros(bars.count), zeros(bars.count)]
@@ -86,7 +90,7 @@ export async function nftChart(
     const items = ctx.deps.items
     const found = slug && items ? await items.floorHistory(slug, window) : "unavailable"
     if (found === "unavailable") throw new SourceError("floor history")
-    const r = lineRange(window, ctx.now)
+    const r = lineSince(window, ctx.now, start)
     const points = new Map<number, Point>()
     // The newest floor in each bucket.
     for (const [ts, eth] of found) {
@@ -94,8 +98,7 @@ export async function nftChart(
     }
     return [...points.values()]
   }
-  const line = lineRange(window, ctx.now)
-  const lineAxis = { from: line.from, to: line.to }
+  const line = lineSince(window, ctx.now, start)
   const owners = s?.stats?.owners ?? null
   const supply = s?.stats?.totalSupply ?? s?.col?.maxSupply ?? null
   const ownersText = (n: number) =>
@@ -118,7 +121,7 @@ export async function nftChart(
               ? signedPct(last / first - 1)
               : undefined,
           ),
-          axis: lineAxis,
+          axis: line,
           points,
           gap: LINE_GAP_S[window],
           color: "cool",
@@ -151,7 +154,7 @@ export async function nftChart(
             isVolume ? "Sales volume" : "Sales",
             isVolume ? ether(volume) : `${count(sales)} sales`,
           ),
-          axis,
+          axis: bars,
           series: [{ color: "cool", values }],
           fmt,
         },
@@ -177,7 +180,7 @@ export async function nftChart(
         {
           type: "scatter",
           head: head("Every sale", `${count(sales.length)} sales`),
-          axis: lineAxis,
+          axis: line,
           dots: sales.map((x): Point => [x.ts, inEth(x.wei)]),
           floor,
           gap: LINE_GAP_S[window],
@@ -206,7 +209,7 @@ export async function nftChart(
         {
           type: "mirror",
           head: head("Buyers vs sellers"),
-          axis,
+          axis: bars,
           up,
           down,
           sides: [
@@ -273,7 +276,10 @@ export async function nftChart(
       )
     }
     case "mints": {
-      const days = barRange(window === "24h" ? "7d" : window, ctx.now)
+      // Only finished days are stored, so 24 hours shows the last 7 days.
+      const shown = window === "24h" ? "7d" : window
+      const minted = newSince(shown, ctx.now, await q.firstMint(ctx.run, address))
+      const days = since(barRange(shown, ctx.now), minted)
       const values = zeros(days.count)
       for (const d of await q.nftDays(ctx.run, days, address)) {
         const b = Math.floor((midOfDay(d.ts) - days.from) / days.step)
@@ -281,13 +287,14 @@ export async function nftChart(
       }
       const total = sum(values)
       const top = best(days, values, count)
-      // Only finished days are stored, so 24 hours shows the last 7 days.
-      const shown = window === "24h" ? "7d" : window
       return built(
         {
           type: "bars",
-          head: { ...head("Mints", `${count(total)} mints`), what: `Mints per day, ${shown}` },
-          axis: { from: days.from, to: days.to },
+          head: {
+            ...head("Mints", `${count(total)} mints`),
+            what: `Mints per day, ${periodOf(shown, minted)}`,
+          },
+          axis: days,
           series: [{ color: "cool", values }],
           fmt: count,
         },

@@ -4,12 +4,13 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import sharp from "sharp"
 import { describe, expect, it } from "vitest"
+import { utcDate } from "../src/format"
 import { type Chart, clip, renderChart, svgOf } from "../src/stats/render"
 
 const DAY = 86_400
 const axis = { from: 1_790_000_000, to: 1_790_000_000 + 30 * DAY }
 const head = { title: "HKT", ca: "0xcf01…8258", what: "Price, 30d", big: "$0.0087" }
-const line = (points: [number, number][]): Chart => ({
+const line = (points: [number, number][]): Extract<Chart, { type: "line" }> => ({
   type: "line",
   head,
   axis,
@@ -107,13 +108,13 @@ process.stdout.write((await renderChart(${JSON.stringify(sample)})).toString("ba
     expect(here.equals(blank)).toBe(false)
   })
 
-  it("has Λ, … and ₮ (synthetic)", async () => {
+  it("has Λ, …, ₮ and subscript digits (synthetic)", async () => {
     // A missing glyph is drawn as a box with its code, the same size for any two missing characters.
     const draw = async (c: string) =>
       sharp(await renderChart({ ...sample, head: { title: c, what: "" }, rows: [] }))
         .raw()
         .toBuffer()
-    for (const c of ["Λ", "…", "₮"]) {
+    for (const c of ["Λ", "…", "₮", ..."₀₁₂₃₄₅₆₇₈₉"]) {
       expect((await draw(c)).equals(await draw("\ue000"))).toBe(false)
     }
   })
@@ -198,5 +199,88 @@ describe("axis labels", () => {
     })
     expect(svg).toContain(">2.00<")
     expect(svg).not.toContain("wNVDAx<")
+  })
+})
+
+describe("dates", () => {
+  const from = 1_790_000_000 - (1_790_000_000 % DAY)
+  const chart = (days: number) =>
+    svgOf({
+      type: "bars",
+      head,
+      axis: { from, to: from + days * DAY },
+      series: [{ color: "warm", values: Array.from({ length: days }, () => 1) }],
+      fmt: String,
+    })
+  const labels = (svg: string) =>
+    [...svg.matchAll(/<text x="([\d.]+)" y="520"[^>]*text-anchor="(\w+)">([^<]+)</g)].map((m) => ({
+      x: Number(m[1]),
+      anchor: m[2],
+      text: m[3],
+    }))
+  const centres = (svg: string) =>
+    [...svg.matchAll(/<rect class="bar" x="([\d.]+)" y="[\d.]+" width="([\d.]+)"/g)].map(
+      (m) => Number(m[1]) + Number(m[2]) / 2,
+    )
+
+  it.each([
+    [7, [0, 2, 4, 6]],
+    [30, [0, 10, 19, 29]],
+    [90, [0, 30, 59, 89]],
+  ])("sit under their days' bars over %i days (synthetic)", (days, picked) => {
+    const svg = chart(days)
+    const found = labels(svg)
+    expect(found.map((l) => l.text)).toEqual(picked.map((d) => utcDate(from + d * DAY)))
+    for (const i of [1, 2]) {
+      expect(found[i]!.anchor).toBe("middle")
+      expect(Math.abs(found[i]!.x - centres(svg)[picked[i]!]!)).toBeLessThan(0.2)
+    }
+    // The first and last stay inside the chart.
+    expect(found[0]).toMatchObject({ x: 34, anchor: "start" })
+    expect(found[3]).toMatchObject({ x: 664, anchor: "end" })
+  })
+
+  it("name each of a few days once (synthetic)", () => {
+    expect(labels(chart(1))).toEqual([{ x: 349, anchor: "middle", text: utcDate(from) }])
+    expect(labels(chart(2)).map((l) => l.text)).toEqual([utcDate(from), utcDate(from + DAY)])
+  })
+})
+
+describe("small prices", () => {
+  const svg = (big: string) => svgOf({ ...line([]), head: { ...head, big } })
+
+  it.each([
+    ["$0.000061", "$0.0₄61"],
+    ["$0.00022", "$0.0₃22"],
+    ["$0.0089", "$0.0089"],
+    ["$0.000000000012", "$0.0₁₀12"],
+    ["0.00050 ETH", "0.0₃50 ETH"],
+    ["$10.0001", "$10.0001"],
+  ])("write %s as %s (synthetic)", (big, shown) => {
+    expect(svg(big)).toContain(`>${shown}<`)
+  })
+
+  it("count the zeros on the axis, and no label reaches the line's end dot (synthetic)", async () => {
+    for (const price of [0.000061, 0.0089, 0.25]) {
+      const out = svgOf({
+        ...line([
+          [axis.from, price / 2],
+          [axis.to, price],
+        ]),
+        fmt: (v) => (v < 0.001 ? `$${v.toFixed(6)}` : `$${v.toFixed(4)}`),
+      })
+      if (price < 0.001) expect(out).toContain("$0.0₄")
+      const found = [...out.matchAll(/font-size="([\d.]+)"[^>]*text-anchor="end">(\$0[^<]*)</g)]
+      expect(found.length).toBeGreaterThan(0)
+      for (const [, size, text] of found) {
+        const one = `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="80"><text x="10" y="54" font-family="Inter" font-size="${size}">${text}</text></svg>`
+        const { info } = await sharp(Buffer.from(one))
+          .png()
+          .trim()
+          .toBuffer({ resolveWithObject: true })
+        // The dot's halo ends 16 px past the plot's right edge at most.
+        expect(766 - info.width, text).toBeGreaterThan(664 + 16)
+      }
+    }
   })
 })

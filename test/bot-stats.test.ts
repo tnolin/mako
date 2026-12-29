@@ -2,6 +2,7 @@ import type { StoredEvent } from "@ink-indexer/events"
 import { afterAll, beforeEach, describe, expect, inject, it, vi } from "vitest"
 import type { Sql } from "../src/db"
 import type { DexScreener, DexToken } from "../src/dexscreener"
+import { utcDate } from "../src/format"
 import { BAD_TIME, failed, GATHERING, NOT_YOURS } from "../src/menus/stats"
 import type { ItemReader } from "../src/nft/opensea"
 import { loadNftState, type NftState } from "../src/nft/state"
@@ -9,8 +10,11 @@ import { createBot } from "../src/platforms/telegram/bot"
 import type { Prices } from "../src/prices"
 import { buildAnswer } from "../src/stats/build"
 import type { History } from "../src/stats/money"
+import { nftChart } from "../src/stats/nft"
 import { decodeButton, METRICS, STAT_WINDOWS, type Target } from "../src/stats/parse"
 import { BLOCK_EPOCH, runner } from "../src/stats/queries"
+import { svgOf } from "../src/stats/render"
+import { tokenChart } from "../src/stats/token"
 import type { CheckToken } from "../src/token-check"
 import { insertEvents, resetDb } from "./helpers/db"
 import { addr, ETH, launch, nftCollection, nftSale, nftStats, swap } from "./helpers/events"
@@ -288,6 +292,9 @@ describe("/stats for a token", () => {
     dangerous = new Set([OTHER])
     const own = await stats("evil price")
     expect(caption(own)).toContain("flagged as <b>Honeypot</b>")
+    const chart = await tokenChart(ctx(), OTHER, "price", "30d")
+    expect("chart" in chart && svgOf(chart.chart)).not.toContain("Warning")
+    expect("chart" in chart && chart.caption).toContain("flagged as <b>Honeypot</b>")
     const top = await stats("tokens top 30d")
     expect(caption(top)).toContain("These 2:")
     const split = await stats("tokens volume 30d")
@@ -565,5 +572,167 @@ describe("database use", () => {
     await vi.waitFor(() => expect(release).toHaveLength(4))
     for (const done of release) done()
     await Promise.all(runs)
+  })
+})
+
+describe("days", () => {
+  const TOKEN = addr(0x7100)
+  const MIDNIGHT = NOW - (NOW % DAY)
+  const launchAt = (ts: number, token: `0x${string}` = TOKEN) =>
+    launch({
+      token,
+      launchpad: "hookit",
+      name: "Days",
+      ticker: "DAYS",
+      startsInPool: true,
+      blockTimestamp: ts,
+      blockNumber: block(ts),
+    })
+  const buyAt = (ts: number, eth: number, token: `0x${string}` = TOKEN) =>
+    swap({
+      token,
+      launchpad: "hookit",
+      blockTimestamp: ts,
+      blockNumber: block(ts),
+      quoteAmount: String(BigInt(eth) * ETH),
+    })
+  async function volumeOf(window: "24h" | "7d" | "30d" | "90d", token: `0x${string}` = TOKEN) {
+    const built = await tokenChart(ctx(), token, "volume", window)
+    if (!("chart" in built) || built.chart.type !== "bars") throw new Error("no bars")
+    const { head, series, axis } = built.chart
+    return { what: head.what, bars: series[0]!.values, axis, caption: built.caption }
+  }
+
+  it("puts trades either side of UTC midnight in their own days (synthetic)", async () => {
+    await insertEvents(admin, [
+      launchAt(at(40)),
+      buyAt(at(20), 1),
+      buyAt(MIDNIGHT - 1, 2),
+      buyAt(MIDNIGHT + 1, 3),
+    ])
+    const { bars, axis } = await volumeOf("7d")
+    expect(bars).toEqual([0, 0, 0, 0, 0, 2 * RATE, 3 * RATE])
+    expect(axis).toMatchObject({ from: MIDNIGHT - 6 * DAY, to: MIDNIGHT + DAY })
+  })
+
+  it("starts a new token on the day of its first trade (synthetic)", async () => {
+    await insertEvents(admin, [launchAt(at(5)), buyAt(at(3), 2), buyAt(at(0) - 60, 4)])
+    const day = MIDNIGHT - 3 * DAY
+    for (const window of ["7d", "30d", "90d"] as const) {
+      const { what, bars, axis, caption } = await volumeOf(window)
+      expect(what).toBe(`Volume, since ${utcDate(day)}`)
+      expect(bars).toEqual([2 * RATE, 0, 0, 4 * RATE])
+      expect(axis.from).toBe(day)
+      // The average counts only the days shown.
+      expect(caption).toContain("Daily average: $3.0K")
+    }
+    expect((await volumeOf("24h")).what).toBe("Volume, 24h")
+    const price = await tokenChart(ctx(), TOKEN, "price", "30d")
+    if (!("chart" in price) || price.chart.type !== "line") throw new Error("no line")
+    expect(price.chart.head.what).toBe(`Price, since ${utcDate(day)}`)
+    expect(price.chart.axis.from).toBe(day)
+    expect(price.chart.points).toHaveLength(2)
+  })
+
+  it("draws one day for a token launched today (synthetic)", async () => {
+    await insertEvents(admin, [launchAt(NOW - 3600), buyAt(NOW - 1800, 1)])
+    const { what, bars } = await volumeOf("30d")
+    expect(what).toBe(`Volume, since ${utcDate(NOW)}`)
+    expect(bars).toEqual([RATE])
+  })
+
+  it("keeps the whole period for an older token that was quiet (synthetic)", async () => {
+    await insertEvents(admin, [launchAt(at(100)), buyAt(at(95), 1), buyAt(at(2), 1)])
+    for (const [window, days] of [
+      ["7d", 7],
+      ["30d", 30],
+      ["90d", 90],
+    ] as const) {
+      const { what, bars } = await volumeOf(window)
+      expect(what).toBe(`Volume, ${window}`)
+      expect(bars).toHaveLength(days)
+    }
+  })
+
+  it("reads an unlaunched token's first day from its pools (synthetic)", async () => {
+    // MIM's first pool hour is 8 days ago.
+    expect((await volumeOf("30d", MIM)).bars).toHaveLength(9)
+    expect((await volumeOf("7d", MIM)).what).toBe("Volume, 7d")
+  })
+})
+
+describe("a collection's days", () => {
+  const YOUNG = addr(0xc1)
+  const saleOf = (ts: number, eth = 1) =>
+    nftSale({
+      contract: YOUNG,
+      blockTimestamp: ts,
+      blockNumber: block(ts),
+      priceWei: String(BigInt(eth) * ETH),
+      tokenId: String(ts),
+    })
+  const young = async (...sales: ReturnType<typeof saleOf>[]) => {
+    await insertEvents(admin, [
+      nftCollection({
+        contract: YOUNG,
+        slug: "young",
+        name: "Young",
+        blockTimestamp: at(200),
+        blockNumber: block(at(200)),
+      }),
+      ...sales,
+    ])
+    state = await loadNftState(sql, "1000000")
+  }
+  async function chartOf(
+    metric: "floor" | "volume" | "sales" | "spread" | "buyers" | "top" | "mints",
+    window: "24h" | "7d" | "30d" | "90d",
+  ) {
+    const built = await nftChart(ctx(), YOUNG, metric, window)
+    if (!("chart" in built)) throw new Error(built.text)
+    return built.chart
+  }
+
+  it("starts a new collection on the day of its first sale (synthetic)", async () => {
+    await young(saleOf(at(3)), saleOf(at(0) - 60))
+    const day = at(3) - (at(3) % DAY)
+    for (const metric of ["floor", "volume", "sales", "spread", "buyers", "top"] as const) {
+      const chart = await chartOf(metric, "30d")
+      expect(chart.head.what, metric).toContain(`, since ${utcDate(day)}`)
+      if (chart.type !== "rank") expect(chart.axis.from, metric).toBe(day)
+    }
+    const volume = await chartOf("volume", "90d")
+    expect(volume.type === "bars" && volume.series[0]!.values).toEqual([1, 0, 0, 1])
+    expect((await chartOf("volume", "24h")).head.what).toBe("Sales volume, 24h")
+  })
+
+  it("draws one day for a collection first sold today (synthetic)", async () => {
+    await young(saleOf(NOW - 60))
+    const chart = await chartOf("sales", "7d")
+    expect(chart.head.what).toBe(`Sales, since ${utcDate(NOW)}`)
+    expect(chart.type === "bars" && chart.series[0]!.values).toEqual([1])
+  })
+
+  it("keeps the whole period for an older collection that was quiet (synthetic)", async () => {
+    await young(saleOf(at(95)), saleOf(at(2)))
+    for (const window of ["7d", "30d", "90d"] as const)
+      expect((await chartOf("volume", window)).head.what).toBe(`Sales volume, ${window}`)
+  })
+
+  it("starts Mints at the first mint (synthetic)", async () => {
+    // Sold long before these mints were counted.
+    await young(saleOf(at(95)))
+    await admin`insert into indexer.nft_days (contract, day, owners, mints) values
+      (${YOUNG}, ${new Date(at(3) * 1000)}, 5, 12), (${YOUNG}, ${new Date(at(2) * 1000)}, 5, 0)`
+    const chart = await chartOf("mints", "30d")
+    expect(chart.head.what).toBe(`Mints per day, since ${utcDate(at(3))}`)
+    expect(chart.type === "bars" && chart.series[0]!.values).toEqual([12, 0, 0, 0])
+  })
+
+  it("keeps the whole period on rankings and platforms (synthetic)", async () => {
+    const overview = await captionOf(ctx(), { kind: "nfts" }, "volume")
+    expect(overview).toContain("NFT volume on Ink, 30d")
+    const platform = await captionOf(ctx(), { kind: "platform", key: "hookit" }, "volume")
+    expect(platform).toContain("Hookit, 30d")
   })
 })

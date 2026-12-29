@@ -293,8 +293,10 @@ export function registerStats(bot: Bot, deps: BotDeps): void {
         else if (kind !== "not_modified") throw err
       }
     } catch (err) {
-      deps.log("error", "stats chart failed", { error: String(err) })
-      if (!(err instanceof SourceError)) deps.report(err)
+      // A source that did not answer is expected now and then; anything else is a fault.
+      const expected = err instanceof SourceError
+      deps.log(expected ? "warn" : "error", "stats chart failed", { error: String(err) })
+      if (!expected) deps.report(err)
       if (current())
         await edit(
           api,

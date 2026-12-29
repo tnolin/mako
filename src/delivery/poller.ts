@@ -429,7 +429,7 @@ async function processBatch(
 }
 
 /** Polls every second, straight away again after a full batch. Returns a stop function. */
-export function startPoller(deps: PollerDeps): () => void {
+export function startPoller(deps: PollerDeps): () => Promise<void> {
   const limiter = createFailureLimiter({ report: deps.report, log: deps.log })
   const shared = {
     ...deps,
@@ -439,6 +439,7 @@ export function startPoller(deps: PollerDeps): () => void {
   }
   let stopped = false
   let timer: ReturnType<typeof setTimeout> | undefined
+  let running: Promise<void>
   const loop = async () => {
     let wait = 1000
     try {
@@ -452,11 +453,15 @@ export function startPoller(deps: PollerDeps): () => void {
         // Reporting must never end the loop; the next pass retries.
       }
     }
-    if (!stopped) timer = setTimeout(loop, wait)
+    if (!stopped) timer = setTimeout(run, wait)
   }
-  void loop()
+  const run = () => {
+    running = loop()
+  }
+  run()
   return () => {
     stopped = true
     clearTimeout(timer)
+    return running
   }
 }

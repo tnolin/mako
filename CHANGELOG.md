@@ -9,6 +9,10 @@ Notable changes are listed here. The format follows [Keep a Changelog](https://k
 - Lookup cards of tokens HyperBloom flags as dangerous show a warning with its label, such as Honeypot, and have no Trade or Chart button. Needs `HYPERBLOOM_API_KEY`.
 - `/t` and `/watch` lists put flagged tokens last, with the label in place of the volume.
 
+### Fixed
+
+- Restarting the bot no longer sends alerts a second time when they were being sent as it stopped.
+
 ## [0.20.0] - 2026-12-29
 
 ### Added

@@ -483,6 +483,32 @@ it("keeps ticking when a tick fails and reporting itself throws", async () => {
   }
 })
 
+it("stop resolves only after the send in flight is recorded", async () => {
+  await addChat(sql, -100, "supergroup")
+  await enqueue(-100, "new")
+  let release!: () => void
+  const gate = new Promise<void>((r) => {
+    release = r
+  })
+  let started = false
+  const send = async (): Promise<SendResult> => {
+    started = true
+    await gate
+    return { ok: true }
+  }
+  const stop = startSender({ sql, send, notify, log: () => {}, report })
+  await vi.waitFor(() => expect(started).toBe(true))
+  let stopped = false
+  const done = Promise.resolve(stop()).then(() => {
+    stopped = true
+  })
+  await new Promise((r) => setTimeout(r, 50))
+  expect(stopped).toBe(false)
+  release()
+  await done
+  expect(await statuses()).toEqual(["new:sent"])
+})
+
 it("holds a row until its send_after", async () => {
   await addChat(sql, -100, "supergroup")
   await enqueue(-100, "new", { key: "later", sendAfterSec: 3600 })

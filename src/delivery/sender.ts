@@ -394,12 +394,13 @@ export function createSender(deps: SenderDeps) {
   }
 }
 
-/** Ticks every 250 ms, one tick at a time. Returns a stop function. */
-export function startSender(deps: SenderDeps): () => void {
+/** Ticks every 250 ms, one tick at a time. Returns a stop function that resolves once the running tick ends. */
+export function startSender(deps: SenderDeps): () => Promise<void> {
   const limiter = deps.limiter ?? createFailureLimiter({ report: deps.report, log: deps.log })
   const sender = createSender({ ...deps, limiter })
   let stopped = false
   let timer: ReturnType<typeof setTimeout> | undefined
+  let running: Promise<void>
   const loop = async () => {
     try {
       await sender.tick()
@@ -411,11 +412,15 @@ export function startSender(deps: SenderDeps): () => void {
         // Reporting must never end the loop; the next tick retries.
       }
     }
-    if (!stopped) timer = setTimeout(loop, 250)
+    if (!stopped) timer = setTimeout(run, 250)
   }
-  void loop()
+  const run = () => {
+    running = loop()
+  }
+  run()
   return () => {
     stopped = true
     clearTimeout(timer)
+    return running
   }
 }

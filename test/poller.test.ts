@@ -424,6 +424,33 @@ it("startPoller reports a failing batch once, keeps the cursor, and keeps loopin
   }
 })
 
+it("startPoller's stop resolves only after the running pass has committed", async () => {
+  await addUser(sql, 1302)
+  await insertEvents(sql, [L, trade({ soldBps: 8100 })])
+  const real = (await import("../src/rules/index")).rulesFor
+  let release!: () => void
+  const gate = new Promise<void>((r) => {
+    release = r
+  })
+  let started = false
+  const rules: typeof real = async (ev, ctx) => {
+    started = true
+    await gate
+    return real(ev, ctx)
+  }
+  stopPoller = startPoller(deps({ rules }))
+  await vi.waitFor(() => expect(started).toBe(true))
+  let stopped = false
+  const done = Promise.resolve(stopPoller()).then(() => {
+    stopped = true
+  })
+  await new Promise((r) => setTimeout(r, 50))
+  expect(stopped).toBe(false)
+  release()
+  await done
+  expect(await cursor()).not.toBe("0")
+})
+
 // Launch floods. MIN0 is a minute boundary, so a 25-launch flood 2 s apart stays in one minute bucket.
 const MIN0 = Math.floor(T0 / 60) * 60
 const flood = (n: number, o: { lp?: string; from?: number; ts0?: number } = {}) =>

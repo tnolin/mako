@@ -236,7 +236,10 @@ const scale = (max: number, y0: number, y1: number, fmt: (v: number) => string) 
   ticks(max)
     .map((v) => {
       const y = y1 - (v / max) * (y1 - y0)
-      return hline(y) + tx(R, y + 8, fmt(v), { s: 23, a: "end" })
+      // A label wider than its margin covers the chart, so it loses its unit, which the header names.
+      const full = fmt(v)
+      const label = width(full, 23) > R - PR ? full.split(" ")[0]! : full
+      return hline(y) + tx(R, y + 8, label, { s: 23, a: "end" })
     })
     .join("")
 

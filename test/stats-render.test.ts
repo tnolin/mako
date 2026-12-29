@@ -186,3 +186,17 @@ describe("the space after a name", () => {
     }
   })
 })
+
+describe("axis labels", () => {
+  it("drop a long currency name, which would cover the chart (synthetic)", () => {
+    const svg = svgOf({
+      type: "bars",
+      head,
+      axis,
+      series: [{ color: "warm", values: [1, 4] }],
+      fmt: (v) => `${v.toFixed(2)} wNVDAx`,
+    })
+    expect(svg).toContain(">2.00<")
+    expect(svg).not.toContain("wNVDAx<")
+  })
+})

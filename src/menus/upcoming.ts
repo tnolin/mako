@@ -164,7 +164,6 @@ async function cardFor(ctx: Context, deps: BotDeps, u: Upcoming, watching: boole
     const kb = liveButtons(deps, u, {
       dm: isDm,
       watching,
-      botUsername: ctx.me.username,
       openseaSlug,
     })
     return {

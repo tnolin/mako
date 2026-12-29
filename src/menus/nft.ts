@@ -341,7 +341,6 @@ async function sendUpcomingCard(ctx: Context, deps: BotDeps, contract: string): 
     reply_markup: nftAlertKeyboard(card, {
       chatType: ctx.chat!.type,
       linksBase: deps.linksBase,
-      botUsername: ctx.me.username,
       ...(state ? { state } : {}),
     }),
   })

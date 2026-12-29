@@ -312,7 +312,6 @@ describe("from a group", () => {
       const kb = nftAlertKeyboard(card, {
         chatType,
         linksBase: "https://go.makobot.xyz",
-        botUsername: "makoinkbot",
         state: { watching: true, muted: true, reminded: true },
       })
       expect(kb.inline_keyboard.flat()).toEqual([

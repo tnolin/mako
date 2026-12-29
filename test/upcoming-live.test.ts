@@ -301,12 +301,15 @@ describe("Confirm", () => {
     await confirm()
     await sql`update bot.deliveries set status = 'sent' where chat_id = 201`
     // The process starts over and the launch is confirmed again with the same addresses.
-    const again = await confirmLaunch({ sql, linksBase: "https://go.makobot.xyz" }, "makoinkbot", {
-      slug: "example_worlds",
-      announcementUrl: POST,
-      token: TOKEN,
-      nft: NFT,
-    })
+    const again = await confirmLaunch(
+      { sql, linksBase: "https://go.makobot.xyz" },
+      {
+        slug: "example_worlds",
+        announcementUrl: POST,
+        token: TOKEN,
+        nft: NFT,
+      },
+    )
     expect(again.result).toBe("same")
     expect(await rows()).toHaveLength(3)
   })

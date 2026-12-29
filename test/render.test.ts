@@ -27,7 +27,7 @@ const card: Card = {
   token: CA,
   imageUrl: "https://storage.inkypump.com/storage/v1/object/public/images/x.jpg",
 }
-const ctx = { linksBase: "https://go.makobot.xyz", botUsername: "makoinkbot" }
+const ctx = { linksBase: "https://go.makobot.xyz" }
 
 describe("renderCard", () => {
   it("matches the alert format: bold alert name, plain ticker, one code per line, padded labels, CA only", () => {

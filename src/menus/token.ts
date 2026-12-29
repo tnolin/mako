@@ -200,7 +200,7 @@ export function tokenKb(
   deps: Pick<BotDeps, "linksBase">,
   ca: string,
   /** In a DM: a Watch button showing the viewer's watch. Elsewhere: a pop-up button. */
-  watch: { dm: true; watching: boolean } | { dm: false; botUsername: string },
+  watch: { dm: true; watching: boolean } | { dm: false },
   /** A DexScreener card's first button is Chart. */
   open: "Trade" | "Chart" = "Trade",
 ): Kb {
@@ -250,12 +250,7 @@ async function loadCard(
   }
   const dm = ctx.chat?.type === "private"
   const watching = dm && ctx.from ? await isWatching(deps, ctx.from.id, ca) : false
-  const kb = tokenKb(
-    deps,
-    ca,
-    dm ? { dm, watching } : { dm, botUsername: ctx.me.username },
-    card.chart ? "Chart" : "Trade",
-  )
+  const kb = tokenKb(deps, ca, dm ? { dm, watching } : { dm }, card.chart ? "Chart" : "Trade")
   return { ca, ...card, kb }
 }
 

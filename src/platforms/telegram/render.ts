@@ -196,7 +196,6 @@ export function nftAlertKeyboard(
     chatType: ChatType
     deliveryId?: string
     linksBase: string
-    botUsername: string
     state?: NftViewerState
   },
 ): InlineKeyboardMarkup {
@@ -248,7 +247,6 @@ export function alertKeyboard(
     chatType: ChatType
     deliveryId?: string
     linksBase: string
-    botUsername: string
     state?: { watching?: boolean; muted?: boolean }
   },
 ): InlineKeyboardMarkup {

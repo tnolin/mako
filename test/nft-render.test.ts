@@ -52,7 +52,7 @@ const base = (o: Partial<NftAlertCard>): NftAlertCard => ({
   links: [],
   ...o,
 })
-const ctx = { linksBase: "https://go.makobot.xyz", botUsername: "makoinkbot" }
+const ctx = { linksBase: "https://go.makobot.xyz" }
 const code = (...rows: string[]) => rows.map((r) => `<code>${r}</code>`)
 
 describe("renderNftAlert matches the expected text", () => {

@@ -36,7 +36,11 @@ export function registerStart(bot: Bot, deps: BotDeps): void {
       params: { source: startSource(payload) },
     })
     if (payload.startsWith("w_")) await watchToken(ctx, deps, payload.slice(2))
-    else if (payload.startsWith("t_")) await sendTokenCard(ctx, deps, payload.slice(2))
+    else if (payload.startsWith("t_"))
+      // The card can arrive after this handler returns, so the welcome is sent from it.
+      return sendTokenCard(ctx, deps, payload.slice(2), async () => {
+        if (created) await sendWelcome(ctx, user.settings)
+      })
     else if (payload.startsWith("n_")) {
       if (/^n_0x[0-9a-fA-F]{40}$/.test(payload))
         await nftCommand(ctx, deps, payload.slice(2).toLowerCase())

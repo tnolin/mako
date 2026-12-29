@@ -6,7 +6,8 @@ Notable changes are listed here. The format follows [Keep a Changelog](https://k
 
 ### Added
 
-- `/t` and `/watch` lists put tokens HyperBloom marks as dangerous last, with a ⚠ mark, and their token cards say so. Needs `HYPERBLOOM_API_KEY`.
+- Lookup cards of tokens HyperBloom flags as dangerous show a warning with its label, such as Honeypot, and have no Trade or Chart button. Needs `HYPERBLOOM_API_KEY`.
+- `/t` and `/watch` lists put flagged tokens last, with the label in place of the volume.
 
 ## [0.20.0] - 2026-12-29
 

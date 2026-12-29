@@ -468,8 +468,7 @@ async function watchCommand(ctx: Context, deps: BotDeps, raw: string): Promise<v
   // /watch did before tokens could be named; `$TICKER` or an address picks the token.
   const plainName = !ca && targetUsd === null && !query.startsWith("$")
   const collectionFirst = plainName && state !== undefined && exactCollection(state, query)
-  const found =
-    ca || collectionFirst ? null : await searchTokens(deps.sql, deps.dex, query, deps.checkToken)
+  const found = ca || collectionFirst ? null : await searchTokens(deps.sql, deps.dex, query)
   const hits = found?.hits ?? []
   if (hits.length === 1) return watchOne(ctx, deps, hits[0]!.token, targetUsd, true)
   if (hits.length > 1) {
@@ -477,13 +476,15 @@ async function watchCommand(ctx: Context, deps: BotDeps, raw: string): Promise<v
     const fresh = isDm ? await ensureUser(deps.sql, ctx.from!.id) : null
     await pickToken(
       ctx,
-      deps.sql,
+      deps,
       query,
       hits,
       (token) => `wt:${token}:${targetUsd === null ? 0 : Math.round(targetUsd)}`,
+      // Action first, then the welcome card, as /start does for deep links.
+      async () => {
+        if (fresh?.created) await sendWelcome(ctx, fresh.user.settings)
+      },
     )
-    // Action first, then the welcome card, as /start does for deep links.
-    if (fresh?.created) await sendWelcome(ctx, fresh.user.settings)
     return
   }
   if (!state) return void (await ctx.reply(COPY.loading))

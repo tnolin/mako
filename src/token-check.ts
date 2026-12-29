@@ -13,10 +13,8 @@ const RETRY_MS = 30_000
 const PER_MINUTE = 190
 const OUTAGE_MS = 30 * 60_000
 const FORGET_MS = 24 * 3600_000
-/** How long a pick list waits for answers that are not in memory. */
-const LIST_WAIT_MS = 1500
-/** A card asks for one token and waits until its request has ended, so a slow answer still shows the warning. */
-export const CARD_WAIT_MS = TIMEOUT_MS + 500
+/** How long a lookup waits for answers that are not in memory: until their requests have ended. */
+const WAIT_MS = TIMEOUT_MS + 500
 const POLL_MS = 50
 
 /** `dangerous` is null when HyperBloom does not know, or gave no answer: it never means safe. */
@@ -104,28 +102,30 @@ export function createTokenCheck(deps: {
 }
 
 /**
- * The tokens HyperBloom marks as dangerous (ADR 0046). The requests run side by side, and a token without an
- * answer after `waitMs` is left unmarked; its request still ends and the answer is kept.
+ * The verdicts of the tokens HyperBloom marks as dangerous (ADR 0046): at once when every answer is in memory, else
+ * a promise that ends when they all are, or after `waitMs`. A token without an answer is left out.
  */
-// shortcut: updates are handled one at a time, so the wait delays the updates behind it by up to `waitMs`. Upgrade
-// path: run updates concurrently, or send the list at once and edit it when the answers arrive.
-export async function dangerousAmong(
+export function dangerVerdicts(
   check: CheckToken | undefined,
   tokens: string[],
-  waitMs = LIST_WAIT_MS,
-): Promise<Set<string>> {
-  const dangerous = new Set<string>()
-  if (!check) return dangerous
-  const end = Date.now() + waitMs
-  let waiting = tokens
-  for (;;) {
+  waitMs = WAIT_MS,
+): Map<string, string> | Promise<Map<string, string>> {
+  const found = new Map<string, string>()
+  let waiting = check ? tokens : []
+  const read = () => {
     waiting = waiting.filter((token) => {
-      const a = check(token)
+      const a = check!(token)
       if (a === "waiting") return true
-      if (a.dangerous === true) dangerous.add(token)
+      if (a.dangerous === true) found.set(token, a.verdict)
       return false
     })
-    if (waiting.length === 0 || Date.now() >= end) return dangerous
-    await new Promise((r) => setTimeout(r, POLL_MS))
+    return waiting.length === 0
   }
+  if (read()) return found
+  const end = Date.now() + waitMs
+  return (async () => {
+    do await new Promise((r) => setTimeout(r, POLL_MS))
+    while (!read() && Date.now() < end)
+    return found
+  })()
 }

@@ -430,7 +430,7 @@ describe("the pick lists", () => {
     const { hits } = await searchTokens(sql, dex as never, "VOL")
     expect(hits.map((t) => t.token)).toEqual([addr(0x82), addr(0x81)])
     const reply = vi.fn()
-    await pickToken({ reply } as never, sql, "$VOL", hits, (token) => `t:${token}`)
+    await pickToken({ reply } as never, { sql } as never, "$VOL", hits, (token) => `t:${token}`)
     expect(
       reply.mock.calls[0]![1].reply_markup.inline_keyboard.map(
         ([b]: { text: string }[]) => b!.text,

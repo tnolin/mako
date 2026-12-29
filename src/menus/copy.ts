@@ -56,12 +56,20 @@ export const TARGET_TOKENS_ONLY =
 /** The pick list's heading when its entries carry 24-hour volumes. */
 export const TARGET_PICK_RANKED = (called: string) =>
   `More than one token is called ${called}, ranked by 24h volume. Which one?`
-/** The card line of a token HyperBloom's check marks as dangerous. */
-export const DANGER_CARD_LINE = "<b>⚠ DANGEROUS: reported by HyperBloom's token check</b>"
+/** HyperBloom's own label for each verdict of its token check. A verdict without one is "Dangerous". */
+const DANGER_LABELS = new Map([
+  ["honeypot", "Honeypot"],
+  ["trap", "Honeypot"],
+  ["taken", "Can be taken"],
+  ["ring", "Rug ring"],
+  ["staged", "Fake volume"],
+])
+export const dangerLabel = (verdict: string): string => DANGER_LABELS.get(verdict) ?? "Dangerous"
+/** The card line of a dangerous token. `url` is the token's HyperBloom page, HTML escaped. */
+export const DANGER_CARD_LINE = (verdict: string, url: string) =>
+  `🚨 <b>WARNING:</b> This token was flagged as <b>${dangerLabel(verdict)}</b> by <a href="${url}">HyperBloom</a>.`
 /** Before a dangerous token's name on a pick list button. */
-export const DANGER_PICK_MARK = "⚠ "
-/** Added under a pick list's heading when it marks a token. */
-export const TARGET_PICK_DANGEROUS = "\n⚠ marks a token HyperBloom reports as dangerous."
+export const DANGER_PICK_MARK = "🚨 "
 /** `called` is `$TICKER`, or the name as typed. */
 export const TARGET_PICK = (called: string) => `More than one token is called ${called}. Which one?`
 /** The pick list's heading when it lists a verified token. */

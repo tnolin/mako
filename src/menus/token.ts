@@ -4,6 +4,7 @@ import type { Card } from "../cards/card"
 import { valueText } from "../cards/money"
 import { age, bar, buysSells, clean, escapeHtml, usd } from "../format"
 import { bondOf, cursorBlock, DAY_BLOCKS, launchOf, swapsOf, tradesOf } from "../history"
+import { hyperBloomUrl } from "../launchpads"
 import { matchCollection } from "../nft/match"
 import { classify } from "../platforms/telegram/errors"
 import { CAPTION_MAX, captionLength } from "../platforms/telegram/images"
@@ -14,11 +15,11 @@ import { deepestPool, isPoolId, latestPerPool, poolMcap, STATE_VIEWS, swapLiquid
 import { collectionImage, creatorLinks, makeCard } from "../rules/card"
 import { hooksRow } from "../rules/hooks-row"
 import { acrossQuotes, devCounts, fills, windowStats, windowVolumeText } from "../rules/stats"
-import { CARD_WAIT_MS, dangerousAmong } from "../token-check"
 import { searchTokens } from "../tokens"
 import { findUpcomingByName } from "../upcoming"
 import { isVerified, sameName } from "../verified"
 import { warningLines, warningOf } from "../warnings"
+import { whenChecked } from "./checked"
 import { REFRESH_COOLDOWN_MS, refreshCooldown } from "./cooldown"
 import { DANGER_CARD_LINE, LOOKUP_UNAVAILABLE, NOT_FOUND } from "./copy"
 import type { BotDeps } from "./deps"
@@ -63,11 +64,13 @@ async function liveMcap(
   }
 }
 
-/** The card line of a token HyperBloom's check marks as dangerous. A verified token is not checked. */
-async function dangerLines(deps: BotDeps, ca: string, verified: boolean): Promise<string[]> {
-  if (verified) return []
-  if (!(await dangerousAmong(deps.checkToken, [ca], CARD_WAIT_MS)).has(ca)) return []
-  return [DANGER_CARD_LINE]
+/**
+ * The HyperBloom warning and the blank line after it, for a lookup card to put above `CA`. A token with a warning
+ * of its own (ADR 0039) keeps that one only.
+ */
+function dangerLines(ca: string, verdict: string | undefined): string[] {
+  if (verdict === undefined || warningOf(ca)) return []
+  return [DANGER_CARD_LINE(verdict, escapeHtml(hyperBloomUrl(ca))), ""]
 }
 
 /** The card of a token on no supported launchpad, from DexScreener. A collection's address asks nothing. */
@@ -75,6 +78,7 @@ async function dexTokenCard(
   deps: BotDeps,
   ca: string,
   botUsername: string,
+  verdict?: string,
 ): Promise<TokenCard | null | "unavailable"> {
   if (!deps.dex || deps.nft?.()?.get(ca)) return null
   const t = await deps.dex.lookup(ca)
@@ -87,15 +91,14 @@ async function dexTokenCard(
   if (t.trades24h) rows.push(["trades", `${buysSells(t.trades24h.buys, t.trades24h.sells)} (24h)`])
   if (t.poolCreatedAt !== null) rows.push(["pool age", age(now - t.poolCreatedAt)])
   const same = await sameName(deps.sql, { address: ca, name: t.name, ticker: t.ticker })
-  const verified = await isVerified(deps.sql, "token", ca)
   const lines = [
-    `<b>$${escapeHtml(t.ticker)}</b>${badge(verified)}`,
+    `<b>$${escapeHtml(t.ticker)}</b>${badge(await isVerified(deps.sql, "token", ca))}`,
     `${escapeHtml(t.name)} · DexScreener`,
     ...warningLines(ca),
-    ...(await dangerLines(deps, ca, verified)),
     "",
     ...renderRows(rows),
     "",
+    ...dangerLines(ca, verdict),
     ...sameNameLines(same, botUsername),
     `CA   <code>${ca}</code>`,
   ]
@@ -110,6 +113,8 @@ export async function tokenCard(
   deps: BotDeps,
   ca: string,
   botUsername: string,
+  /** Set when HyperBloom's check marks the token as dangerous. */
+  verdict?: string,
 ): Promise<TokenCard | null> {
   const { sql, prices } = deps
   const l = await launchOf(sql, ca)
@@ -186,17 +191,16 @@ export async function tokenCard(
   const card = makeCard("new", "", l.p, rows, creatorLinks(l.p))
   const desc = clean(l.p.description, 200)
   const same = await sameName(sql, { address: ca, name: card.name, ticker: card.ticker })
-  const verified = await isVerified(sql, "token", ca)
   const lines = [
-    `<b>$${escapeHtml(card.ticker)}</b>${badge(verified)}`,
+    `<b>$${escapeHtml(card.ticker)}</b>${badge(await isVerified(sql, "token", ca))}`,
     `${escapeHtml(card.name)} · ${escapeHtml(card.launchpad)}`,
     ...optional(pointsLine(card.points)),
     ...warningLines(ca),
-    ...(await dangerLines(deps, ca, verified)),
     "",
     ...renderRows(rows),
     "",
     ...(desc ? [escapeHtml(desc), ""] : []),
+    ...dangerLines(ca, verdict),
     ...sameNameLines(same, botUsername),
     `CA   <code>${ca}</code>`,
   ]
@@ -215,11 +219,12 @@ export function tokenKb(
   watch: { dm: true; watching: boolean } | { dm: false },
   /** A DexScreener card's first button is Chart. */
   open: "Trade" | "Chart" = "Trade",
+  dangerous = false,
 ): Kb {
   return [
     [
       // A flagged token gets no button to its trade page.
-      ...(warningOf(ca) ? [] : [link(open, tradeUrl(deps.linksBase, ca))]),
+      ...(dangerous || warningOf(ca) ? [] : [link(open, tradeUrl(deps.linksBase, ca))]),
       watch.dm
         ? stateBtn({ on: watch.watching, off: "Watch", onText: "Watching" }, `w:${ca}`)
         : btn("Watch", `g:w_${ca}`),
@@ -235,11 +240,22 @@ async function isWatching(deps: BotDeps, tg: number, ca: string): Promise<boolea
   return r.length > 0
 }
 
+/** Runs `send` once the token `raw` names is checked, with its verdict if it is dangerous. */
+function checked(
+  deps: BotDeps,
+  raw: string,
+  send: (verdict: string | undefined) => Promise<unknown>,
+): Promise<void> {
+  const ca = findAddress(raw)
+  return whenChecked(deps, ca ? [ca] : [], (dangerous) => send(ca ? dangerous.get(ca) : undefined))
+}
+
 /** The card for a token, or null after `missing` told the user it is not one. Buttons depend on the chat. */
 async function loadCard(
   ctx: Context,
   deps: BotDeps,
   raw: string,
+  verdict: string | undefined,
   missing: (text: string) => Promise<void> = (text) => show(ctx, escapeHtml(text)),
 ) {
   const ca = findAddress(raw)
@@ -248,7 +264,8 @@ async function loadCard(
     return null
   }
   const bot = ctx.me.username
-  const card = (await tokenCard(deps, ca, bot)) ?? (await dexTokenCard(deps, ca, bot))
+  const card =
+    (await tokenCard(deps, ca, bot, verdict)) ?? (await dexTokenCard(deps, ca, bot, verdict))
   if (card === "unavailable") {
     // A tapped card or list stays as it is.
     if (ctx.callbackQuery)
@@ -262,13 +279,31 @@ async function loadCard(
   }
   const dm = ctx.chat?.type === "private"
   const watching = dm && ctx.from ? await isWatching(deps, ctx.from.id, ca) : false
-  const kb = tokenKb(deps, ca, dm ? { dm, watching } : { dm }, card.chart ? "Chart" : "Trade")
+  const open = card.chart ? "Chart" : "Trade"
+  const kb = tokenKb(deps, ca, dm ? { dm, watching } : { dm }, open, verdict !== undefined)
   return { ca, ...card, kb }
 }
 
-/** Sends the card as a new message: a padded photo with the card as caption, or text. */
-export async function sendTokenCard(ctx: Context, deps: BotDeps, raw: string): Promise<void> {
-  const card = await loadCard(ctx, deps, raw)
+/** Sends the card as a new message: a padded photo with the card as caption, or text. Then runs `after`. */
+export function sendTokenCard(
+  ctx: Context,
+  deps: BotDeps,
+  raw: string,
+  after?: () => Promise<unknown>,
+): Promise<void> {
+  return checked(deps, raw, async (verdict) => {
+    await sendCard(ctx, deps, raw, verdict)
+    await after?.()
+  })
+}
+
+async function sendCard(
+  ctx: Context,
+  deps: BotDeps,
+  raw: string,
+  verdict: string | undefined,
+): Promise<void> {
+  const card = await loadCard(ctx, deps, raw, verdict)
   if (!card) return
   // The tap is answered without waiting, so the image work starts at once.
   if (ctx.callbackQuery) void ctx.answerCallbackQuery().catch(() => {})
@@ -283,7 +318,12 @@ export async function sendTokenCard(ctx: Context, deps: BotDeps, raw: string): P
 }
 
 /** Refresh edits the tapped card in place: the caption of a photo, the text of a text card. */
-async function refreshTokenCard(ctx: Context, deps: BotDeps, raw: string): Promise<void> {
+async function refreshTokenCard(
+  ctx: Context,
+  deps: BotDeps,
+  raw: string,
+  verdict: string | undefined,
+): Promise<void> {
   const tapped = ctx.callbackQuery?.message
   const isPhoto = !!tapped && "photo" in tapped && !!tapped.photo
   // A photo cannot be edited into the "not a token" text, so that case is answered in place.
@@ -291,6 +331,7 @@ async function refreshTokenCard(ctx: Context, deps: BotDeps, raw: string): Promi
     ctx,
     deps,
     raw,
+    verdict,
     isPhoto
       ? (text) => ctx.answerCallbackQuery({ text }).then(() => {})
       : (text) => show(ctx, escapeHtml(text)),
@@ -338,9 +379,9 @@ async function tokenCommand(ctx: Context, deps: BotDeps, raw: string): Promise<v
   const state = deps.nft?.()
   if (!q.startsWith("$") && state && exactCollection(state, q))
     return openMatch(ctx, deps, state, matchCollection(state, q), q, "24h")
-  const { hits, unavailable } = await searchTokens(deps.sql, deps.dex, q, deps.checkToken)
+  const { hits, unavailable } = await searchTokens(deps.sql, deps.dex, q)
   if (hits.length === 1) return sendTokenCard(ctx, deps, hits[0]!.token)
-  if (hits.length > 1) return pickToken(ctx, deps.sql, q, hits, (token) => `t:${token}`)
+  if (hits.length > 1) return pickToken(ctx, deps, q, hits, (token) => `t:${token}`)
   await show(ctx, escapeHtml(unavailable ? LOOKUP_UNAVAILABLE : NOT_FOUND))
 }
 
@@ -361,7 +402,7 @@ export function registerToken(bot: Bot, deps: BotDeps): void {
         await ctx.answerCallbackQuery({ text: `Up to date, try again in ${wait}s` }).catch(() => {})
         return
       }
-      await refreshTokenCard(ctx, deps, ca)
+      await checked(deps, ca, (verdict) => refreshTokenCard(ctx, deps, ca, verdict))
     },
   )
   const pm = bot.chatType("private")

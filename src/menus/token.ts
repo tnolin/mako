@@ -4,7 +4,6 @@ import type { Card } from "../cards/card"
 import { valueText } from "../cards/money"
 import { age, bar, buysSells, clean, escapeHtml, usd } from "../format"
 import { bondOf, cursorBlock, DAY_BLOCKS, launchOf, swapsOf, tradesOf } from "../history"
-import { hyperBloomUrl } from "../launchpads"
 import { matchCollection } from "../nft/match"
 import { classify } from "../platforms/telegram/errors"
 import { CAPTION_MAX, captionLength } from "../platforms/telegram/images"
@@ -70,7 +69,7 @@ async function liveMcap(
  */
 function dangerLines(ca: string, verdict: string | undefined): string[] {
   if (verdict === undefined || warningOf(ca)) return []
-  return [DANGER_CARD_LINE(verdict, escapeHtml(hyperBloomUrl(ca))), ""]
+  return [DANGER_CARD_LINE(verdict), ""]
 }
 
 /** The card of a token on no supported launchpad, from DexScreener. A collection's address asks nothing. */

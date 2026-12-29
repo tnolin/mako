@@ -6,7 +6,7 @@ import { WATCH_CAP_NFT } from "../nft/policy"
 import { unwatch, watch } from "../nft/watches"
 import { classify, sendFirstPhoto } from "../platforms/telegram/errors"
 import { toKeyboard } from "../platforms/telegram/render"
-import { isAdmin, type Kb, link, stateBtn, threadOf } from "../platforms/telegram/ui"
+import { btn, isAdmin, type Kb, link, stateBtn, threadOf } from "../platforms/telegram/ui"
 import {
   commandOf,
   descriptionHtml,
@@ -107,15 +107,14 @@ export const linkRow = (u: Upcoming): InlineKeyboardButton[] => [
 
 const watchData = (slug: string) => `uw:${slug}`
 
-/** The Watch button: a toggle in a DM, a link into the bot in a group. */
+/** The Watch button: a toggle in a DM, a pop-up button in a group. */
 export function watchButton(
-  deps: Pick<BotDeps, "linksBase">,
   u: Upcoming,
-  o: { dm: boolean; watching: boolean; botUsername: string },
+  o: { dm: boolean; watching: boolean },
 ): InlineKeyboardButton {
   return o.dm
     ? stateBtn({ on: o.watching, off: "Watch", onText: "Watching" }, watchData(u.slug))
-    : link("Watch in DM", watchLink(o.botUsername, u.slug))
+    : btn("Watch in DM", `g:u_${u.slug}`)
 }
 
 type Out = {
@@ -165,7 +164,6 @@ async function cardFor(ctx: Context, deps: BotDeps, u: Upcoming, watching: boole
     const kb = liveButtons(deps, u, {
       dm: isDm,
       watching,
-      botUsername: ctx.me.username,
       openseaSlug,
     })
     return {
@@ -179,7 +177,7 @@ async function cardFor(ctx: Context, deps: BotDeps, u: Upcoming, watching: boole
   const view: View = watching ? (isDm ? "watching" : "group") : "offer"
   return {
     html: upcomingHtml(u, view),
-    kb: [[watchButton(deps, u, { dm: isDm, watching, botUsername: ctx.me.username })], linkRow(u)],
+    kb: [[watchButton(u, { dm: isDm, watching })], linkRow(u)],
     fileId: u.imageFileId,
   }
 }
@@ -188,7 +186,7 @@ async function cardFor(ctx: Context, deps: BotDeps, u: Upcoming, watching: boole
 const isWatching = (deps: BotDeps, owner: Owner, u: Upcoming) =>
   u.liveAt ? watchesLive(deps.sql, owner, u) : watchesUpcoming(deps.sql, owner, u.slug)
 
-async function startWatch(
+export async function startWatch(
   deps: BotDeps,
   owner: Owner,
   u: Upcoming,

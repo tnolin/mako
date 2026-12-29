@@ -148,7 +148,6 @@ export function createSend(
           ),
           reply_markup: nftAlertKeyboard(p.card, {
             linksBase: opts.linksBase,
-            botUsername: opts.botUsername,
             chatType: row.chat_type,
             deliveryId: row.id,
             ...(state ? { state } : {}),
@@ -171,7 +170,6 @@ export function createSend(
         ),
         reply_markup: alertKeyboard(p.card, {
           linksBase: opts.linksBase,
-          botUsername: opts.botUsername,
           chatType: row.chat_type,
           deliveryId: row.id,
           ...(state ? { state } : {}),

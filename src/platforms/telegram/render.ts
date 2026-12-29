@@ -10,7 +10,7 @@ import { safeSlug } from "../../nft/nftx"
 import { pointsLine, VERIFIED_BADGE } from "../../points"
 import type { SameName } from "../../verified"
 import { warningLines, warningOf } from "../../warnings"
-import { btnOn, stateBtn } from "./ui"
+import { btn, btnOn, stateBtn } from "./ui"
 
 /** A line that may be absent, as zero or one list entries. */
 export const optional = (line: string | null): string[] => (line === null ? [] : [line])
@@ -196,7 +196,6 @@ export function nftAlertKeyboard(
     chatType: ChatType
     deliveryId?: string
     linksBase: string
-    botUsername: string
     state?: NftViewerState
   },
 ): InlineKeyboardMarkup {
@@ -211,13 +210,11 @@ export function nftAlertKeyboard(
   if (ctx.chatType === "private" && card.alert === "reminder") {
     return { inline_keyboard: [[open, btnOn("Reminder set", `nrr:${c}`)]] }
   }
-  const deep = (text: string, prefix: string): InlineKeyboardButton => ({
-    text,
-    url: `https://t.me/${ctx.botUsername}?start=${prefix}_${c}`,
-  })
+  // A group card is shared, so its buttons answer whoever taps with a pop-up and never change.
+  const shared = (text: string, prefix: string) => btn(text, `g:${prefix}_${c}`)
   if (ctx.chatType !== "private") {
-    const rows = [[open, deep("Watch", "wn")]]
-    if (remind) rows.push([deep("Remind me", "rn")])
+    const rows = [[open, shared("Watch", "wn")]]
+    if (remind) rows.push([shared("Remind me", "rn")])
     return { inline_keyboard: rows }
   }
   const row = [
@@ -250,7 +247,6 @@ export function alertKeyboard(
     chatType: ChatType
     deliveryId?: string
     linksBase: string
-    botUsername: string
     state?: { watching?: boolean; muted?: boolean }
   },
 ): InlineKeyboardMarkup {
@@ -265,9 +261,7 @@ export function alertKeyboard(
       ]
   if (ctx.chatType !== "private") {
     return {
-      inline_keyboard: [
-        [...trade, { text: "Watch", url: `https://t.me/${ctx.botUsername}?start=w_${card.token}` }],
-      ],
+      inline_keyboard: [[...trade, btn("Watch", `g:w_${card.token}`)]],
     }
   }
   return {

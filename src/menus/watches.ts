@@ -50,13 +50,14 @@ import {
 import type { BotDeps } from "./deps"
 import { COPY, openMatch } from "./nft"
 import { pickToken } from "./pick"
-import { upcomingLabel, watchUpcomingCommand } from "./upcoming"
-import { ensureUser, findUser, NO_USER, type User } from "./users"
+import { startWatch, upcomingLabel, watchUpcomingCommand } from "./upcoming"
+import { ensureUser, findActiveUser, findUser, NO_USER, type User } from "./users"
 import {
   addChatWatch,
   addWatch,
   replyHere,
   setTarget,
+  watchByTap,
   watchToken,
   watchTokenForChat,
 } from "./watchlist"
@@ -134,6 +135,55 @@ function tap(
     await ctx.answerCallbackQuery({ text }).catch(() => {})
     if (edit) await restyle(ctx, contract, await viewerState(deps.sql, user.id, contract))
   }
+}
+
+/** The pop-up of a Remind me tap: an auction that is running reminds at its end, a mint before each stage. */
+function reminderPopup(deps: BotDeps, contract: string): string {
+  const st = deps.nft?.()?.get(contract)
+  const now = deps.now?.() ?? Math.floor(Date.now() / 1000)
+  return st && remindsAuction(st) && now < st.auction!.endsAt
+    ? popup.remindAuction()
+    : popup.remind()
+}
+
+// The start payloads of the DM links, so a tap by someone new to MAKO opens the DM with the same one.
+const GROUP_PAYLOAD = /^(?:(w|wn|rn)_(0x[0-9a-f]{40})|u_([a-z0-9_]{1,40}))$/
+
+/**
+ * Watch or Remind me on a card in a group or channel. It acts for the person who tapped, on their own list, and
+ * answers with a pop-up only, because everyone in the chat shares the card.
+ */
+async function groupTap(ctx: Context & { match: string | RegExpMatchArray }, deps: BotDeps) {
+  const payload = (ctx.match as RegExpMatchArray)[1]!
+  const m = GROUP_PAYLOAD.exec(payload)
+  const notFound = { text: NOT_FOUND, show_alert: true }
+  if (!m) return void (await ctx.answerCallbackQuery(notFound))
+  const user = await findActiveUser(deps.sql, ctx.from!.id)
+  // Only the person can start the bot, which the link does.
+  if (!user)
+    return void (await ctx.answerCallbackQuery({
+      url: `https://t.me/${ctx.me.username}?start=${payload}`,
+    }))
+  const [, kind, address, slug] = m
+  if (slug) {
+    const u = await getUpcoming(deps.sql, slug)
+    if (!u) return void (await ctx.answerCallbackQuery(notFound))
+    const r = await startWatch(deps, { userId: user.id }, u, user)
+    if (r === "added") await log(deps, "watch_upcoming", slug)
+    const text = { added: popup.watch, exists: popup.alreadyWatching, limit: () => WATCH_LIMIT }[r]
+    return void (await ctx.answerCallbackQuery({ text: text(u.name) }))
+  }
+  if (kind === "w")
+    return void (await ctx.answerCallbackQuery(await watchByTap(deps, user, address!)))
+  if (kind === "rn") {
+    await remind(deps.sql, user.id, address!)
+    await log(deps, "remind", address!)
+    return void (await ctx.answerCallbackQuery({ text: reminderPopup(deps, address!) }))
+  }
+  const r = await watch(deps.sql, { userId: user.id }, address!)
+  if (r === "added") await log(deps, "watch_nft", address!)
+  const text = { added: popup.watch, exists: popup.alreadyWatching, limit: () => WATCH_LIMIT }[r]
+  await ctx.answerCallbackQuery({ text: text(collectionName(deps, address!)) })
 }
 
 const upcomingName = async (deps: BotDeps, slug: string) =>
@@ -518,15 +568,7 @@ export function registerWatches(bot: Bot, deps: BotDeps): void {
     tap(deps, async (u, contract) => {
       await remind(deps.sql, u.id, contract)
       await log(deps, "remind", contract)
-      const st = deps.nft?.()?.get(contract)
-      const now = deps.now?.() ?? Math.floor(Date.now() / 1000)
-      return {
-        text:
-          st && remindsAuction(st) && now < st.auction!.endsAt
-            ? popup.remindAuction()
-            : popup.remind(),
-        edit: true,
-      }
+      return { text: reminderPopup(deps, contract), edit: true }
     }),
   )
   pm.callbackQuery(
@@ -594,6 +636,7 @@ export function registerWatches(bot: Bot, deps: BotDeps): void {
     await mutedScreen(ctx, deps, { userId: user.id })
   })
 
+  bot.callbackQuery(/^g:(.*)$/, (ctx) => groupTap(ctx, deps))
   bot.command("watch", (ctx) => watchCommand(ctx, deps, ctx.match))
   // A pick from /watch's list of tokens with one name: `wt:<token>:<target in USD, or 0 for none>`.
   bot.callbackQuery(/^wt:(0x[0-9a-f]{40}):(\d+)$/, async (ctx) => {

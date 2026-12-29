@@ -4,7 +4,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import sharp from "sharp"
 import { describe, expect, it } from "vitest"
-import { utcDate } from "../src/format"
+import { count, utcDate } from "../src/format"
 import { type Chart, clip, renderChart, svgOf } from "../src/stats/render"
 
 const DAY = 86_400
@@ -282,5 +282,22 @@ describe("small prices", () => {
         expect(766 - info.width, text).toBeGreaterThan(664 + 16)
       }
     }
+  })
+
+  it.each([
+    [1, ["1"]],
+    [2, ["1", "2"]],
+    [4, ["2", "4"]],
+    [6, ["5"]],
+  ])("draw only whole lines on a count chart that peaks at %i (synthetic)", (max, lines) => {
+    const out = svgOf({
+      type: "bars",
+      head: { title: "Mints", what: "" },
+      axis,
+      series: [{ color: "cool", values: [max] }],
+      fmt: count,
+    })
+    const found = [...out.matchAll(/text-anchor="end">([\d.]+)</g)].map((m) => m[1])
+    expect(found).toEqual(lines)
   })
 })

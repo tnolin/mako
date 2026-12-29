@@ -3,7 +3,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { gunzipSync } from "node:zlib"
 import sharp from "sharp"
-import { escapeHtml, utcDate, utcTime } from "../format"
+import { count, escapeHtml, utcDate, utcTime } from "../format"
 
 // The server has no fonts. This fontconfig file lists only the bundled one, so text is drawn the same on every
 // machine. It has to be in the environment before libvips draws its first text. The font (SIL Open Font License,
@@ -237,12 +237,13 @@ function dates(a: Axis, y = 520, right = PR): string {
     .join("")
 }
 
-/** Up to three round values below `max`. */
-function ticks(max: number): number[] {
+/** Up to three round values below `max`; only whole ones for things that are counted. */
+function ticks(max: number, whole: boolean): number[] {
   if (!(max > 0)) return []
   const rough = max / 3
   const unit = 10 ** Math.floor(Math.log10(rough))
-  const step = [1, 2, 2.5, 5, 10].find((m) => m * unit >= rough)! * unit
+  const steps = [1, 2, 2.5, 5, 10].map((m) => m * unit)
+  const step = steps.find((s) => s >= rough && (!whole || Number.isInteger(s))) ?? 1
   const out: number[] = []
   for (let v = step; v <= max; v += step) out.push(Number(v.toPrecision(12)))
   return out
@@ -250,7 +251,8 @@ function ticks(max: number): number[] {
 
 /** Value lines and their labels. A label wider than `room` is set smaller. */
 const scale = (max: number, y0: number, y1: number, fmt: (v: number) => string, room = R - PR) =>
-  ticks(max)
+  // Count charts are the ones labelled with `count`.
+  ticks(max, fmt === count)
     .map((v) => {
       const y = y1 - (v / max) * (y1 - y0)
       // A label wider than its margin covers the chart, so it loses its unit, which the header names.

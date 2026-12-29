@@ -78,20 +78,30 @@ const fills = (tx: Tx, r: Range, s: Scope) => tx`
 const bucket = (tx: Tx, r: Range) =>
   tx`(((payload->>'blockTimestamp')::bigint - ${r.from}) / ${r.step})::int`
 
-/** When a token first traded: its launchpad trades, or its pools' first hour. */
+/** An Ink block's Unix time is its number plus this. */
+const BLOCK_TIME_OFFSET = 1_733_498_411
+
+/**
+ * A token's first stored trade, and when it can have first traded at all: for one with no launch,
+ * the creation of its earliest pool, as its stored hours can begin long after that.
+ */
 export async function firstTrade(run: Run, token: string, launched: boolean) {
+  type Row = { born: number | null; first: number | null }
   const rows = await run((tx) =>
     launched
-      ? tx<{ ts: number | null }[]>`
-          select min((payload->>'blockTimestamp')::bigint)::int as ts from indexer.events
+      ? tx<Row[]>`
+          select min((payload->>'blockTimestamp')::bigint)::int as born,
+            min((payload->>'blockTimestamp')::bigint)::int as first
+          from indexer.events
           where entity = ${token} and type in ('launchpad.trade', 'launchpad.swap') and confirmed`
-      : tx<{ ts: number | null }[]>`
-          select extract(epoch from min(h.hour))::int as ts
+      : tx<Row[]>`
+          select (min(s.block) + ${BLOCK_TIME_OFFSET})::int as born,
+            extract(epoch from min(h.hour))::int as first
           from (${sides(tx)}) s
-          join indexer.v4_pool_hours_all h on h.manager = s.manager and h.pool_id = s.pool_id
+          left join indexer.v4_pool_hours_all h on h.manager = s.manager and h.pool_id = s.pool_id
           where s.token = ${token}`,
   )
-  return rows[0]!.ts
+  return rows[0]!
 }
 
 export async function firstSale(run: Run, contract: string) {
@@ -233,9 +243,9 @@ export const hasBonds = async (run: Run, launchpad: LaunchpadKey) => {
 
 /** Each pool with the currency counted as the token and the one it is priced in. */
 const sides = (tx: Tx) => tx`
-  select manager, pool_id, currency0, token, case when token = currency0 then currency1 else currency0 end as quote
+  select manager, pool_id, block, currency0, token, case when token = currency0 then currency1 else currency0 end as quote
   from (
-    select manager, pool_id, currency0, currency1,
+    select manager, pool_id, block, currency0, currency1,
       case
         when currency0 = any(${BIG_ASSETS}) and currency1 = any(${BIG_ASSETS}) then null
         when currency0 = any(${BIG_ASSETS}) then currency1

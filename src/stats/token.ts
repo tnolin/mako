@@ -187,8 +187,9 @@ export async function tokenChart(
     return { text: `Stats for $${escapeHtml(label.ticker)} don't include ${metric}.` }
   const verdict = dangerous.get(address)
   const src = await source(ctx, address)
-  const first = window === "24h" ? null : await q.firstTrade(ctx.run, address, src.launched)
-  const start = newSince(window, ctx.now, first)
+  const traded = window === "24h" ? null : await q.firstTrade(ctx.run, address, src.launched)
+  const isNew = traded !== null && newSince(window, ctx.now, traded.born) !== null
+  const start = isNew ? newSince(window, ctx.now, traded.first) : null
   const bars = since(barRange(window, ctx.now), start)
   const lineOf = (hourly = false) => lineSince(window, ctx.now, start, hourly)
   const scope = { token: address }

@@ -655,9 +655,39 @@ describe("days", () => {
   })
 
   it("reads an unlaunched token's first day from its pools (synthetic)", async () => {
-    // MIM's first pool hour is 8 days ago.
+    // MIM's pool was created and first traded 8 days ago.
+    await admin`update indexer.v4_pools set block = ${block(at(8))} where currency1 = ${MIM}`
     expect((await volumeOf("30d", MIM)).bars).toHaveLength(9)
     expect((await volumeOf("7d", MIM)).what).toBe("Volume, 7d")
+  })
+
+  const FRESH = addr(0xc5)
+  /** An ETH pool of FRESH, with one hour of buys if it traded. */
+  async function freshPool(n: number, createdAt: number, tradedAt?: number) {
+    const id = `0x${n.toString(16).padStart(64, "0")}`
+    await admin`insert into indexer.v4_pools values ('m', ${id}, ${ZERO}, ${FRESH}, ${ZERO}, ${block(createdAt)})`
+    if (tradedAt === undefined) return
+    const hour = new Date((tradedAt - (tradedAt % 3600)) * 1000)
+    const sqrt = String(2n ** 96n)
+    await admin`insert into indexer.v4_pool_hours values ('m', ${id}, ${hour}, ${sqrt}, ${sqrt}, ${sqrt}, ${sqrt},
+      1, ${String(ETH)}, 0, 0, 0, 0)`
+  }
+
+  it("starts an unlaunched token with a new pool at its first stored hour (synthetic)", async () => {
+    await freshPool(0x51, at(5), at(3))
+    expect((await volumeOf("30d", FRESH)).what).toBe(`Volume, since ${utcDate(at(3))}`)
+  })
+
+  it("keeps the whole period when the pool is older than it, however late the first stored hour (synthetic)", async () => {
+    await freshPool(0x52, at(100), at(3))
+    for (const window of ["7d", "30d", "90d"] as const)
+      expect((await volumeOf(window, FRESH)).what).toBe(`Volume, ${window}`)
+  })
+
+  it("dates an unlaunched token by its earliest pool (synthetic)", async () => {
+    await freshPool(0x53, at(100))
+    await freshPool(0x54, at(5), at(3))
+    expect((await volumeOf("30d", FRESH)).what).toBe("Volume, 30d")
   })
 })
 
@@ -672,10 +702,24 @@ describe("a collection's days", () => {
       tokenId: String(ts),
     })
   const young = async (...sales: ReturnType<typeof saleOf>[]) => youngOf("drop", ...sales)
-  const youngOf = async (kind: "drop" | "legacy", ...sales: ReturnType<typeof saleOf>[]) => {
+  const youngOf = async (
+    kind: "drop" | "legacy" | "pending_kind",
+    ...sales: ReturnType<typeof saleOf>[]
+  ) => {
+    // The indexer publishes an undecided kind as a drop that is never judged on mint farms.
+    const undecided = kind === "pending_kind"
     await insertEvents(admin, [
       nftCollection({
-        kind,
+        kind: undecided ? "drop" : kind,
+        ...(undecided && {
+          gates: {
+            page: "pending",
+            structure: "pending",
+            traits: "pending",
+            farm: "n/a",
+            farmShareBps: null,
+          },
+        }),
         contract: YOUNG,
         slug: "young",
         name: "Young",
@@ -726,6 +770,12 @@ describe("a collection's days", () => {
     await youngOf("legacy", saleOf(at(3)))
     await admin`insert into indexer.nft_days (contract, day, owners, mints) values
       (${YOUNG}, ${new Date(at(3) * 1000)}, 5, 12)`
+    expect((await chartOf("volume", "30d")).head.what).toBe("Sales volume, 30d")
+    expect((await chartOf("mints", "30d")).head.what).toBe("Mints per day, 30d")
+  })
+
+  it("keeps the whole period for a collection whose kind is undecided (synthetic)", async () => {
+    await youngOf("pending_kind", saleOf(at(3)))
     expect((await chartOf("volume", "30d")).head.what).toBe("Sales volume, 30d")
     expect((await chartOf("mints", "30d")).head.what).toBe("Mints per day, 30d")
   })

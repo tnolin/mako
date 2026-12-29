@@ -49,8 +49,12 @@ export async function nftChart(
   const verified = await isVerified(ctx.deps.sql, "nft", address)
   const openSea = s?.col?.safelist === "verified"
   // `legacy` collections minted before the stored history, so their first stored sale or mint may
-  // not be their first. Without a snapshot the age is unknown.
-  const wholeHistory = s?.col != null && s.col.kind !== "legacy"
+  // not be their first. Without a snapshot the age is unknown, and so it is while the kind is
+  // undecided, which the indexer publishes as a drop whose farm gate does not apply.
+  const wholeHistory =
+    s?.col != null &&
+    s.col.kind !== "legacy" &&
+    !(s.col.kind === "drop" && s.col.gates.farm === "n/a")
   const first = window === "24h" || !wholeHistory ? null : await q.firstSale(ctx.run, address)
   const start = newSince(window, ctx.now, first)
   const bars = since(barRange(window, ctx.now), start)

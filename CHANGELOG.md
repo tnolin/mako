@@ -4,6 +4,8 @@ Notable changes are listed here. The format follows [Keep a Changelog](https://k
 
 ## [Unreleased]
 
+## [0.21.0] - 2026-12-29
+
 ### Added
 
 - Lookup cards of tokens HyperBloom flags as dangerous show a warning with its label, such as Honeypot, and have no Trade or Chart button. Needs `HYPERBLOOM_API_KEY`.

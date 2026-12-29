@@ -14,7 +14,7 @@ import { deepestPool, isPoolId, latestPerPool, poolMcap, STATE_VIEWS, swapLiquid
 import { collectionImage, creatorLinks, makeCard } from "../rules/card"
 import { hooksRow } from "../rules/hooks-row"
 import { acrossQuotes, devCounts, fills, windowStats, windowVolumeText } from "../rules/stats"
-import { dangerousAmong } from "../token-check"
+import { CARD_WAIT_MS, dangerousAmong } from "../token-check"
 import { searchTokens } from "../tokens"
 import { findUpcomingByName } from "../upcoming"
 import { isVerified, sameName } from "../verified"
@@ -65,7 +65,8 @@ async function liveMcap(
 
 /** The card line of a token HyperBloom's check marks as dangerous. A verified token is not checked. */
 async function dangerLines(deps: BotDeps, ca: string, verified: boolean): Promise<string[]> {
-  if (verified || !(await dangerousAmong(deps.checkToken, [ca])).has(ca)) return []
+  if (verified) return []
+  if (!(await dangerousAmong(deps.checkToken, [ca], CARD_WAIT_MS)).has(ca)) return []
   return ["<b>⚠ DANGEROUS: reported by HyperBloom's token check</b>"]
 }
 

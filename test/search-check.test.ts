@@ -2,9 +2,9 @@ import { afterAll, beforeEach, describe, expect, inject, it } from "vitest"
 import type { Sql } from "../src/db"
 import { createNftState } from "../src/nft/state"
 import { createBot } from "../src/platforms/telegram/bot"
-import { type CheckToken, dangerousAmong } from "../src/token-check"
-import { resetDb } from "./helpers/db"
-import { addr } from "./helpers/events"
+import { type CheckToken, createTokenCheck, dangerousAmong } from "../src/token-check"
+import { insertEvents, resetDb } from "./helpers/db"
+import { addr, launch } from "./helpers/events"
 import { testImages } from "./helpers/images"
 import { BOT_INFO, harness } from "./helpers/tg"
 
@@ -42,6 +42,8 @@ describe("/t with the token check", () => {
   let h: ReturnType<typeof harness>
   let asked: string[]
   let listed: { address: string; volume24h: number }[]
+  /** Replaces the stubbed answers for one test. */
+  let real: CheckToken | undefined
 
   const token = (address: string) => ({
     address,
@@ -60,6 +62,7 @@ describe("/t with the token check", () => {
     await sql?.end()
     sql = await resetDb(inject("databaseUrl"))
     asked = []
+    real = undefined
     listed = [
       { address: HONEYPOT, volume24h: 2_800_000 },
       { address: SAFE, volume24h: 900 },
@@ -83,6 +86,7 @@ describe("/t with the token check", () => {
         } as never,
         checkToken: (t) => {
           asked.push(t)
+          if (real) return real(t)
           return t === HONEYPOT ? bad : t === SAFE ? ok : unknown
         },
       }),
@@ -113,6 +117,26 @@ describe("/t with the token check", () => {
     expect(buttons()[0]).toBe("Mim · 0x0000…0081 · $2.8M vol")
     expect(asked).not.toContain(HONEYPOT)
     expect(h.last("sendMessage")!.text).not.toContain("⚠")
+  })
+
+  it("labels a launchpad token's card (synthetic)", async () => {
+    await insertEvents(sql, [launch({ token: HONEYPOT, ticker: "MIM", name: "Mim" })])
+    await h.text(`/t ${HONEYPOT}`)
+    expect(h.last("sendMessage")!.text).toContain("⚠ DANGEROUS")
+  })
+
+  it("labels a card on the first lookup when the answer is slow (synthetic)", async () => {
+    real = createTokenCheck({
+      key: "k",
+      log: () => {},
+      report: () => {},
+      fetch: (async () => {
+        await new Promise((r) => setTimeout(r, 2000))
+        return new Response(JSON.stringify(bad))
+      }) as typeof fetch,
+    })
+    await h.text(`/t ${HONEYPOT}`)
+    expect(h.last("sendMessage")!.text).toContain("⚠ DANGEROUS")
   })
 
   it("does not label a verified token's card (synthetic)", async () => {

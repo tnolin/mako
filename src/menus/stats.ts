@@ -66,7 +66,7 @@ const LABELS: Record<Metric, string> = {
   spread: "Spread",
   buyers: "Buyers",
   top: "Top",
-  owners: "Owners",
+  owners: "Holders",
   mints: "Mints",
   trending: "Trending",
   gainers: "Gainers",

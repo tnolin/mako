@@ -318,8 +318,27 @@ describe("/stats for a collection and the market", () => {
     expect(caption(p)).toContain("Volume: 0.6 ETH")
     expect(caption(p)).toContain("Sales: 3")
     expect(caption(p)).toContain("Average sale: 0.2 ETH")
-    expect(caption(p)).toContain("Owners: 564 of 3,310")
+    expect(caption(p)).toContain("Holders: 564 of 3,310")
     expect(labels(p)).toContain("Top sales")
+    expect(labels(p)).toContain("Holders")
+    expect(labels(p)).not.toContain("Owners")
+  })
+
+  it("says holders, also when asked for owners (synthetic)", async () => {
+    for (const word of ["holders", "owners"]) {
+      const p = await stats(`ink bunnies ${word}`)
+      expect(caption(p)).toContain("Holders: 564 of 3,310")
+      expect(caption(p)).not.toContain("Owners")
+      // Buttons already sent carry the metric's place in the list, which does not change.
+      expect(data(p, "Holders")).toContain(":13:")
+    }
+    expect((await stats("mim owners")).text).toBe("Stats for $MIM don't include holders.")
+  })
+
+  it("heads the holders chart with the holder count alone (synthetic)", async () => {
+    const built = await nftChart(ctx(), BUNNIES, "owners", "30d")
+    if (!("chart" in built)) throw new Error(built.text)
+    expect(built.chart.head.big).toBe("564 holders")
   })
 
   it("lists the sale spread (synthetic)", async () => {
@@ -602,6 +621,21 @@ describe("days", () => {
     const { head, series, axis } = built.chart
     return { what: head.what, bars: series[0]!.values, axis, caption: built.caption }
   }
+
+  it.each([
+    [3, 1, "+$4.0K", "cool"],
+    [1, 3, "-$4.0K", "down"],
+  ])(
+    "shows the net alone above the flow bars: %i ETH in, %i out (synthetic)",
+    async (buy, sell, total, color) => {
+      const sold = { ...buyAt(at(1), sell), side: "sell" as const }
+      await insertEvents(admin, [launchAt(at(40)), buyAt(at(2), buy), sold])
+      const built = await tokenChart(ctx(), TOKEN, "flow", "7d")
+      if (!("chart" in built) || built.chart.type !== "mirror") throw new Error("no flow")
+      expect(built.chart.sides).toEqual([{ total, label: "Net", color }])
+      expect(built.caption).toContain("Money in: ")
+    },
+  )
 
   it("puts trades either side of UTC midnight in their own days (synthetic)", async () => {
     await insertEvents(admin, [

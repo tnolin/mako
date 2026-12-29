@@ -27,6 +27,9 @@ export const TOKEN_METRICS = [
 ] as const
 export type Metric = (typeof TOKEN_METRICS)[number]
 
+/** The metric's name in messages. `owners` stays the key that buttons carry. */
+export const metricName = (m: Metric) => (m === "owners" ? "holders" : m)
+
 export type Target =
   | { kind: "overview" }
   | { kind: "tokens" }

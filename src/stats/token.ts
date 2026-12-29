@@ -32,7 +32,7 @@ import {
 } from "./context"
 import { signedPct } from "./format"
 import { inQuote, type Money, priceOf, STABLES, unpriced } from "./money"
-import { METRICS, type Metric, type StatWindow, UNLAUNCHED_METRICS } from "./parse"
+import { METRICS, type Metric, metricName, type StatWindow, UNLAUNCHED_METRICS } from "./parse"
 import type { Range } from "./queries"
 import * as q from "./queries"
 import type { Chart, Point, RankRow } from "./render"
@@ -184,7 +184,9 @@ export async function tokenChart(
   const label = labels.get(address)!
   const metrics = launch ? METRICS.token : UNLAUNCHED_METRICS
   if (!metrics.includes(metric))
-    return { text: `Stats for $${escapeHtml(label.ticker)} don't include ${metric}.` }
+    return {
+      text: `Stats for $${escapeHtml(label.ticker)} don't include ${metricName(metric)}.`,
+    }
   const verdict = dangerous.get(address)
   const src = await source(ctx, address)
   const traded = window === "24h" ? null : await q.firstTrade(ctx.run, address, src.launched)
@@ -388,8 +390,11 @@ export async function tokenChart(
           up: net.map((v) => Math.max(v, 0)),
           down: net.map((v) => Math.max(-v, 0)),
           sides: [
-            { total: fmt(sum(t.bought)), label: "In" },
-            { total: fmt(sum(t.sold)), label: "Out" },
+            {
+              total: `${total >= 0 ? "+" : "-"}${fmt(Math.abs(total))}`,
+              label: "Net",
+              color: total >= 0 ? "cool" : "down",
+            },
           ],
         },
         caption: caption(lines),

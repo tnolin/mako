@@ -23,7 +23,7 @@ import {
 import { ether, signedPct } from "./format"
 import { type Money, unpriced } from "./money"
 import { collectionLabel } from "./nft"
-import { METRICS, type Metric, type StatWindow } from "./parse"
+import { METRICS, type Metric, metricName, type StatWindow } from "./parse"
 import type { Range } from "./queries"
 import * as q from "./queries"
 import type { Color, RankRow, Stack } from "./render"
@@ -653,7 +653,8 @@ export async function platformChart(
 ): Promise<Built | { text: string }> {
   const name = LAUNCHPADS[key].name
   const metrics = await platformMetrics(ctx, key)
-  if (!metrics.includes(metric)) return { text: `Stats for ${name} don't include ${metric}.` }
+  if (!metrics.includes(metric))
+    return { text: `Stats for ${name} don't include ${metricName(metric)}.` }
   const r = barRange(window, ctx.now)
   const scope = { launchpad: key }
   const built = (chart: Built["chart"], lines: string[]): Built => ({

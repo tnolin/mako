@@ -141,7 +141,7 @@ export async function nftChart(
           row("Volume", ether(volume)),
           row("Sales", sales),
           ...(sales > 0 ? [row("Average sale", ether(volume / sales))] : []),
-          ...(owners === null ? [] : [row("Owners", ownersText(owners))]),
+          ...(owners === null ? [] : [row("Holders", ownersText(owners))]),
         ],
       )
     }
@@ -262,7 +262,7 @@ export async function nftChart(
           head: {
             ...head(
               "Biggest holders",
-              owners === null ? undefined : `${ownersText(owners)} owners`,
+              owners === null ? undefined : `${count(owners)} holder${owners === 1 ? "" : "s"}`,
             ),
             what: "Biggest holders",
           },
@@ -274,7 +274,7 @@ export async function nftChart(
           })),
         },
         [
-          ...(owners === null ? [] : [row("Owners", ownersText(owners))]),
+          ...(owners === null ? [] : [row("Holders", ownersText(owners))]),
           ...(top[0] ? [row("Biggest holder", `${count(top[0].quantity)} items`)] : []),
           ...(supply !== null && Number(supply) > 0
             ? [row(`Top ${top.length} hold`, `${Math.round((held / Number(supply)) * 100)}%`)]

@@ -42,6 +42,9 @@ export const COLORS = {
 } as const
 export type Color = keyof typeof COLORS
 
+/** A total above mirrored bars: the first on the left, the second on the right in the lower bars' color. */
+type Side = { total: string; label: string; color?: Color }
+
 export type Head = {
   title: string
   ca?: string
@@ -92,8 +95,8 @@ export type Chart =
       axis: Axis
       up: number[]
       down: number[]
-      /** The two totals above the bars, and their labels. */
-      sides: [{ total: string; label: string }, { total: string; label: string }]
+      /** The one or two totals above the bars, and their labels. */
+      sides: [Side] | [Side, Side]
     }
   | { type: "rank"; head: Head; rows: RankRow[] }
   | {
@@ -223,16 +226,30 @@ const x = (a: Axis, t: number, right = PR) => L + ((right - L) * (t - a.from)) /
 function dates(a: Axis, y = 520, right = PR): string {
   const span = a.to - a.from
   const days = a.hourly ? 0 : Math.round(span / 86_400)
+  // Up to a week, every day is named under its bar; otherwise four dates or times are.
+  const every = !a.hourly && days <= 7
   const picks = a.hourly
     ? [0, 1, 2, 3].map((i) => (span * i) / 3)
-    : [...new Set([0, 1, 2, 3].map((i) => Math.round(((days - 1) * i) / 3)))].map((d) => d * 86_400)
+    : every
+      ? Array.from({ length: days }, (_, d) => d * 86_400)
+      : [0, 1, 2, 3].map((i) => Math.round(((days - 1) * i) / 3) * 86_400)
+  const labels = picks.map((t) =>
+    a.hourly ? utcTime(a.from + t).replace(" UTC", "") : utcDate(a.from + t),
+  )
+  // Seven wide dates need a smaller size to stay apart.
+  const slot = (right - L) / days - 6
+  const size = every
+    ? Math.min(25, Math.floor(slot / Math.max(...labels.map((l) => width(l, 1)))))
+    : 25
   return picks
     .map((t, i) => {
-      // The first and last stay inside the chart; a lone day keeps its place under its bar.
-      const edge = picks.length === 1 ? null : i === 0 ? L : i === picks.length - 1 ? right : null
+      // The first and last of four stay inside the chart.
+      const edge = every ? null : i === 0 ? L : i === picks.length - 1 ? right : null
       const at = edge ?? x(a, a.from + t + (a.hourly ? 0 : 43_200), right)
-      const label = a.hourly ? utcTime(a.from + t).replace(" UTC", "") : utcDate(a.from + t)
-      return tx(at, y, label, { a: edge === L ? "start" : edge === right ? "end" : "middle" })
+      return tx(at, y, labels[i]!, {
+        s: size,
+        a: edge === L ? "start" : edge === right ? "end" : "middle",
+      })
     })
     .join("")
 }
@@ -401,10 +418,12 @@ function body(c: Chart): string {
       const max = Math.max(0, ...c.up, ...c.down)
       const [a, b] = c.sides
       let out =
-        tx(L, 112, a.total, { f: COLORS.cool, s: 44, w: 700 }) +
-        tx(L, 144, a.label, { s: 23 }) +
-        tx(R, 112, b.total, { f: COLORS.down, s: 44, w: 700, a: "end" }) +
-        tx(R, 144, b.label, { s: 23, a: "end" })
+        tx(L, 112, countZeros(a.total), { f: COLORS[a.color ?? "cool"], s: 44, w: 700 }) +
+        tx(L, 144, a.label, { s: 23 })
+      if (b)
+        out +=
+          tx(R, 112, b.total, { f: COLORS.down, s: 44, w: 700, a: "end" }) +
+          tx(R, 144, b.label, { s: 23, a: "end" })
       if (!(max > 0)) return out + empty() + dates(c.axis, 520, R)
       const w = (R - L) / c.up.length
       const gap = Math.min(1.5, w / 6)

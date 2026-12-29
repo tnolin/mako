@@ -224,7 +224,6 @@ describe("dates", () => {
     )
 
   it.each([
-    [7, [0, 2, 4, 6]],
     [30, [0, 10, 19, 29]],
     [90, [0, 30, 59, 89]],
   ])("sit under their days' bars over %i days (synthetic)", (days, picked) => {
@@ -238,6 +237,60 @@ describe("dates", () => {
     // The first and last stay inside the chart.
     expect(found[0]).toMatchObject({ x: 34, anchor: "start" })
     expect(found[3]).toMatchObject({ x: 664, anchor: "end" })
+  })
+
+  const width = async (text: string, size: number) => {
+    const one = `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="80"><text x="10" y="54" font-family="Inter" font-size="${size}">${text}</text></svg>`
+    const { info } = await sharp(Buffer.from(one))
+      .png()
+      .trim()
+      .toBuffer({ resolveWithObject: true })
+    return info.width
+  }
+  // Nov 28 to Dec 4: two-digit November dates are the widest.
+  const late = Date.UTC(2026, 10, 24) / 1000
+  const mirror = (days: number) =>
+    svgOf({
+      type: "mirror",
+      head,
+      axis: { from: late, to: late + days * DAY },
+      up: Array.from({ length: days }, () => 1),
+      down: Array.from({ length: days }, () => 1),
+      sides: [{ total: "+$1", label: "Net" }],
+    })
+
+  it.each([2, 6, 7])("name every one of %i days, centred under its bar (synthetic)", (days) => {
+    const svg = chart(days)
+    const found = labels(svg)
+    expect(found.map((l) => l.text)).toEqual(
+      Array.from({ length: days }, (_, d) => utcDate(from + d * DAY)),
+    )
+    found.forEach((l, d) => {
+      expect(l.anchor).toBe("middle")
+      expect(Math.abs(l.x - centres(svg)[d]!)).toBeLessThan(0.2)
+    })
+  })
+
+  it.each(["bars", "mirror"])("never let two of 7 %s labels touch (synthetic)", async (kind) => {
+    const svg =
+      kind === "mirror"
+        ? mirror(7)
+        : svgOf({
+            type: "bars",
+            head,
+            axis: { from: late, to: late + 7 * DAY },
+            series: [{ color: "warm", values: [1, 1, 1, 1, 1, 1, 1] }],
+            fmt: String,
+          })
+    const found = [
+      ...svg.matchAll(/<text x="([\d.]+)" y="520"[^>]*font-size="([\d.]+)"[^>]*>([^<]+)</g),
+    ]
+    expect(found).toHaveLength(7)
+    const spans = await Promise.all(
+      found.map(async (m) => ({ x: Number(m[1]), half: (await width(m[3]!, Number(m[2]))) / 2 })),
+    )
+    for (let i = 1; i < 7; i++)
+      expect(spans[i]!.x - spans[i]!.half).toBeGreaterThan(spans[i - 1]!.x + spans[i - 1]!.half + 3)
   })
 
   it("name each of a few days once (synthetic)", () => {

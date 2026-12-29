@@ -48,7 +48,10 @@ export async function nftChart(
     return { text: `Stats for ${escapeHtml(name)} don't include ${metric}.` }
   const verified = await isVerified(ctx.deps.sql, "nft", address)
   const openSea = s?.col?.safelist === "verified"
-  const first = window === "24h" ? null : await q.firstSale(ctx.run, address)
+  // `legacy` collections minted before the stored history, so their first stored sale or mint may
+  // not be their first. Without a snapshot the age is unknown.
+  const wholeHistory = s?.col != null && s.col.kind !== "legacy"
+  const first = window === "24h" || !wholeHistory ? null : await q.firstSale(ctx.run, address)
   const start = newSince(window, ctx.now, first)
   const bars = since(barRange(window, ctx.now), start)
   const money = await moneyFor(ctx, bars, [NATIVE])
@@ -278,7 +281,8 @@ export async function nftChart(
     case "mints": {
       // Only finished days are stored, so 24 hours shows the last 7 days.
       const shown = window === "24h" ? "7d" : window
-      const minted = newSince(shown, ctx.now, await q.firstMint(ctx.run, address))
+      const firstMint = wholeHistory ? await q.firstMint(ctx.run, address) : null
+      const minted = newSince(shown, ctx.now, firstMint)
       const days = since(barRange(shown, ctx.now), minted)
       const values = zeros(days.count)
       for (const d of await q.nftDays(ctx.run, days, address)) {

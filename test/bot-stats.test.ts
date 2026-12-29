@@ -671,9 +671,11 @@ describe("a collection's days", () => {
       priceWei: String(BigInt(eth) * ETH),
       tokenId: String(ts),
     })
-  const young = async (...sales: ReturnType<typeof saleOf>[]) => {
+  const young = async (...sales: ReturnType<typeof saleOf>[]) => youngOf("drop", ...sales)
+  const youngOf = async (kind: "drop" | "legacy", ...sales: ReturnType<typeof saleOf>[]) => {
     await insertEvents(admin, [
       nftCollection({
+        kind,
         contract: YOUNG,
         slug: "young",
         name: "Young",
@@ -719,9 +721,24 @@ describe("a collection's days", () => {
       expect((await chartOf("volume", window)).head.what).toBe(`Sales volume, ${window}`)
   })
 
+  it("keeps the whole period for a collection older than the stored history (synthetic)", async () => {
+    // Its stored sales start inside the period, but it minted before anything was stored.
+    await youngOf("legacy", saleOf(at(3)))
+    await admin`insert into indexer.nft_days (contract, day, owners, mints) values
+      (${YOUNG}, ${new Date(at(3) * 1000)}, 5, 12)`
+    expect((await chartOf("volume", "30d")).head.what).toBe("Sales volume, 30d")
+    expect((await chartOf("mints", "30d")).head.what).toBe("Mints per day, 30d")
+  })
+
+  it("keeps the whole period on Mints when an earlier day has no mint count (synthetic)", async () => {
+    await young(saleOf(at(2)))
+    await admin`insert into indexer.nft_days (contract, day, owners, mints) values
+      (${YOUNG}, ${new Date(at(4) * 1000)}, 5, null), (${YOUNG}, ${new Date(at(3) * 1000)}, 5, 12)`
+    expect((await chartOf("mints", "30d")).head.what).toBe("Mints per day, 30d")
+  })
+
   it("starts Mints at the first mint (synthetic)", async () => {
-    // Sold long before these mints were counted.
-    await young(saleOf(at(95)))
+    await young(saleOf(at(2)))
     await admin`insert into indexer.nft_days (contract, day, owners, mints) values
       (${YOUNG}, ${new Date(at(3) * 1000)}, 5, 12), (${YOUNG}, ${new Date(at(2) * 1000)}, 5, 0)`
     const chart = await chartOf("mints", "30d")

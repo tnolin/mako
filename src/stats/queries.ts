@@ -103,11 +103,15 @@ export async function firstSale(run: Run, contract: string) {
   return rows[0]!.ts
 }
 
+/** The first day with mints. Null when an earlier day has no count, as it may have had some. */
 export async function firstMint(run: Run, contract: string) {
   const rows = await run(
     (tx) => tx<{ ts: number | null }[]>`
-      select extract(epoch from min(day)::timestamp at time zone 'utc')::int as ts
-      from indexer.nft_days where contract = ${contract} and mints > 0`,
+      select case
+          when min(day) filter (where mints is null) < min(day) filter (where mints > 0) then null
+          else extract(epoch from (min(day) filter (where mints > 0))::timestamp at time zone 'utc')::int
+        end as ts
+      from indexer.nft_days where contract = ${contract}`,
   )
   return rows[0]!.ts
 }

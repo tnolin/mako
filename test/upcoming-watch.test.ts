@@ -120,9 +120,7 @@ describe("watching a launch by name", () => {
     const m = h.last("sendMessage")!
     expect(m.text).toContain("<b>This group is watching Example Worlds</b>")
     expect(m.text).toContain("I'll post the contract address here")
-    expect(kbOf(m)[0]).toEqual([
-      { text: "Watch in DM", url: "https://t.me/makoinkbot?start=u_example_worlds" },
-    ])
+    expect(kbOf(m)[0]).toEqual([{ text: "Watch in DM", callback_data: "g:u_example_worlds" }])
   })
 
   it("/t and /nft show the card: Watch for a stranger, the watching card for a watcher", async () => {

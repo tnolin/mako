@@ -4,9 +4,19 @@ Notable changes are listed here. The format follows [Keep a Changelog](https://k
 
 ## [Unreleased]
 
+### Added
+
+- PUMPING alerts are no longer sent for tokens HyperBloom marks as dangerous, such as ones that can't be sold. Watched and verified tokens still send them.
+
 ### Changed
 
 - Trade and Chart buttons open the token on HyperBloom. NEW TOKEN alerts, and InkyPump and ink.fun tokens, still open the launchpad.
+- Watch and Remind me on cards in groups and channels now work without leaving the chat. People who haven't started MAKO are still taken to its DM.
+
+### Upgrade
+
+- Add `HYPERBLOOM_API_KEY=<key>` to the bot's environment file to turn the token check on. Without it PUMPING alerts are sent unchecked.
+- Add `HYPERBLOOM_REF_CODE=<code>` to the bot's environment file to add a referral code to HyperBloom links. Without it they are plain.
 
 ## [0.19.0] - 2026-12-27
 

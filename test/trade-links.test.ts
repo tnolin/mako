@@ -68,7 +68,6 @@ const card = (alert: Card["alert"], key: Card["launchpadKey"]): Card => ({
 const button = (c: Card, chatType: "private" | "supergroup") =>
   alertKeyboard(c, {
     linksBase: base,
-    botUsername: "makoinkbot",
     chatType,
     deliveryId: "3f2b8a2e-1c4d-4e5f-8a9b-0c1d2e3f4a5b",
   }).inline_keyboard[0]![0] as { text: string; url: string }
@@ -99,7 +98,7 @@ describe.each(Object.keys(LAUNCHPADS) as (keyof typeof LAUNCHPADS)[])("a %s toke
     const token = liveButtons(
       { linksBase: base },
       { slug: "s", token: CA, nft: null, xUrl: "https://x.com/s", website: null } as Upcoming,
-      { dm: true, watching: false, botUsername: "makoinkbot", openseaSlug: null },
+      { dm: true, watching: false, openseaSlug: null },
     )[0]!.find((b) => b.text === "Token")!
     expect(await opens(token.url!)).toBe(LAUNCHPAD_PAGE[key])
   })

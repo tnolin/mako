@@ -28,6 +28,7 @@ import { createSend } from "./platforms/telegram/send"
 import { setButtonColours } from "./platforms/telegram/ui"
 import { DEFAULT_RPC, rpcBlockNumber } from "./rpc"
 import { initSentry } from "./sentry"
+import { createTokenCheck } from "./token-check"
 import { fillVerifiedNames, isVerified, sameName } from "./verified"
 
 const env = process.env
@@ -102,7 +103,16 @@ const stopPoller = startPoller({
 })
 const stopReminders = startReminders({ sql, nft: () => nftState.current, prices, log })
 const notify = createNotify({ sql, api: bot.api, botUsername, log })
+const checkToken = env.HYPERBLOOM_API_KEY
+  ? createTokenCheck({
+      key: env.HYPERBLOOM_API_KEY,
+      log,
+      report: (m) => reporter.message(m),
+    })
+  : undefined
+if (!checkToken) log("info", "token check off: HYPERBLOOM_API_KEY is not set")
 const stopSender = startSender({
+  checkToken,
   sql,
   send: createSend(bot.api, {
     linksBase,

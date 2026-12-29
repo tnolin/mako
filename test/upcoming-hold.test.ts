@@ -52,12 +52,15 @@ const upcoming = (name: string) =>
     website: null,
   })
 const live = (name: string, token: string | null, nft: string | null) =>
-  confirmLaunch({ sql, linksBase: "https://go.example" }, "bot", {
-    slug: name.toLowerCase(),
-    announcementUrl: "https://x.com/example/status/1",
-    token,
-    nft,
-  })
+  confirmLaunch(
+    { sql, linksBase: "https://go.example" },
+    {
+      slug: name.toLowerCase(),
+      announcementUrl: "https://x.com/example/status/1",
+      token,
+      nft,
+    },
+  )
 /** The alert and token of every queued row except the go-live card. */
 const alerts = async () =>
   (

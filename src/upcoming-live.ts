@@ -35,7 +35,6 @@ export function liveHtml(u: Upcoming, corrected: boolean): string {
 export type LiveView = {
   dm: boolean
   watching: boolean
-  botUsername: string
   openseaSlug: string | null
 }
 
@@ -52,7 +51,7 @@ export function liveButtons(
           data: `uw:${u.slug}`,
           ...(v.watching ? { on: true as const } : {}),
         }
-      : { text: "Watch", url: `https://t.me/${v.botUsername}?start=u_${u.slug}` },
+      : { text: "Watch", data: `g:u_${u.slug}` },
   ]
   if (u.nft)
     first.push({
@@ -129,7 +128,6 @@ const json = (p: Payload) => p as unknown as postgres.JSONValue
  */
 export async function confirmLaunch(
   deps: Pick<BotDeps, "sql" | "items" | "nft" | "linksBase">,
-  botUsername: string,
   l: {
     slug: string
     announcementUrl: string
@@ -262,7 +260,7 @@ export async function confirmLaunch(
 
     const html = liveHtml(u, corrected)
     const payload = (dm: boolean): Payload => {
-      const buttons = liveButtons(deps, u, { dm, watching: true, botUsername, openseaSlug })
+      const buttons = liveButtons(deps, u, { dm, watching: true, openseaSlug })
       return image
         ? { type: "photo", html, buttons, image, ...(fallback ? { fallback } : {}) }
         : { type: "text", html, buttons }

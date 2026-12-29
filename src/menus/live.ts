@@ -168,7 +168,7 @@ export function registerLive(bot: Bot, deps: BotDeps): void {
     pending.delete(id)
     await ctx.editMessageReplyMarkup({ reply_markup: { inline_keyboard: [] } }).catch(() => {})
     if (ctx.match[1] === "no") return void (await ctx.answerCallbackQuery({ text: "Cancelled." }))
-    const done = await confirmLaunch(deps, ctx.me.username, p)
+    const done = await confirmLaunch(deps, p)
     if (done.result === "queued")
       await logAction(deps.sql, { chatType: "private", action: "upcoming_live", token: p.slug })
     const reply =

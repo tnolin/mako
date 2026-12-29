@@ -6,6 +6,7 @@ import { escapeHtml, usd } from "../format"
  */
 export const popup = {
   watch: (name: string) => `Watching ${name}. I'll send you its alerts.`,
+  alreadyWatching: (name: string) => `You're already watching ${name}.`,
   stop: (name: string) => `Stopped watching ${name}. It can still appear in your feeds.`,
   remind: () => "Reminder set. I'll message you 15 mins before each mint stage.",
   remindAuction: () => "Reminder set. I'll message you 1 hour before the auction ends.",

@@ -27,7 +27,7 @@ const card: Card = {
   token: CA,
   imageUrl: "https://storage.inkypump.com/storage/v1/object/public/images/x.jpg",
 }
-const ctx = { linksBase: "https://go.makobot.xyz", botUsername: "makoinkbot" }
+const ctx = { linksBase: "https://go.makobot.xyz" }
 
 describe("renderCard", () => {
   it("matches the alert format: bold alert name, plain ticker, one code per line, padded labels, CA only", () => {
@@ -132,12 +132,12 @@ describe("renderCard", () => {
 })
 
 describe("alertKeyboard", () => {
-  it("gives groups and channels Trade (redirect) and Watch (deep link)", () => {
+  it("gives groups and channels Trade (redirect) and Watch (pop-up)", () => {
     expect(alertKeyboard(card, { ...ctx, chatType: "supergroup", deliveryId: "d-1" })).toEqual({
       inline_keyboard: [
         [
           { text: "Trade", url: `https://go.makobot.xyz/t/${CA}?d=d-1` },
-          { text: "Watch", url: `https://t.me/makoinkbot?start=w_${CA}` },
+          { text: "Watch", callback_data: `g:w_${CA}` },
         ],
       ],
     })

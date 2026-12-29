@@ -237,7 +237,7 @@ describe("Confirm", () => {
     >
     expect(grp.buttons![0]![0]).toEqual({
       text: "Watch",
-      url: "https://t.me/makoinkbot?start=u_example_worlds",
+      data: "g:u_example_worlds",
     })
     // Both watches exist for every watcher, blocked or not, and for the chats.
     const w = await watches()
@@ -301,12 +301,15 @@ describe("Confirm", () => {
     await confirm()
     await sql`update bot.deliveries set status = 'sent' where chat_id = 201`
     // The process starts over and the launch is confirmed again with the same addresses.
-    const again = await confirmLaunch({ sql, linksBase: "https://go.makobot.xyz" }, "makoinkbot", {
-      slug: "example_worlds",
-      announcementUrl: POST,
-      token: TOKEN,
-      nft: NFT,
-    })
+    const again = await confirmLaunch(
+      { sql, linksBase: "https://go.makobot.xyz" },
+      {
+        slug: "example_worlds",
+        announcementUrl: POST,
+        token: TOKEN,
+        nft: NFT,
+      },
+    )
     expect(again.result).toBe("same")
     expect(await rows()).toHaveLength(3)
   })

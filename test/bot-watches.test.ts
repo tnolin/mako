@@ -312,14 +312,13 @@ describe("from a group", () => {
       const kb = nftAlertKeyboard(card, {
         chatType,
         linksBase: "https://go.makobot.xyz",
-        botUsername: "makoinkbot",
         state: { watching: true, muted: true, reminded: true },
       })
-      for (const b of kb.inline_keyboard.flat()) {
-        expect(b).toHaveProperty("url")
-        expect(b).not.toHaveProperty("callback_data")
-        expect(b).not.toHaveProperty("style")
-      }
+      expect(kb.inline_keyboard.flat()).toEqual([
+        { text: "View", url: "https://go.makobot.xyz/n/c/ink-hornet" },
+        { text: "Watch", callback_data: `g:wn_${C}` },
+        { text: "Remind me", callback_data: `g:rn_${C}` },
+      ])
     }
   })
 

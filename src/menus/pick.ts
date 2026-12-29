@@ -7,6 +7,7 @@ import { shortAddress } from "../quotes"
 import type { Match } from "../tokens"
 import { verifiedAddresses } from "../verified"
 import {
+  DANGER_PICK_MARK,
   TARGET_PICK,
   TARGET_PICK_DANGEROUS,
   TARGET_PICK_RANKED,
@@ -56,7 +57,7 @@ export async function pickToken(
     const volume = t.volume === null ? "" : ` · ${usd(t.volume)} vol`
     return {
       label: (mark) =>
-        `${t.dangerous ? "⚠ " : ""}${name}${mark} · ${shortAddress(t.token)}${volume}`,
+        `${t.dangerous ? DANGER_PICK_MARK : ""}${name}${mark} · ${shortAddress(t.token)}${volume}`,
       data: data(t.token),
       verified: verified.has(t.token),
     }

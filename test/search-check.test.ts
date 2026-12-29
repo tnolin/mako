@@ -122,7 +122,8 @@ describe("/t with the token check", () => {
   it("labels a launchpad token's card (synthetic)", async () => {
     await insertEvents(sql, [launch({ token: HONEYPOT, ticker: "MIM", name: "Mim" })])
     await h.text(`/t ${HONEYPOT}`)
-    expect(h.last("sendMessage")!.text).toContain("⚠ DANGEROUS")
+    const card = h.last("sendPhoto")?.caption ?? h.last("sendMessage")?.text
+    expect(card).toContain("⚠ DANGEROUS")
   })
 
   it("labels a card on the first lookup when the answer is slow (synthetic)", async () => {
@@ -132,7 +133,7 @@ describe("/t with the token check", () => {
       report: () => {},
       fetch: (async () => {
         await new Promise((r) => setTimeout(r, 2000))
-        return new Response(JSON.stringify(bad))
+        return new Response(JSON.stringify({ isDangerous: true, verdict: "honeypot" }))
       }) as typeof fetch,
     })
     await h.text(`/t ${HONEYPOT}`)

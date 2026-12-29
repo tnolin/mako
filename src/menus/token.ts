@@ -20,7 +20,7 @@ import { findUpcomingByName } from "../upcoming"
 import { isVerified, sameName } from "../verified"
 import { warningLines, warningOf } from "../warnings"
 import { REFRESH_COOLDOWN_MS, refreshCooldown } from "./cooldown"
-import { LOOKUP_UNAVAILABLE, NOT_FOUND } from "./copy"
+import { DANGER_CARD_LINE, LOOKUP_UNAVAILABLE, NOT_FOUND } from "./copy"
 import type { BotDeps } from "./deps"
 import { openMatch, tryNftPaste } from "./nft"
 import { pickToken } from "./pick"
@@ -67,7 +67,7 @@ async function liveMcap(
 async function dangerLines(deps: BotDeps, ca: string, verified: boolean): Promise<string[]> {
   if (verified) return []
   if (!(await dangerousAmong(deps.checkToken, [ca], CARD_WAIT_MS)).has(ca)) return []
-  return ["<b>⚠ DANGEROUS: reported by HyperBloom's token check</b>"]
+  return [DANGER_CARD_LINE]
 }
 
 /** The card of a token on no supported launchpad, from DexScreener. A collection's address asks nothing. */

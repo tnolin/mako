@@ -13,6 +13,9 @@ const RETRY_MS = 30_000
 const PER_MINUTE = 190
 const OUTAGE_MS = 30 * 60_000
 const FORGET_MS = 24 * 3600_000
+/** How long a lookup waits for answers that are not in memory: until their requests have ended. */
+const WAIT_MS = TIMEOUT_MS + 500
+const POLL_MS = 50
 
 /** `dangerous` is null when HyperBloom does not know, or gave no answer: it never means safe. */
 export type TokenAnswer = { dangerous: boolean | null; verdict: string }
@@ -96,4 +99,33 @@ export function createTokenCheck(deps: {
     void run(token)
     return "waiting"
   }
+}
+
+/**
+ * The verdicts of the tokens HyperBloom marks as dangerous (ADR 0046): at once when every answer is in memory, else
+ * a promise that ends when they all are, or after `waitMs`. A token without an answer is left out.
+ */
+export function dangerVerdicts(
+  check: CheckToken | undefined,
+  tokens: string[],
+  waitMs = WAIT_MS,
+): Map<string, string> | Promise<Map<string, string>> {
+  const found = new Map<string, string>()
+  let waiting = check ? tokens : []
+  const read = () => {
+    waiting = waiting.filter((token) => {
+      const a = check!(token)
+      if (a === "waiting") return true
+      if (a.dangerous === true) found.set(token, a.verdict)
+      return false
+    })
+    return waiting.length === 0
+  }
+  if (read()) return found
+  const end = Date.now() + waitMs
+  return (async () => {
+    do await new Promise((r) => setTimeout(r, POLL_MS))
+    while (!read() && Date.now() < end)
+    return found
+  })()
 }

@@ -476,13 +476,15 @@ async function watchCommand(ctx: Context, deps: BotDeps, raw: string): Promise<v
     const fresh = isDm ? await ensureUser(deps.sql, ctx.from!.id) : null
     await pickToken(
       ctx,
-      deps.sql,
+      deps,
       query,
       hits,
       (token) => `wt:${token}:${targetUsd === null ? 0 : Math.round(targetUsd)}`,
+      // Action first, then the welcome card, as /start does for deep links.
+      async () => {
+        if (fresh?.created) await sendWelcome(ctx, fresh.user.settings)
+      },
     )
-    // Action first, then the welcome card, as /start does for deep links.
-    if (fresh?.created) await sendWelcome(ctx, fresh.user.settings)
     return
   }
   if (!state) return void (await ctx.reply(COPY.loading))

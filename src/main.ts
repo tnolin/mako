@@ -79,7 +79,15 @@ const { deps, prices, readHolds } = buildDeps(env, sql, {
 })
 const stopPrices = prices.start()
 const { images } = deps
-const bot = createBot({ ...deps, token })
+const checkToken = env.HYPERBLOOM_API_KEY
+  ? createTokenCheck({
+      key: env.HYPERBLOOM_API_KEY,
+      log,
+      report: (m) => reporter.message(m),
+    })
+  : undefined
+if (!checkToken) log("info", "token check off: HYPERBLOOM_API_KEY is not set")
+const bot = createBot({ ...deps, token, checkToken })
 await bot.init()
 const botUsername = bot.botInfo.username
 
@@ -103,14 +111,6 @@ const stopPoller = startPoller({
 })
 const stopReminders = startReminders({ sql, nft: () => nftState.current, prices, log })
 const notify = createNotify({ sql, api: bot.api, botUsername, log })
-const checkToken = env.HYPERBLOOM_API_KEY
-  ? createTokenCheck({
-      key: env.HYPERBLOOM_API_KEY,
-      log,
-      report: (m) => reporter.message(m),
-    })
-  : undefined
-if (!checkToken) log("info", "token check off: HYPERBLOOM_API_KEY is not set")
 const stopSender = startSender({
   checkToken,
   sql,

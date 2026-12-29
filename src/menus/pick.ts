@@ -6,7 +6,15 @@ import { VERIFIED_EMOJI_ID } from "../points"
 import { shortAddress } from "../quotes"
 import type { Match } from "../tokens"
 import { verifiedAddresses } from "../verified"
-import { TARGET_PICK, TARGET_PICK_RANKED, TARGET_PICK_VERIFIED } from "./copy"
+import { whenChecked } from "./checked"
+import {
+  DANGER_PICK_MARK,
+  dangerLabel,
+  TARGET_PICK,
+  TARGET_PICK_RANKED,
+  TARGET_PICK_VERIFIED,
+} from "./copy"
+import type { BotDeps } from "./deps"
 
 /** One button of a pick list. `label` puts `mark` after the name. */
 export type PickRow = { label: (mark: string) => string; data: string; verified: boolean }
@@ -34,23 +42,33 @@ export async function withBadges(
   }
 }
 
-/** Asks which of several tokens with one ticker or name is meant. `data` is a button's callback data. */
-export async function pickToken(
+/**
+ * Asks which of several tokens with one ticker or name is meant. `data` is a button's callback data. Tokens in
+ * `dangerous` go last, in the order given, with HyperBloom's label where the volume stands.
+ */
+async function sendPickList(
   ctx: Context,
   sql: Sql,
   query: string,
   hits: Match[],
   data: (token: string) => string,
+  dangerous: Map<string, string>,
 ): Promise<void> {
   const bare = query.replace(/^\$/, "").toLowerCase()
   const byTicker = hits.find((t) => t.ticker?.toLowerCase() === bare)
   const called = byTicker ? `$${clean(byTicker.ticker, 32)}` : query
   const verified = new Set(await verifiedAddresses(sql, "token"))
-  const rows: PickRow[] = hits.map((t) => {
+  const ordered = [...hits].sort(
+    (a, b) => Number(dangerous.has(a.token)) - Number(dangerous.has(b.token)),
+  )
+  const rows: PickRow[] = ordered.map((t) => {
     const name = clean(t.name, 20) || `$${clean(t.ticker, 20) || "?"}`
+    const verdict = dangerous.get(t.token)
+    const warn = verdict === undefined ? "" : DANGER_PICK_MARK
     const volume = t.volume === null ? "" : ` · ${usd(t.volume)} vol`
+    const tail = verdict === undefined ? volume : ` · ${dangerLabel(verdict)}`
     return {
-      label: (mark) => `${name}${mark} · ${shortAddress(t.token)}${volume}`,
+      label: (mark) => `${warn}${name}${mark} · ${shortAddress(t.token)}${tail}`,
       data: data(t.token),
       verified: verified.has(t.token),
     }
@@ -68,5 +86,24 @@ export async function pickToken(
           ? ctx.msg.message_thread_id
           : undefined,
     }),
+  )
+}
+
+/** Sends the pick list once the listed tokens are checked, then runs `after`. */
+export function pickToken(
+  ctx: Context,
+  deps: BotDeps,
+  query: string,
+  hits: Match[],
+  data: (token: string) => string,
+  after?: () => Promise<unknown>,
+): Promise<void> {
+  return whenChecked(
+    deps,
+    hits.map((t) => t.token),
+    async (dangerous) => {
+      await sendPickList(ctx, deps.sql, query, hits, data, dangerous)
+      await after?.()
+    },
   )
 }

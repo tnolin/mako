@@ -7,6 +7,7 @@ import type { NftState } from "../nft/state"
 import type { Images } from "../platforms/telegram/images"
 import type { ReadSqrtPrice } from "../pool"
 import type { Prices } from "../prices"
+import type { CheckToken } from "../token-check"
 
 export type BotDeps = {
   sql: Sql
@@ -19,6 +20,8 @@ export type BotDeps = {
   readSqrtPrice?: ReadSqrtPrice
   /** Tokens outside the supported launchpads are looked up here. Absent: they are not found. */
   dex?: DexScreener
+  /** Marks dangerous tokens in pick lists and on token cards. Absent: nothing is marked. */
+  checkToken?: CheckToken
   /** Public base URL of the Trade redirect. */
   linksBase: string
   /** The poller's NFT collection state; undefined until it is loaded. Absent: no NFT screens. */

@@ -111,12 +111,57 @@ export type Chart =
 const NOT_XML = /[^\t\n\r\u{20}-\u{d7ff}\u{e000}-\u{fffd}\u{10000}-\u{10ffff}]/gu
 const esc = (s: string) => escapeHtml(s.replace(NOT_XML, "")).replaceAll("'", "&apos;")
 
-/** An estimate of a string's width in Inter, on the wide side. */
+/** Inter Bold's advance widths in ems, as [width, characters]. Regular text is a little narrower. */
+const ADVANCES: [number, string][] = [
+  [0.22, " "],
+  [0.25, "!,.:;ijl"],
+  [0.26, "I"],
+  [0.28, "'"],
+  [0.3, "\\`"],
+  [0.33, "f"],
+  [0.34, "()[]t"],
+  [0.35, "|"],
+  [0.37, "/"],
+  [0.38, "r"],
+  [0.39, "1"],
+  [0.44, "{}"],
+  [0.45, "-"],
+  [0.47, "^"],
+  [0.48, '"_'],
+  [0.52, "s"],
+  [0.53, "z"],
+  [0.54, "x"],
+  [0.55, "k"],
+  [0.56, "Lacvy"],
+  [0.57, "7?Je"],
+  [0.59, "Fhnou"],
+  [0.6, "25bdgpq"],
+  [0.61, "E"],
+  [0.62, "3689"],
+  [0.63, "#"],
+  [0.64, "PTZ₮"],
+  [0.65, "0&*BR"],
+  [0.66, "4$+<=>S~"],
+  [0.69, "KY"],
+  [0.7, "X"],
+  [0.71, "DU"],
+  [0.72, "H"],
+  [0.73, "ACNVΛ"],
+  [0.74, "G…"],
+  [0.75, "OQ"],
+  [0.82, "w"],
+  [0.89, "m"],
+  [0.9, "M"],
+  [0.94, "%"],
+  [1.01, "@"],
+  [1.02, "W"],
+]
+const ADVANCE = new Map(ADVANCES.flatMap(([w, chars]) => [...chars].map((c) => [c, w] as const)))
+
+/** A string's width in Inter. A character outside the table counts as a full em. */
 function width(s: string, size: number): number {
   let n = 0
-  for (const c of s) {
-    n += /[MWm@%]/.test(c) ? 0.92 : /[A-Z0-9$+₮]/.test(c) ? 0.7 : /[il.,:'| ]/.test(c) ? 0.32 : 0.62
-  }
+  for (const c of s) n += ADVANCE.get(c) ?? 1
   return n * size
 }
 
@@ -409,11 +454,18 @@ function body(c: Chart): string {
   }
 }
 
-/** The MAKO footer: the fin on a lime disc, the wordmark and the bot's handle. */
-const FIN_SCALE = 20 / 108
+/** The MAKO avatar, drawn on its own 640 px square and clipped to a disc. */
+const AVATAR = [
+  `<rect width="640" height="640" fill="${COLORS.lime}"/>`,
+  // The fin, then its darker back edge.
+  `<path d="M103 448C165 300 280 165 409 90C382 225 405 370 499 448Z" fill="#C23A2E"/>`,
+  `<path d="M409 90C382 225 405 370 499 448H434C350 355 355 230 409 90Z" fill="#7F1F19"/>`,
+  // The waterline and the two lines under it.
+  `<path d="M0 448H640V486H0ZM333 519H640V537H333ZM423 563H640V582H423Z" fill="#0E1322"/>`,
+].join("")
 const footer =
-  `<rect y="562" width="${W}" height="60" fill="#0B0F1B"/><circle cx="54" cy="592" r="20" fill="${COLORS.lime}"/>` +
-  `<path transform="translate(${54 - 128 * FIN_SCALE} ${592 - 130 * FIN_SCALE}) scale(${FIN_SCALE})" fill="#C23A2E" d="M70 154A150 150 0 0 1 166 44A128 128 0 0 0 186 154ZM41 170H215V184H41ZM60 198H196V210H60Z"/>` +
+  `<rect y="562" width="${W}" height="60" fill="#0B0F1B"/><clipPath id="disc"><circle cx="54" cy="592" r="20"/></clipPath>` +
+  `<g clip-path="url(#disc)"><g transform="translate(34 572) scale(${40 / 640})">${AVATAR}</g></g>` +
   tx(86, 601, "MΛKO | Ink alerts", { f: INK, s: 25, w: 700 }) +
   tx(R, 601, "@makoinkbot", { f: COLORS.up, s: 25, w: 600, a: "end" })
 

@@ -20,16 +20,18 @@ People ask what a token, a collection, a launchpad or Ink as a whole did over a 
 | OpenSea | Floor history and holders of collections, from the shared request budget |
 | Kraken OHLC | Past ETH/USD, by day and hour |
 
-- Amounts are shown in dollars. A quote currency other than ETH or a stablecoin is priced from its own v4 pools. Without a price, amounts are shown in ETH.
+- Amounts are shown in dollars. A quote currency other than ETH or a stablecoin is priced from its own v4 pools. Without a price, one token's amounts are shown in its quote currency; totals and rankings leave them out and say so. Without ETH/USD history, amounts are shown in ETH.
 - The command replies `Gathering data…` and returns. The chart replaces that message.
-- At most two charts are built at a time. Every query runs with a 20 second statement timeout. A finished chart is kept for 5 minutes, and requests for a chart being built share it.
+- At most two charts are built at a time. All charts together run at most three queries at once, so the database connections that alerts use stay free. Every query runs with a 20 second statement timeout. A finished chart is kept for 5 minutes, and requests for a chart being built share it.
 - In a group only the person who asked can change a chart. Their Telegram id is in the button data and is not stored or logged.
 - A token with no launch event has Price, Volume, Buys/Sells and Flow only: the other figures need wallet or supply data.
-- A token HyperBloom flags as dangerous is left out of rankings and named slices, and its own chart carries the warning of ADR 0046.
+- A token HyperBloom flags as dangerous is left out of rankings and named slices, which take only from the first 24 tokens checked, and its own chart carries the warning of ADR 0046.
 - Images are drawn as SVG and rendered with a bundled copy of Inter (SIL Open Font License), so they do not depend on fonts installed on the server.
 
 ## Consequences
 
+- A ranking can show fewer than eight tokens when most of the first 24 are flagged.
+- A token with no launch event, traded only against a currency with no price, has no price chart.
 - Token totals include curve trades and every v4 pool. Trader counts cover launched tokens, whose events name the wallet.
 - Trending means the most trades or sales. Gainers and Losers compare a token's deepest v4 pool and need at least $10,000 of volume. The market cap ranking covers launched tokens.
 - A 90 day floor chart uses OpenSea's one year history, which has about one point a day.

@@ -60,7 +60,10 @@ export const zeros = (n: number): number[] => Array.from({ length: n }, () => 0)
 export const sum = (values: number[]) => values.reduce((a, b) => a + b, 0)
 
 export const fmtMoney = (money: Pick<Money, "unit">) => (n: number) =>
-  money.unit === "USD" ? dollars(n) : ether(n)
+  money.unit === "USD" ? dollars(n) : ether(n).replace(/ETH$/, money.unit)
+
+/** The caption line of a figure that could not count every amount. */
+export const LEFT_OUT = "Amounts in currencies without a price are left out."
 
 /** The best bucket of a series as "$4.16M, Dec 24", or null when it is all zero. */
 export function best(r: Range, values: number[], fmt: (n: number) => string): string | null {

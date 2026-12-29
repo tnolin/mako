@@ -11,6 +11,7 @@ import {
   ethIn,
   flagged,
   fmtMoney,
+  LEFT_OUT,
   midOf,
   moneyFor,
   row,
@@ -20,7 +21,7 @@ import {
   zeros,
 } from "./context"
 import { ether, signedPct } from "./format"
-import type { Money } from "./money"
+import { type Money, unpriced } from "./money"
 import { collectionLabel } from "./nft"
 import { METRICS, type Metric, type StatWindow } from "./parse"
 import type { Range } from "./queries"
@@ -94,14 +95,21 @@ async function tokenTrade(ctx: Ctx, r: Range) {
       value: money.value(f.amount, f.quote, midOf(r, f.b)) ?? 0,
     })),
   )
-  return { money, ranked, total: sum(ranked.map(([, t]) => t.total)) }
+  const partial = rows.some((f) => unpriced(money, f.amount, f.quote, midOf(r, f.b)))
+  return { money, ranked, partial, total: sum(ranked.map(([, t]) => t.total)) }
 }
 
-/** The first `n` of `tokens` that HyperBloom does not flag. */
+/** The first `n` tokens HyperBloom does not flag, among those it was asked about: no others are shown. */
 async function safe(ctx: Ctx, tokens: string[], n: number): Promise<string[]> {
-  const dangerous = await flagged(ctx, tokens.slice(0, CHECKED))
-  return tokens.filter((t) => !dangerous.has(t)).slice(0, n)
+  const asked = tokens.slice(0, CHECKED)
+  const dangerous = await flagged(ctx, asked)
+  return asked.filter((t) => !dangerous.has(t)).slice(0, n)
 }
+
+/** Tokens with a priced amount, biggest first. */
+const byVolume = (ranked: Ranked) => ranked.filter(([, t]) => t.total > 0).map(([k]) => k)
+
+const leftOut = (yes: boolean) => (yes ? [LEFT_OUT] : [])
 
 async function named(ctx: Ctx, tokens: string[]) {
   const labels = await tokenLabels(ctx, tokens)
@@ -162,14 +170,7 @@ export async function overviewChart(ctx: Ctx, window: StatWindow): Promise<Built
     q.traders(ctx.run, r, {}),
   ])
   const fmt = fmtMoney(tokens.money)
-  const topTokens = await named(
-    ctx,
-    await safe(
-      ctx,
-      tokens.ranked.map(([k]) => k),
-      2,
-    ),
-  )
+  const topTokens = await named(ctx, await safe(ctx, byVolume(tokens.ranked), 2))
   const volumeOf = new Map(tokens.ranked.map(([k, t]) => [k, t.total]))
   const topNfts = nfts.ranked.slice(0, 2)
   const lines = [
@@ -180,6 +181,7 @@ export async function overviewChart(ctx: Ctx, window: StatWindow): Promise<Built
     ...(topTokens.length > 0
       ? [`Top: ${topTokens.map((t) => entry(t, fmt(volumeOf.get(t.token)!))).join(", ")}`]
       : []),
+    ...leftOut(tokens.partial),
     "",
     "<b>NFTs</b>",
     row("Volume", fmt(nfts.total)),
@@ -294,7 +296,10 @@ export async function tokensChart(ctx: Ctx, metric: Metric, window: StatWindow):
       caps.map((c) => c.quote),
     )
     const valued = caps
-      .map((c) => ({ token: c.token, v: money.value(c.mcap, c.quote, ctx.now) ?? 0 }))
+      .flatMap((c) => {
+        const v = money.value(c.mcap, c.quote, ctx.now)
+        return v === null ? [] : [{ token: c.token, v }]
+      })
       .sort((a, b) => b.v - a.v)
     const tokens = await named(
       ctx,
@@ -320,9 +325,12 @@ export async function tokensChart(ctx: Ctx, metric: Metric, window: StatWindow):
         ),
       },
       "Market caps on Ink",
-      tokens.length > 0
-        ? [`Biggest: ${entry(tokens[0]!, fmt(value.get(tokens[0]!.token)!))}`]
-        : ["No trades in this period."],
+      [
+        ...(tokens.length > 0
+          ? [`Biggest: ${entry(tokens[0]!, fmt(value.get(tokens[0]!.token)!))}`]
+          : ["No trades in this period."]),
+        ...leftOut(valued.length < caps.length),
+      ],
     )
   }
 
@@ -362,7 +370,7 @@ export async function tokensChart(ctx: Ctx, metric: Metric, window: StatWindow):
     )
   }
 
-  const order = trade.ranked.map(([k]) => k)
+  const order = byVolume(trade.ranked)
   const volumeOf = new Map(trade.ranked.map(([k, t]) => [k, t.total]))
   if (metric === "top") {
     const tokens = await named(ctx, await safe(ctx, order, RANKED))
@@ -386,6 +394,7 @@ export async function tokensChart(ctx: Ctx, metric: Metric, window: StatWindow):
           ? [`These ${tokens.length}: ${Math.round(share * 100)}% of all volume`]
           : []),
         row("Tokens traded", trade.ranked.length),
+        ...leftOut(trade.partial),
       ],
     )
   }
@@ -419,6 +428,7 @@ export async function tokensChart(ctx: Ctx, metric: Metric, window: StatWindow):
             `Biggest: ${escapeHtml(biggest.ticker)}${badge(biggest.verified)}, ${Math.round((volumeOf.get(biggest.token)! / trade.total) * 100)}% of volume`,
           ]
         : []),
+      ...leftOut(trade.partial),
     ],
   )
 }
@@ -433,7 +443,9 @@ async function movers(
 ): Promise<Built> {
   const pools = await q.poolMoves(ctx.run, r)
   const best = new Map<string, { change: number; volume: number; deepest: number }>()
+  let partial = false
   for (const p of pools) {
+    partial ||= unpriced(money, p.volume, p.quote, ctx.now)
     const volume = money.value(p.volume, p.quote, ctx.now) ?? 0
     const ratio = (Number(p.close) / Number(p.open)) ** 2
     const change = (p.straight ? ratio : 1 / ratio) - 1
@@ -447,8 +459,9 @@ async function movers(
     best.set(p.token, have)
   }
   const up = metric === "gainers"
+  const min = MOVER_MIN[money.unit === "USD" ? "USD" : "ETH"]
   const order = [...best]
-    .filter(([, m]) => m.volume >= MOVER_MIN[money.unit] && (up ? m.change > 0 : m.change < 0))
+    .filter(([, m]) => m.volume >= min && (up ? m.change > 0 : m.change < 0))
     .sort((a, b) => (up ? b[1].change - a[1].change : a[1].change - b[1].change))
   const tokens = await named(
     ctx,
@@ -472,7 +485,7 @@ async function movers(
       ),
     },
     title,
-    [`Tokens with at least ${fmtMoney(money)(MOVER_MIN[money.unit])} volume in the period.`],
+    [`Tokens with at least ${fmtMoney(money)(min)} volume in the period.`, ...leftOut(partial)],
   )
 }
 
@@ -687,6 +700,7 @@ export async function platformChart(
     })),
   )
   const fmt = fmtMoney(money)
+  const partial = rows.some((f) => unpriced(money, f.amount, f.quote, midOf(r, f.b)))
   const total = sum(ranked.map(([, t]) => t.total))
   const trades = sum(ranked.map(([, t]) => t.trades))
 
@@ -701,14 +715,7 @@ export async function platformChart(
   }
   if (metric === "top") {
     const volumeOf = new Map(ranked.map(([k, t]) => [k, t.total]))
-    const tokens = await named(
-      ctx,
-      await safe(
-        ctx,
-        ranked.map(([k]) => k),
-        RANKED,
-      ),
-    )
+    const tokens = await named(ctx, await safe(ctx, byVolume(ranked), RANKED))
     return built(
       {
         type: "rank",
@@ -722,7 +729,7 @@ export async function platformChart(
           })),
         ),
       },
-      [row("Volume", fmt(total)), row("Tokens traded", ranked.length)],
+      [row("Volume", fmt(total)), row("Tokens traded", ranked.length), ...leftOut(partial)],
     )
   }
   const values = daily(r, ranked)
@@ -740,6 +747,7 @@ export async function platformChart(
       ...(top ? [row(bestLabel(r), top)] : []),
       row("Trades", trades),
       row("Tokens traded", ranked.length),
+      ...leftOut(partial),
     ],
   )
 }

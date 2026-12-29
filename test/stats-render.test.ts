@@ -165,3 +165,24 @@ describe("addresses", () => {
     expect(svg.match(/0xcf01…8258/g)).toHaveLength(1)
   })
 })
+
+describe("the space after a name", () => {
+  /** The name's drawn width in pixels, as the renderer's font sets it. */
+  async function drawn(name: string) {
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="800" height="80"><text x="10" y="54" font-family="Inter" font-size="34" font-weight="700">${name}</text></svg>`
+    const { info } = await sharp(Buffer.from(svg))
+      .png()
+      .trim()
+      .toBuffer({ resolveWithObject: true })
+    return info.width
+  }
+  it("is small for narrow and wide names, and never overlaps (synthetic)", async () => {
+    for (const title of ["Thinkers", "THINK", "HKT", "WWWWW", "illil", "Ink Bunnies"]) {
+      const svg = svgOf({ ...line([]), head: { ...head, title, verified: true } })
+      const badgeAt = Number(svg.match(/<g transform="translate\(([\d.]+) 28\)/)![1])
+      const gap = badgeAt - (34 + (await drawn(title)))
+      expect(gap, title).toBeGreaterThan(2)
+      expect(gap, title).toBeLessThan(14)
+    }
+  })
+})

@@ -8,6 +8,7 @@ import { loadNftState, type NftState } from "../src/nft/state"
 import { createBot } from "../src/platforms/telegram/bot"
 import type { Prices } from "../src/prices"
 import { buildAnswer } from "../src/stats/build"
+import type { History } from "../src/stats/money"
 import { decodeButton, METRICS, STAT_WINDOWS, type Target } from "../src/stats/parse"
 import { BLOCK_EPOCH, runner } from "../src/stats/queries"
 import type { CheckToken } from "../src/token-check"
@@ -444,5 +445,125 @@ describe("buttons", () => {
 describe("the statement timeout", () => {
   it("ends a query that runs too long (synthetic)", async () => {
     await expect(runner(sql, 50)((tx) => tx`select pg_sleep(1)`)).rejects.toThrow(/timeout/)
+  })
+})
+
+/** A pool of `token` against `quote`, with one hour of buys a day ago. */
+async function poolFor(n: number, token: string, quote: string, raw: bigint) {
+  const id = `0x${n.toString(16).padStart(64, "0")}`
+  const [c0, c1] = quote < token ? [quote, token] : [token, quote]
+  await admin`insert into indexer.v4_pools values ('m', ${id}, ${c0}, ${c1}, ${ZERO}, 1)`
+  const ts = new Date((at(1) - (at(1) % 3600)) * 1000)
+  const sqrt = String(2n ** 96n)
+  // A buy pays the quote, whichever side of the pool it is.
+  const first = quote === c0
+  await admin`insert into indexer.v4_pool_hours values ('m', ${id}, ${ts}, ${sqrt}, ${sqrt}, ${sqrt}, ${sqrt},
+    ${first ? 1 : 0}, ${first ? String(raw) : "0"}, 0, ${first ? 0 : 1}, ${first ? "0" : String(raw)}, 0)`
+}
+
+const ctx = (
+  over: Partial<ReturnType<typeof deps>> = {},
+  history: History = deps().ethHistory,
+) => ({
+  deps: { ...deps(), ...over },
+  history,
+  run: runner(sql),
+  now: NOW,
+})
+const captionOf = async (
+  c: ReturnType<typeof ctx>,
+  target: Target,
+  metric: Parameters<typeof buildAnswer>[2],
+) => {
+  const a = await buildAnswer(c, target, metric, "30d")
+  return "caption" in a ? a.caption : a.text
+}
+
+describe("ranked tokens", () => {
+  it("shows no token that was not checked (synthetic)", async () => {
+    // 24 flagged tokens ahead of every other by volume.
+    const flagged = Array.from({ length: 24 }, (_, i) => addr(0x1000 + i))
+    for (const [i, t] of flagged.entries()) await poolFor(100 + i, t, ZERO, 1000n * ETH)
+    dangerous = new Set(flagged)
+    const text = await captionOf(ctx(), { kind: "tokens" }, "top")
+    expect(text).not.toContain("These")
+    expect(text).toContain("Tokens traded: 27")
+  })
+})
+
+describe("a currency with no price", () => {
+  const NVDA = "0xa8ddb5cd96b5222afe198316e9a57caa642850d5"
+  const USDC = "0x2d270e6886d130d724215a266106e6832161eaed"
+  const STOCK = addr(0x7001)
+  const trade = (quoteAsset: `0x${string}`, quoteAmount: string) => {
+    const ts = at(1)
+    return swap({
+      token: STOCK,
+      launchpad: "hookit",
+      blockTimestamp: ts,
+      blockNumber: block(ts),
+      quoteAsset,
+      quoteAmount,
+    })
+  }
+  const stock = (quoteAsset: `0x${string}`, quoteAmount: string) =>
+    insertEvents(admin, [
+      launch({
+        token: STOCK,
+        launchpad: "hookit",
+        name: "Stock",
+        ticker: "STK",
+        startsInPool: true,
+        quoteAsset,
+        blockTimestamp: at(2),
+        blockNumber: block(at(2)),
+      }),
+      trade(quoteAsset, quoteAmount),
+    ])
+  const token: Target = { kind: "token", address: STOCK }
+
+  it("shows one token's amounts in that currency (synthetic)", async () => {
+    await stock(NVDA, String(5n * ETH))
+    expect(await captionOf(ctx(), token, "volume")).toContain("Total: 5.00 wNVDAx")
+    expect(await captionOf(ctx(), token, "trades")).toContain("Biggest: 5.00 wNVDAx")
+    expect(await captionOf(ctx(), token, "price")).toContain("Volume: 5.00 wNVDAx")
+    expect(await captionOf(ctx(), token, "volume")).not.toContain("left out")
+  })
+
+  it("leaves it out of a total and says so (synthetic)", async () => {
+    expect(await captionOf(ctx(), { kind: "tokens" }, "volume")).not.toContain("left out")
+    await stock(NVDA, String(5n * ETH))
+    const text = await captionOf(ctx(), { kind: "platform", key: "hookit" }, "volume")
+    expect(text).toContain("Volume: $30.0K")
+    expect(text).toContain("Amounts in currencies without a price are left out.")
+    await poolFor(200, addr(0x7002), NVDA, 5n * ETH)
+    expect(await captionOf(ctx(), { kind: "tokens" }, "volume")).toContain("left out")
+    expect(await captionOf(ctx(), { kind: "overview" }, "volume")).toContain("left out")
+    expect(await captionOf(ctx(), { kind: "tokens" }, "top")).not.toContain("$0")
+  })
+
+  it("shows a stablecoin pair in the stablecoin when there is no ETH price (synthetic)", async () => {
+    await stock(USDC, "7000000")
+    const down = ctx({}, async () => null)
+    expect(await captionOf(down, token, "volume")).toContain("Total: 7.00 USDC")
+    const total = await captionOf(down, { kind: "platform", key: "hookit" }, "volume")
+    expect(total).toContain("Volume: 15.0 ETH")
+    expect(total).toContain("left out")
+  })
+})
+
+describe("database use", () => {
+  it("runs at most three queries at once, across charts (synthetic)", async () => {
+    const release: (() => void)[] = []
+    const hold = () => new Promise<void>((done) => release.push(done))
+    // Two runners stand for two charts.
+    const runs = [runner(sql), runner(sql), runner(sql), runner(sql)].map((run) => run(hold))
+    await vi.waitFor(() => expect(release).toHaveLength(3))
+    await new Promise((r) => setTimeout(r, 200))
+    expect(release).toHaveLength(3)
+    release[0]!()
+    await vi.waitFor(() => expect(release).toHaveLength(4))
+    for (const done of release) done()
+    await Promise.all(runs)
   })
 })

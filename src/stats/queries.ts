@@ -26,13 +26,27 @@ export type Range = { from: number; to: number; step: number; count: number }
 type Tx = postgres.TransactionSql
 export type Run = <T>(fn: (tx: Tx) => PromiseLike<T>) => Promise<T>
 
+/** Connections the pool keeps for alerts: all charts together run at most this many queries at once. */
+const MAX_QUERIES = 3
+let free = MAX_QUERIES
+const waiting: (() => void)[] = []
+
 export const runner =
   (sql: Sql, timeoutMs = STATEMENT_TIMEOUT_MS): Run =>
-  async <T>(fn: (tx: Tx) => PromiseLike<T>) =>
-    (await sql.begin(async (tx) => {
-      await tx.unsafe(`set local statement_timeout = ${Math.round(timeoutMs)}`)
-      return await fn(tx)
-    })) as T
+  async <T>(fn: (tx: Tx) => PromiseLike<T>) => {
+    if (free > 0) free--
+    else await new Promise<void>((next) => waiting.push(next))
+    try {
+      return (await sql.begin(async (tx) => {
+        await tx.unsafe(`set local statement_timeout = ${Math.round(timeoutMs)}`)
+        return await fn(tx)
+      })) as T
+    } finally {
+      const next = waiting.shift()
+      if (next) next()
+      else free++
+    }
+  }
 
 /** Which launchpad events a query reads. */
 export type Scope = { token?: string; launchpad?: LaunchpadKey; curveOnly?: boolean }

@@ -16,6 +16,7 @@ import {
   type Ctx,
   flagged,
   fmtMoney,
+  LEFT_OUT,
   LINE_GAP_S,
   lineRange,
   midOf,
@@ -27,7 +28,7 @@ import {
   zeros,
 } from "./context"
 import { signedPct } from "./format"
-import { type Money, priceOf } from "./money"
+import { inQuote, type Money, priceOf, STABLES, unpriced } from "./money"
 import { METRICS, type Metric, type StatWindow, UNLAUNCHED_METRICS } from "./parse"
 import type { Range } from "./queries"
 import * as q from "./queries"
@@ -45,14 +46,21 @@ export function tally(r: Range, rows: Flow[], money: Money) {
     zeros(r.count),
     zeros(r.count),
   ]
+  // Trades whose amount has a price, for averages.
+  const priced = { buy: 0, sell: 0 }
+  let leftOut = false
   for (const f of rows) {
-    const value = money.value(f.amount, f.quote, midOf(r, f.b)) ?? 0
+    const value = money.value(f.amount, f.quote, midOf(r, f.b))
     const [amounts, trades] = f.side === "buy" ? [bought, buys] : [sold, sells]
-    amounts[f.b]! += value
     trades[f.b]! += f.n
+    if (value === null) leftOut ||= unpriced(money, f.amount, f.quote, midOf(r, f.b))
+    else {
+      amounts[f.b]! += value
+      priced[f.side] += f.n
+    }
   }
   const volume = bought.map((v, i) => v + sold[i]!)
-  return { bought, sold, volume, buys, sells }
+  return { bought, sold, volume, buys, sells, priced, leftOut }
 }
 
 export const poolAsFlows = (rows: q.PoolFlowRow[]): (Flow & { token: string })[] =>
@@ -61,11 +69,21 @@ export const poolAsFlows = (rows: q.PoolFlowRow[]): (Flow & { token: string })[]
     { token: p.token, b: p.b, quote: p.quote, side: "sell" as const, n: p.sells, amount: p.sold },
   ])
 
+/** Prices a token's amounts: in the chart's money, or in its own quote when that has no price. */
+type Load = (r: Range, quotes: Iterable<string>) => Promise<Money>
+
+/** The currency of most of the trades. */
+function mainQuote(rows: Flow[]): string {
+  const n = new Map<string, number>()
+  for (const f of rows) n.set(f.quote, (n.get(f.quote) ?? 0) + f.n)
+  return [...n].sort((a, b) => b[1] - a[1])[0]?.[0] ?? NATIVE
+}
+
 type Source = {
   launched: boolean
   flows: (r: Range) => Promise<Flow[]>
   /** The price over time in the money unit, and the quote it came from. */
-  prices: (r: Range) => Promise<{ money: Money; points: Point[] }>
+  prices: (r: Range, load: Load) => Promise<{ money: Money; points: Point[] }>
 }
 
 /** A launched token is read from its trade events; any other from its pools' hourly totals. */
@@ -75,10 +93,9 @@ async function source(ctx: Ctx, address: string): Promise<Source & { poolId?: st
     return {
       launched: true,
       flows: (r) => q.flows(ctx.run, r, { token: address }),
-      async prices(r) {
+      async prices(r, load) {
         const fills = await q.lastFills(ctx.run, r, address)
-        const money = await moneyFor(
-          ctx,
+        const money = await load(
           r,
           fills.map((f) => f.quote),
         )
@@ -100,9 +117,12 @@ async function source(ctx: Ctx, address: string): Promise<Source & { poolId?: st
   return {
     launched: false,
     flows: async (r) => poolAsFlows(await q.poolFlows(ctx.run, r, address)),
-    async prices(r) {
+    async prices(r, load) {
       const rows = await q.poolPrices(ctx.run, r, address)
-      const money = await moneyFor(ctx, r, rows.map((p) => p.quote).concat(NATIVE))
+      const money = await load(
+        r,
+        rows.map((p) => p.quote),
+      )
       if (rows.length === 0) return { money, points: [] }
       const weight = new Map<string, number>()
       for (const p of rows) {
@@ -115,9 +135,9 @@ async function source(ctx: Ctx, address: string): Promise<Source & { poolId?: st
       const decimals = await tokenDecimals(ctx, address, last, money)
       const points = own.flatMap((p): Point[] => {
         const ts = midOf(r, p.b)
-        const inQuote = priceOf(p.close, p.straight, decimals, quoteDecimals(p.quote))
+        const quoted = priceOf(p.close, p.straight, decimals, quoteDecimals(p.quote))
         const rate = money.rate(p.quote, ts)
-        return inQuote === null || rate === null ? [] : [[ts, inQuote * rate]]
+        return quoted === null || rate === null ? [] : [[ts, quoted * rate]]
       })
       return { money, points }
     },
@@ -131,8 +151,13 @@ async function tokenDecimals(
   money: Money,
 ): Promise<number> {
   const found = await ctx.deps.dex?.lookup(address)
-  const rate = money.rate(last.quote, ctx.now)
-  if (!found || found === "unavailable" || !found.priceUsd || !rate || money.unit !== "USD")
+  // A stablecoin is $1 here even when the chart itself is not in dollars.
+  const rate = STABLES.includes(last.quote)
+    ? 1
+    : money.unit === "USD"
+      ? money.rate(last.quote, ctx.now)
+      : null
+  if (!found || found === "unavailable" || !found.priceUsd || !rate)
     throw new SourceError("the price")
   // The price at 0 token decimals, so the distance to DexScreener's is the decimals.
   const raw = priceOf(last.close, last.straight, 0, quoteDecimals(last.quote))
@@ -180,14 +205,19 @@ export async function tokenChart(
       ...warningLines(address),
       "",
       ...lines,
+      ...(t.leftOut ? [LEFT_OUT] : []),
       ...(verdict === undefined ? [] : ["", DANGER_CARD_LINE(verdict)]),
     ].join("\n")
   const axis = (r: Range) => ({ from: r.from, to: r.to })
 
   // The volume bars under a line, and the totals every text uses.
   const flowRows = await src.flows(bars)
-  const money = await moneyFor(
-    ctx,
+  const main = mainQuote(flowRows)
+  const load: Load = async (r, quotes) => {
+    const money = await moneyFor(ctx, r, [...quotes, main])
+    return money.rate(main, ctx.now) === null ? inQuote(main) : money
+  }
+  const money = await load(
     bars,
     flowRows.map((f) => f.quote),
   )
@@ -226,7 +256,7 @@ export async function tokenChart(
 
   // Market cap and its distance from the all-time high, from the newest trade.
   const market = launch ? await lastMarketOf(sql, address) : null
-  const marketMoney = market ? await moneyFor(ctx, bars, [market.quote]) : money
+  const marketMoney = market ? await load(bars, [market.quote]) : money
   const mcapNow = market
     ? marketMoney.value(market.marketCap.toString(), market.quote, ctx.now)
     : null
@@ -238,7 +268,7 @@ export async function tokenChart(
   switch (metric) {
     case "price": {
       const r = lineRange(window, ctx.now, !src.launched)
-      const { money: m, points: pts } = await src.prices(r)
+      const { money: m, points: pts } = await src.prices(r, load)
       const lines = [
         ...(mcapNow === null ? [] : [row("MCap", fmt(mcapNow))]),
         ...(fromAth === null ? [] : [row("From all-time high", signedPct(fromAth))]),
@@ -251,8 +281,7 @@ export async function tokenChart(
     case "mcap": {
       const r = lineRange(window, ctx.now)
       const fills = await q.lastFills(ctx.run, r, address)
-      const m = await moneyFor(
-        ctx,
+      const m = await load(
         r,
         fills.map((f) => f.quote),
       )
@@ -283,8 +312,7 @@ export async function tokenChart(
       const fills = (await q.lastFills(ctx.run, r, address)).filter(
         (f) => f.quoteLiquidity !== null,
       )
-      const m = await moneyFor(
-        ctx,
+      const m = await load(
         r,
         fills.map((f) => f.quote),
       )
@@ -366,21 +394,15 @@ export async function tokenChart(
     case "trades": {
       const wallets = launch ? await q.traders(ctx.run, bars, scope) : null
       const big = launch ? await q.biggest(ctx.run, bars, scope) : []
-      const m = await moneyFor(
-        ctx,
-        bars,
-        big.map((b) => b.quote).concat(flowRows.map((f) => f.quote)),
-      )
-      const side = (
-        title: string,
-        total: number,
-        n: number,
-        people: number,
-        key: "buy" | "sell",
-      ) => {
+      const m = await load(bars, big.map((b) => b.quote).concat(flowRows.map((f) => f.quote)))
+      const side = (title: string, total: number, people: number, key: "buy" | "sell") => {
+        const n = t.priced[key]
         const top = big
           .filter((b) => b.side === key)
-          .map((b) => ({ ts: b.ts, v: m.value(b.amount, b.quote, b.ts) ?? 0 }))
+          .flatMap((b) => {
+            const v = m.value(b.amount, b.quote, b.ts)
+            return v === null ? [] : [{ ts: b.ts, v }]
+          })
           .sort((a, b) => b.v - a.v)[0]
         return [
           `<b>${title}</b>`,
@@ -393,9 +415,9 @@ export async function tokenChart(
       }
       const net = sum(t.bought) - sum(t.sold)
       const lines = [
-        ...side("Buys", sum(t.bought), buys, wallets?.buyers ?? 0, "buy"),
+        ...side("Buys", sum(t.bought), wallets?.buyers ?? 0, "buy"),
         "",
-        ...side("Sells", sum(t.sold), sells, wallets?.sellers ?? 0, "sell"),
+        ...side("Sells", sum(t.sold), wallets?.sellers ?? 0, "sell"),
         "",
         `Net flow: ${net >= 0 ? "+" : "-"}${fmt(Math.abs(net))}`,
       ]
@@ -442,12 +464,14 @@ export async function tokenChart(
     }
     case "whales": {
       const big = await q.biggest(ctx.run, bars, scope)
-      const m = await moneyFor(
-        ctx,
+      const m = await load(
         bars,
         big.map((b) => b.quote),
       )
-      const priced = big.map((b) => ({ ...b, v: m.value(b.amount, b.quote, b.ts) ?? 0 }))
+      const priced = big.flatMap((b) => {
+        const v = m.value(b.amount, b.quote, b.ts)
+        return v === null ? [] : [{ ...b, v }]
+      })
       const sized = (side: "buy" | "sell") =>
         priced.filter((b) => b.side === side).sort((a, b) => b.v - a.v)
       const rows: RankRow[] = [...sized("buy").slice(0, 4), ...sized("sell").slice(0, 4)]

@@ -71,8 +71,8 @@ export function createEthHistory(deps: {
 }
 
 export type Money = {
-  /** What amounts are shown in: ETH when there is no ETH/USD history. */
-  unit: "USD" | "ETH"
+  /** What amounts are shown in: USD, ETH without ETH/USD history, or a quote's symbol (`inQuote`). */
+  unit: string
   /** `unit` per whole token of `quote` at `ts`, or null when there is no price. */
   rate(quote: string, ts: number): number | null
   /** Quote base units in `unit`, or null. */
@@ -124,6 +124,22 @@ export async function loadMoney(
     },
   }
 }
+
+const sameQuote = (a: string, b: string) => a === b || (isEth(a) && isEth(b))
+
+/** Amounts in `quote` itself, for a currency with no price. Amounts in other currencies have none. */
+export function inQuote(quote: string): Money {
+  const rate = (q: string) => (sameQuote(q, quote) ? 1 : null)
+  return {
+    unit: QUOTE_ASSETS[quote]?.symbol ?? "ETH",
+    rate,
+    value: (raw, q) => (rate(q) === null ? null : Number(raw) / 10 ** quoteDecimals(q)),
+  }
+}
+
+/** Whether an amount is left out of `money`'s figures for lack of a price. */
+export const unpriced = (money: Money, raw: string, quote: string, ts: number) =>
+  Number(raw) > 0 && money.value(raw, quote, ts) === null
 
 /** Quote per whole token from a pool's sqrtPriceX96, given both currencies' decimals. */
 export function priceOf(

@@ -65,8 +65,8 @@ const DANGER_LABELS = new Map([
   ["staged", "Fake volume"],
 ])
 export const dangerLabel = (verdict: string): string => DANGER_LABELS.get(verdict) ?? "Dangerous"
-/** HyperBloom's page that explains its warning labels. */
-const DANGER_DOCS_URL = "https://docs.hyb.ag/trading/token-check#the-labels"
+/** HyperBloom's page that explains its token check. */
+const DANGER_DOCS_URL = "https://docs.hyb.ag/trading/token-check"
 /** The card line of a dangerous token. */
 export const DANGER_CARD_LINE = (verdict: string) =>
   `🚨 <b>WARNING:</b> This token was flagged as <b>${dangerLabel(verdict)}</b> by <a href="${DANGER_DOCS_URL}">HyperBloom</a>.`

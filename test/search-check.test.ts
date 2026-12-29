@@ -18,7 +18,7 @@ const bad = (verdict = "honeypot") => ({ dangerous: true, verdict })
 const ok = { dangerous: false, verdict: "ok" }
 const unknown = { dangerous: null, verdict: "unknown" }
 const line = (label = "Honeypot") =>
-  `🚨 <b>WARNING:</b> This token was flagged as <b>${label}</b> by <a href="https://docs.hyb.ag/trading/token-check#the-labels">HyperBloom</a>.`
+  `🚨 <b>WARNING:</b> This token was flagged as <b>${label}</b> by <a href="https://docs.hyb.ag/trading/token-check">HyperBloom</a>.`
 
 /** The real client over a fetch that answers after `ms`. */
 const slowCheck = (

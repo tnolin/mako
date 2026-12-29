@@ -164,6 +164,10 @@ Buy and sell cards for a wallet in `bot.known_wallets` show the owner's X handle
 
 `src/warnings.ts` lists token addresses with a confirmed contract fault, each with its warning. Every card for a listed address, alerts and `/t` alike, shows the warning above its rows, below the name and points lines, and has no Trade or Chart button. Addresses are matched without regard to letter case, never by ticker. See [ADR 0039](adr/0039-flagged-token-warning.md).
 
+## Stats charts
+
+`/stats` draws a chart of Ink, a token, a collection or a launchpad from the indexer's events, hourly pool totals and daily NFT totals, with DexScreener, OpenSea and Kraken for names, floor history, holders and past ETH prices. Charts are built off the update loop, two at a time, and kept for 5 minutes. See [ADR 0047](adr/0047-stats-charts.md).
+
 ## Announcements
 
 The operator sends announcements in a private chat with the bot. Anyone else gets the reply for an unknown command. See [ADR 0037](adr/0037-operator-announcements.md).
@@ -239,7 +243,7 @@ When the token has an image, the card is the caption of a square photo. A bonded
 
 ## Data model
 
-The bot owns the `bot` schema in the same Postgres as the indexer. It reads `indexer.events` and `indexer.cursors`, and calls `indexer.opensea_take(int)` and `indexer.opensea_block(int)` with `EXECUTE` only (ADR 0006, ADR 0014).
+The bot owns the `bot` schema in the same Postgres as the indexer. It reads `indexer.events`, `indexer.cursors`, `indexer.v4_pools`, `indexer.v4_pool_hours_all` and `indexer.nft_days`, and calls `indexer.opensea_take(int)` and `indexer.opensea_block(int)` with `EXECUTE` only (ADR 0006, ADR 0014).
 
 | Table | Purpose |
 | --- | --- |

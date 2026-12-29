@@ -40,7 +40,21 @@ export type LiveCollection = {
   sales24h: number | null
 }
 
+/** OpenSea's floor history ranges. It has none for 90 days: that reads the year and trims it. */
+const FLOOR_TIMEFRAMES = {
+  "24h": "one_day",
+  "7d": "seven_days",
+  "30d": "thirty_days",
+  "90d": "one_year",
+} as const
+export type FloorRange = keyof typeof FLOOR_TIMEFRAMES
+export type Holder = { address: string; quantity: number }
+
 export type ItemReader = {
+  /** A collection's floor in ETH over time, as `[unix seconds, ETH]`, oldest first. */
+  floorHistory(slug: string, range: FloorRange): Promise<[number, number][] | "unavailable">
+  /** A collection's biggest holders, most items first. */
+  holders(slug: string): Promise<Holder[] | "unavailable">
   /** `calcAt` is the collection's rarity `calculated_at`; a different value drops the cached rank. */
   get(
     contract: string,
@@ -272,7 +286,43 @@ export function createItemReader(deps: {
     return read
   }
 
+  const parseFloors = (j: unknown): [number, number][] => {
+    const rows = (j as { floor_prices?: unknown }).floor_prices
+    if (!Array.isArray(rows)) throw new Error("no floor_prices")
+    return (rows as { time?: unknown; token_unit?: unknown; chain?: unknown }[])
+      .flatMap((r): [number, number][] => {
+        const at = num(r.time)
+        const eth = num(r.token_unit)
+        return at !== null && eth !== null && eth > 0 && r.chain === "ink" ? [[at, eth]] : []
+      })
+      .sort((a, b) => a[0] - b[0])
+  }
+  const parseHolders = (j: unknown): Holder[] => {
+    const rows = (j as { holders?: unknown }).holders
+    if (!Array.isArray(rows)) throw new Error("no holders")
+    return (rows as { address?: unknown; quantity?: unknown }[]).flatMap((r) => {
+      const address = str(r.address)?.toLowerCase()
+      const quantity = num(r.quantity)
+      return address && /^0x[0-9a-f]{40}$/.test(address) && quantity !== null
+        ? [{ address, quantity }]
+        : []
+    })
+  }
+
   return {
+    async floorHistory(slug, range) {
+      const r = await get(
+        `/collections/${encodeURIComponent(slug)}/floor_prices?timeframe=${FLOOR_TIMEFRAMES[range]}`,
+        parseFloors,
+      )
+      return r.ok ? r.value : "unavailable"
+    },
+
+    async holders(slug) {
+      const r = await get(`/collections/${encodeURIComponent(slug)}/holders?limit=8`, parseHolders)
+      return r.ok ? r.value : "unavailable"
+    },
+
     async get(contract, tokenId, calcAt, user) {
       const id = `${contract}:${tokenId}`
       const t = now()

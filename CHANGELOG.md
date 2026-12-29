@@ -8,12 +8,19 @@ Notable changes are listed here. The format follows [Keep a Changelog](https://k
 
 ### Added
 
+- `/stats` sends a chart of Ink, all tokens or collections, a launchpad, one token or one collection over 24 hours, 7, 30 or 90 days, with its figures and buttons to switch chart and time.
+- `/stats tokens` and `/stats nfts` rank tokens and collections by volume, trades, market cap or floor, price change and more.
 - Lookup cards of tokens HyperBloom flags as dangerous show a warning with its label, such as Honeypot, and have no Trade or Chart button. Needs `HYPERBLOOM_API_KEY`.
 - `/t` and `/watch` lists put flagged tokens last, with the label in place of the volume.
 
 ### Fixed
 
 - Restarting the bot no longer sends alerts a second time when they were being sent as it stopped.
+
+### Upgrade
+
+- Upgrade ink-indexer to 0.14.0 and run its pool backfills first. `/stats` reads its pool and NFT totals.
+- Then run `scripts/deploy/grants.sql` again (step 7 of [Deployment](docs/deploy.md)). It lets the `mako` role read `indexer.v4_pools`, `indexer.v4_pool_hours_all` and `indexer.nft_days`.
 
 ## [0.20.0] - 2026-12-29
 

@@ -8,7 +8,8 @@
 - `src/delivery`: `poller.ts` (events to `bot.deliveries`), `recipients.ts` (who gets what: feeds, watches, mutes, thresholds, caps), `sender.ts` (queue drain and throttles), `notices.ts` (admin DMs), `retention.ts`.
 - `src/platforms/telegram`: grammY bot, card rendering, sending, error classification.
 - `src/menus`: button screens. All settings live in DMs, including a group's; `/setup`, `/route` and an admin's `/watch` run in groups.
-- `src/history.ts`: the only SQL that reads the indexer. It may read `indexer.events` and `indexer.cursors` only (the production grants).
+- `src/history.ts` and `src/stats/queries.ts`: the only SQL that reads the indexer. They may read what `scripts/deploy/grants.sql` grants: `indexer.events`, `indexer.cursors` and, for `/stats`, `indexer.v4_pools`, `indexer.v4_pool_hours_all` and `indexer.nft_days`.
+- `src/stats`: `/stats` charts. `parse.ts` reads the command and button data, `token.ts`, `nft.ts` and `market.ts` work out the figures, `render.ts` draws the image (ADR 0047).
 - `docs/adr`: dated decision records. Read them before changing behaviour they cover.
 
 ## Conventions

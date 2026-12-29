@@ -1,0 +1,448 @@
+import type { StoredEvent } from "@ink-indexer/events"
+import { afterAll, beforeEach, describe, expect, inject, it, vi } from "vitest"
+import type { Sql } from "../src/db"
+import type { DexScreener, DexToken } from "../src/dexscreener"
+import { BAD_TIME, failed, GATHERING, NOT_YOURS } from "../src/menus/stats"
+import type { ItemReader } from "../src/nft/opensea"
+import { loadNftState, type NftState } from "../src/nft/state"
+import { createBot } from "../src/platforms/telegram/bot"
+import type { Prices } from "../src/prices"
+import { buildAnswer } from "../src/stats/build"
+import { decodeButton, METRICS, STAT_WINDOWS, type Target } from "../src/stats/parse"
+import { BLOCK_EPOCH, runner } from "../src/stats/queries"
+import type { CheckToken } from "../src/token-check"
+import { insertEvents, resetDb } from "./helpers/db"
+import { addr, ETH, launch, nftCollection, nftSale, nftStats, swap } from "./helpers/events"
+import { testImages } from "./helpers/images"
+import { connectAsBotRole } from "./helpers/roles"
+import { BOT_INFO, harness, type Payload } from "./helpers/tg"
+
+const DAY = 86_400
+const NOW = 1_800_000_000
+/** ETH/USD in every test. */
+const RATE = 2000
+const HKT = addr(0xa1)
+const OTHER = addr(0xa2)
+const MIM = addr(0xa3)
+const BUNNIES = addr(0xc0)
+const ZERO = addr(0)
+const POOL = `0x${"11".repeat(32)}`
+const MIM_POOL = `0x${"22".repeat(32)}`
+const OTHER_POOL = `0x${"33".repeat(32)}`
+
+const at = (daysAgo: number) => NOW - daysAgo * DAY
+const block = (ts: number) => String(ts - BLOCK_EPOCH)
+
+function hktSwap(o: {
+  days: number
+  side: "buy" | "sell"
+  eth: number
+  trader: number
+  price: bigint
+  token?: `0x${string}`
+}) {
+  const ts = at(o.days)
+  const marketCap = String(o.price * 10n ** 9n)
+  return swap({
+    token: o.token ?? HKT,
+    launchpad: "hookit",
+    blockTimestamp: ts,
+    blockNumber: block(ts),
+    side: o.side,
+    trader: addr(o.trader),
+    quoteAmount: String(BigInt(o.eth) * ETH),
+    price: String(o.price),
+    marketCap,
+    athMarketCap: marketCap,
+  })
+}
+
+const sale = (days: number, eth: number, tokenId: string, buyer: number) => {
+  const ts = at(days)
+  return nftSale({
+    contract: BUNNIES,
+    blockTimestamp: ts,
+    blockNumber: block(ts),
+    priceWei: String(BigInt(eth * 1000) * 10n ** 15n),
+    tokenId,
+    buyer: addr(buyer),
+  })
+}
+
+const events = (): StoredEvent[] => [
+  launch({
+    token: HKT,
+    launchpad: "hookit",
+    name: "HOOKIT",
+    ticker: "HKT",
+    startsInPool: true,
+    blockTimestamp: at(40),
+    blockNumber: block(at(40)),
+  }),
+  launch({
+    token: OTHER,
+    launchpad: "hookit",
+    name: "<b>Evil & Co",
+    ticker: "EVIL",
+    startsInPool: true,
+    blockTimestamp: at(3),
+    blockNumber: block(at(3)),
+  }),
+  hktSwap({ days: 10, side: "buy", eth: 2, trader: 1, price: 10n ** 12n }),
+  hktSwap({ days: 5, side: "sell", eth: 1, trader: 2, price: 2n * 10n ** 12n }),
+  hktSwap({ days: 1, side: "buy", eth: 3, trader: 1, price: 4n * 10n ** 12n }),
+  hktSwap({ days: 2, side: "buy", eth: 9, trader: 3, price: 10n ** 12n, token: OTHER }),
+  nftCollection({
+    contract: BUNNIES,
+    slug: "ink-bunnies",
+    name: "Ink Bunnies",
+    blockTimestamp: at(60),
+    blockNumber: block(at(60)),
+  }),
+  nftStats({
+    contract: BUNNIES,
+    floorWei: String(2n * 10n ** 17n),
+    owners: 564,
+    totalSupply: "3310",
+    blockTimestamp: at(0),
+  }),
+  sale(9, 0.1, "1", 0xb1),
+  sale(4, 0.3, "2", 0xb2),
+  sale(2, 0.2, "3", 0xb1),
+]
+
+/** Pool hours for HKT (with the trades above) and MIM, which has no launch. */
+async function seedPools(sql: Sql) {
+  const pool = async (id: string, token: string) =>
+    sql`insert into indexer.v4_pools values ('m', ${id}, ${ZERO}, ${token}, ${ZERO}, 1)`
+  await pool(POOL, HKT)
+  await pool(MIM_POOL, MIM)
+  await pool(OTHER_POOL, OTHER)
+  // ETH is currency0, so a buy is zero_for_one. sqrt(1e6) · 2^96: a million MIM per ETH.
+  const sqrt = (perEth: number) =>
+    String(BigInt(Math.round(Math.sqrt(perEth) * 2 ** 48)) * 2n ** 48n)
+  const hour = async (id: string, daysAgo: number, price: number, buy: number, sell: number) => {
+    const ts = new Date((at(daysAgo) - (at(daysAgo) % 3600)) * 1000)
+    await sql`insert into indexer.v4_pool_hours values ('m', ${id}, ${ts}, ${sqrt(price)}, ${sqrt(price)},
+      ${sqrt(price)}, ${sqrt(price)}, ${buy > 0 ? 1 : 0}, ${String(BigInt(buy) * ETH)}, 0,
+      ${sell > 0 ? 1 : 0}, 0, ${String(BigInt(sell) * ETH)})`
+  }
+  await hour(OTHER_POOL, 2, 1e6, 90, 0)
+  await hour(MIM_POOL, 8, 1e6, 4, 0)
+  await hour(MIM_POOL, 2, 5e5, 6, 2)
+  await hour(POOL, 10, 1e6, 2, 0)
+  await hour(POOL, 5, 5e5, 0, 1)
+  await hour(POOL, 1, 25e4, 3, 0)
+}
+
+const mim: DexToken = {
+  address: MIM,
+  name: "Magic Money",
+  ticker: "MIM",
+  pool: MIM_POOL,
+  priceUsd: RATE / 5e5,
+  mcap: null,
+  liquidity: 5000,
+  volume24h: 100,
+  volume1h: null,
+  trades24h: null,
+  trades1h: null,
+  change5m: null,
+  poolCreatedAt: null,
+  imageUrl: null,
+  links: [],
+}
+const dex: DexScreener = {
+  lookup: async (a) => (a === MIM ? mim : null),
+  search: async (name) => (name.toLowerCase() === "mim" ? [mim] : []),
+  tokens: async (all) => (all.includes(MIM) ? [mim] : []),
+  pairedWith: async () => [],
+}
+
+let admin: Sql
+let sql: Sql
+let state: NftState
+let h: ReturnType<typeof harness>
+const report = vi.fn()
+const log = vi.fn()
+let floorHistory: ReturnType<typeof vi.fn<ItemReader["floorHistory"]>>
+let dangerous = new Set<string>()
+const checkToken: CheckToken = (t) => ({
+  dangerous: dangerous.has(t),
+  verdict: dangerous.has(t) ? "honeypot" : "ok",
+})
+const prices: Prices = { usd: () => RATE, symbol: () => "ETH" }
+let clock = NOW
+
+function deps() {
+  const items = {
+    floorHistory,
+    holders: async () => [{ address: addr(0xf1), quantity: 40 }],
+  } as unknown as ItemReader
+  return {
+    sql,
+    prices,
+    log,
+    report,
+    linksBase: "https://go.makobot.xyz",
+    images: testImages().images,
+    dex,
+    items,
+    checkToken,
+    nft: () => state,
+    ethHistory: async () => () => RATE,
+    now: () => clock,
+  }
+}
+
+beforeEach(async () => {
+  await sql?.end()
+  await admin?.end()
+  admin = await resetDb(inject("databaseUrl"))
+  await insertEvents(admin, events())
+  await seedPools(admin)
+  await admin`insert into indexer.nft_days (contract, day, owners, mints)
+    values (${BUNNIES}, ${new Date(at(3) * 1000)}, 560, 12)`
+  sql = await connectAsBotRole(admin, inject("databaseUrl"))
+  state = await loadNftState(sql, "1000000")
+  report.mockClear()
+  dangerous = new Set()
+  clock = NOW
+  floorHistory = vi.fn(async () => [
+    [at(8), 0.1],
+    [at(1), 0.2],
+  ])
+  h = harness(createBot({ token: "1:test", botInfo: BOT_INFO, ...deps() }))
+})
+afterAll(async () => {
+  await sql.end()
+  await admin.end()
+})
+
+const edits = () => h.calls.filter((c) => c.method.startsWith("editMessage"))
+/** The `n`th edit, once the background job has made it. */
+async function edit(n = 1): Promise<Payload> {
+  await vi.waitFor(() => expect(edits().length).toBeGreaterThanOrEqual(n), { timeout: 10_000 })
+  return edits()[n - 1]!.payload
+}
+const caption = (p: Payload): string => p.media?.caption ?? p.text ?? p.caption
+const buttons = (p: Payload) =>
+  (p.reply_markup.inline_keyboard as { text: string; callback_data: string }[][]).flat()
+const labels = (p: Payload) => buttons(p).map((b) => b.text)
+const data = (p: Payload, label: string) => buttons(p).find((b) => b.text === label)!.callback_data
+
+async function stats(text: string, o: Parameters<typeof h.text>[1] = {}): Promise<Payload> {
+  const n = edits().length
+  await h.text(`/stats ${text}`.trim(), o)
+  return edit(n + 1)
+}
+
+describe("/stats for a token", () => {
+  it("says it is gathering data, then puts the chart into that message (synthetic)", async () => {
+    await h.text("/stats hkt price 30d")
+    expect(h.calls[0]).toMatchObject({ method: "sendMessage", payload: { text: GATHERING } })
+    const p = await edit()
+    expect(p.message_id).toBe(77)
+    expect(p.media.type).toBe("photo")
+    // The figures equal a query of the events written another way.
+    const [own] = await admin<{ eth: number; buys: number; sells: number; traders: number }[]>`
+      select sum((payload->>'quoteAmount')::numeric / 1e18)::float8 as eth,
+        count(*) filter (where payload->>'side' = 'buy')::int as buys,
+        count(*) filter (where payload->>'side' = 'sell')::int as sells,
+        count(distinct payload->>'trader')::int as traders
+      from indexer.events where entity = ${HKT} and type = 'launchpad.swap'`
+    expect(own).toEqual({ eth: 6, buys: 2, sells: 1, traders: 2 })
+    expect(caption(p)).toContain("<b>HOOKIT ($HKT)</b>")
+    expect(caption(p)).toContain("Earns Hookit Ink Points")
+    expect(caption(p)).toContain("MCap: $8.00M")
+    expect(caption(p)).toContain("From all-time high: +0%")
+    expect(caption(p)).toContain("Volume: $12.0K")
+    expect(caption(p)).toContain("Buys / Sells: 2 / 1")
+    expect(caption(p)).toContain("Traders: 2")
+    expect(labels(p)).toEqual([
+      ...["Price", "MCap", "Volume", "Liquidity"],
+      ...["Buys/Sells", "Flow", "Traders", "Whales"],
+      ...STAT_WINDOWS,
+    ])
+  })
+
+  it("shows buys and sells with their biggest trade (synthetic)", async () => {
+    const p = await stats("hkt trades 30d")
+    expect(caption(p)).toContain("Total: $10.0K from 1 wallet")
+    expect(caption(p)).toContain("Biggest: $6.0K, Jan 14")
+    expect(caption(p)).toContain("Net flow: +$8.0K")
+  })
+
+  it("has no wallet charts for a token with no launch (synthetic)", async () => {
+    const p = await stats("mim volume 30d")
+    expect(labels(p)).toEqual(["Price", "Volume", "Buys/Sells", "Flow", ...STAT_WINDOWS])
+    expect(caption(p)).toContain("Total: $24.0K")
+    const typed = await stats("mim traders")
+    expect(typed.text).toBe("Stats for $MIM don't include traders.")
+    const price = await stats("mim price")
+    expect(price.media.type).toBe("photo")
+  })
+
+  it("warns on a dangerous token and leaves it out of the rankings (synthetic)", async () => {
+    dangerous = new Set([OTHER])
+    const own = await stats("evil price")
+    expect(caption(own)).toContain("flagged as <b>Honeypot</b>")
+    const top = await stats("tokens top 30d")
+    expect(caption(top)).toContain("These 2:")
+    const split = await stats("tokens volume 30d")
+    expect(caption(top)).not.toContain("EVIL")
+    // The flagged token has the most volume and is still not the named biggest.
+    expect(caption(split)).toContain("Biggest: MIM")
+  })
+
+  it("escapes a name in the text (synthetic)", async () => {
+    const p = await stats("evil price")
+    expect(caption(p)).toContain("&lt;b&gt;Evil &amp; Co ($EVIL)")
+    expect(caption(p)).not.toContain("<b>Evil")
+  })
+})
+
+describe("/stats for a collection and the market", () => {
+  it("reads a name with spaces and shows the floor (synthetic)", async () => {
+    const p = await stats("Ink Bunnies price 30d")
+    expect(caption(p)).toContain("<b>Ink Bunnies</b>")
+    expect(caption(p)).toContain("Floor: 0.2 ETH ($400)")
+    expect(caption(p)).toContain("Volume: 0.6 ETH")
+    expect(caption(p)).toContain("Sales: 3")
+    expect(caption(p)).toContain("Average sale: 0.2 ETH")
+    expect(caption(p)).toContain("Owners: 564 of 3,310")
+    expect(labels(p)).toContain("Top sales")
+  })
+
+  it("lists the sale spread (synthetic)", async () => {
+    const p = await stats("ink bunnies spread")
+    expect(caption(p)).toContain("Buyers / Sellers: 2 / 1")
+    expect(caption(p)).toContain("Median: 0.2 ETH")
+    expect(caption(p)).toContain("Highest: 0.3 ETH, #2")
+  })
+
+  it("says what it could not load when OpenSea fails (synthetic)", async () => {
+    floorHistory.mockResolvedValue("unavailable")
+    const p = await stats("ink bunnies floor")
+    expect(p.text).toBe(failed("floor history"))
+    expect(report).not.toHaveBeenCalled()
+  })
+
+  it("answers the overview with both totals (synthetic)", async () => {
+    const p = await stats("")
+    expect(caption(p)).toContain("<b>Ink stats, 30d</b>")
+    expect(caption(p)).toContain("Volume: $1.2K")
+    expect(labels(p)).toEqual(["Tokens", "NFTs", ...STAT_WINDOWS])
+  })
+
+  it("builds every chart of every target and window, or says why not (synthetic)", async () => {
+    const ctx = { deps: deps(), history: deps().ethHistory, run: runner(sql), now: NOW }
+    const targets: Target[] = [
+      { kind: "overview" },
+      { kind: "tokens" },
+      { kind: "nfts" },
+      { kind: "platform", key: "hookit" },
+      { kind: "platform", key: "inkypump" },
+      { kind: "token", address: HKT },
+      { kind: "token", address: MIM },
+      { kind: "token", address: addr(0xdead) },
+      { kind: "nft", address: BUNNIES },
+      { kind: "nft", address: addr(0xdd) },
+    ]
+    for (const target of targets) {
+      for (const window of STAT_WINDOWS) {
+        const metrics = target.kind === "overview" ? (["volume"] as const) : METRICS[target.kind]
+        for (const metric of metrics) {
+          const where = `${JSON.stringify(target)} ${metric} ${window}`
+          const answer = await buildAnswer(ctx, target, metric, window).catch((e) => {
+            // A collection OpenSea knows no slug for, and a token nothing prices, fail as a source does.
+            if (e.constructor.name === "SourceError") return { text: e.message }
+            throw new Error(`${where}: ${e.message}`)
+          })
+          if ("png" in answer) {
+            expect(answer.caption.length, where).toBeLessThan(1500)
+            expect(answer.caption, where).not.toMatch(/NaN|Infinity|undefined/)
+          }
+        }
+      }
+    }
+  }, 120_000)
+})
+
+describe("names and words", () => {
+  it("asks which is meant when a name is a launchpad and a token (synthetic)", async () => {
+    const p = await stats("hookit")
+    expect(p.text).toBe("Which hookit?")
+    expect(labels(p)).toEqual(["Hookit · platform", expect.stringContaining("$HKT · 0x0000…00a1")])
+  })
+
+  it("says so for an unknown name, chart or time (synthetic)", async () => {
+    expect((await stats("nobody")).text).toBe("Nothing on Ink is called nobody.")
+    expect((await stats("hkt candles")).text).toContain("There is no candles chart. Try: price,")
+    h.clear()
+    await h.text("/stats hkt price 45d")
+    expect(h.calls.map((c) => c.payload.text)).toEqual([BAD_TIME])
+  })
+})
+
+describe("buttons", () => {
+  const group = { id: -100, type: "supergroup" as const, title: "G" }
+
+  it("answers only the person who asked, in a group (synthetic)", async () => {
+    const p = await stats("hkt price", { chat: group, from: 100 })
+    h.clear()
+    await h.tap(data(p, "7d"), { chat: group, from: 101, photo: true })
+    expect(h.calls).toEqual([
+      expect.objectContaining({
+        method: "answerCallbackQuery",
+        payload: expect.objectContaining({ text: NOT_YOURS, show_alert: true }),
+      }),
+    ])
+    await h.tap(data(p, "7d"), { chat: group, from: 100, photo: true })
+    const next = await edit()
+    expect(next.message_id).toBe(50)
+    expect(decodeButton(data(next, "30d"))).toMatchObject({ asker: 100, window: "30d" })
+  })
+
+  it("keeps a chart for 5 minutes (synthetic)", async () => {
+    const reads = () => floorHistory.mock.calls.length
+    await stats("ink bunnies")
+    await stats("ink bunnies")
+    expect(reads()).toBe(1)
+    clock += 301
+    await stats("ink bunnies")
+    expect(reads()).toBe(2)
+  })
+
+  it("builds a chart once for two requests at once, and two charts at a time (synthetic)", async () => {
+    const release: (() => void)[] = []
+    floorHistory.mockImplementation(
+      () => new Promise((done) => release.push(() => done([[at(1), 0.2]]))),
+    )
+    // Each command gets its own message; one chart per message survives.
+    let id = 200
+    h.on("sendMessage", (m) => ({
+      message_id: ++id,
+      date: 0,
+      chat: { id: m.chat_id, type: "private" },
+      text: m.text,
+    }))
+    for (const window of ["30d", "30d", "7d", "24h"])
+      await h.text(`/stats ink bunnies floor ${window}`)
+    await vi.waitFor(() => expect(release).toHaveLength(2))
+    // The third chart waits for a place; the second request for the first one starts no build.
+    await new Promise((r) => setTimeout(r, 200))
+    expect(floorHistory).toHaveBeenCalledTimes(2)
+    for (const f of release.splice(0)) f()
+    await vi.waitFor(() => expect(release).toHaveLength(1))
+    release[0]!()
+    await edit(4)
+    expect(floorHistory).toHaveBeenCalledTimes(3)
+  })
+})
+
+describe("the statement timeout", () => {
+  it("ends a query that runs too long (synthetic)", async () => {
+    await expect(runner(sql, 50)((tx) => tx`select pg_sleep(1)`)).rejects.toThrow(/timeout/)
+  })
+})

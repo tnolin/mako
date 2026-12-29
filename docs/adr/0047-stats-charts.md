@@ -1,0 +1,39 @@
+# 0047. `/stats` charts
+
+Date: 2026-12-29
+Status: Accepted
+
+## Context
+
+People ask what a token, a collection, a launchpad or Ink as a whole did over a period. The indexer holds trade and sale events, hourly totals of every Uniswap v4 pool and daily totals per NFT collection (ink-indexer ADR 0056). A query over 90 days takes seconds, and the bot handles one update at a time.
+
+## Decision
+
+`/stats [name] [chart] [24h|7d|30d|90d]` sends a chart image with its figures as the caption and buttons that change the chart in the same message.
+
+| Source | Used for |
+| --- | --- |
+| `indexer.events` | Trades of launched tokens, launches, bonds, NFT sales |
+| `indexer.v4_pools`, `indexer.v4_pool_hours_all` | Tokens with no launch event, and market-wide token totals |
+| `indexer.nft_days` | Mints |
+| DexScreener | Names and the current price of tokens with no launch event |
+| OpenSea | Floor history and holders of collections, from the shared request budget |
+| Kraken OHLC | Past ETH/USD, by day and hour |
+
+- Amounts are shown in dollars. A quote currency other than ETH or a stablecoin is priced from its own v4 pools. Without a price, amounts are shown in ETH.
+- The command replies `Gathering data…` and returns. The chart replaces that message.
+- At most two charts are built at a time. Every query runs with a 20 second statement timeout. A finished chart is kept for 5 minutes, and requests for a chart being built share it.
+- In a group only the person who asked can change a chart. Their Telegram id is in the button data and is not stored or logged.
+- A token with no launch event has Price, Volume, Buys/Sells and Flow only: the other figures need wallet or supply data.
+- A token HyperBloom flags as dangerous is left out of rankings and named slices, and its own chart carries the warning of ADR 0046.
+- Images are drawn as SVG and rendered with a bundled copy of Inter (SIL Open Font License), so they do not depend on fonts installed on the server.
+
+## Consequences
+
+- Token totals include curve trades and every v4 pool. Trader counts cover launched tokens, whose events name the wallet.
+- Trending means the most trades or sales. Gainers and Losers compare a token's deepest v4 pool and need at least $10,000 of volume. The market cap ranking covers launched tokens.
+- A 90 day floor chart uses OpenSea's one year history, which has about one point a day.
+- The Mints chart over 24 hours shows 7 days, since mints are stored by day.
+- Characters Inter does not have, such as Chinese characters or emoji in a name, are drawn as boxes. The caption shows them.
+- A sale spread draws one dot per 8 px cell.
+- Kept charts are in memory, so a restart builds them again.

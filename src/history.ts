@@ -24,7 +24,7 @@ export type Row<T> = { id: string; p: T }
 const upgrade = <T extends IndexerEvent>(rows: Row<StoredEvent>[]): Row<T>[] =>
   rows.map((r) => ({ id: r.id, p: current(r.p) as T }))
 
-// Every read of the indexer lives here. Production grants allow indexer.events and indexer.cursors only.
+// The bot's reads of the indexer live here, except those of /stats (stats/queries.ts).
 // Selecting `id::text` makes a bare `order by id` sort the text, so these orders use `events.id`.
 
 /** An event as the poller reads it, with the time the indexer wrote it (unix seconds). */

@@ -29,12 +29,14 @@ const WATCH_COMMAND = {
   command: "watch",
   description: "Watch a token or NFT: /watch <name or address> [mcap]",
 }
+const STATS_COMMAND = { command: "stats", description: "Charts: /stats <name> <chart> <time>" }
 /** The command menus. */
 export const PRIVATE_COMMANDS = [
   { command: "start", description: "Start MAKO" },
   { command: "menu", description: "Main menu" },
   { command: "t", description: "Look up a token: /t <address, $TICKER or name>" },
   { command: "nft", description: "Look up an NFT collection: /nft <name or address>" },
+  STATS_COMMAND,
   WATCH_COMMAND,
   { command: "alerts", description: "My alerts" },
   { command: "help", description: "Help" },
@@ -42,6 +44,7 @@ export const PRIVATE_COMMANDS = [
 ]
 export const GROUP_COMMANDS = [
   { command: "t", description: "Look up a token: /t <address, $TICKER or name>" },
+  STATS_COMMAND,
   WATCH_COMMAND,
   { command: "setup", description: "Post MAKO alerts in this topic" },
   { command: "route", description: "Send chosen alerts to this topic" },
@@ -110,8 +113,12 @@ const defaults = basicPreset("private")
 const lines = (kinds: readonly AlertKind[]) => kinds.map((k) => escapeHtml(ALERT_DESC(k, defaults)))
 
 export const HELP = {
-  index:
-    "<b>Help</b>\nMAKO posts alerts for Ink tokens and NFTs in your DM, your groups and your channels.",
+  index: [
+    "<b>Help</b>",
+    "MAKO posts alerts for Ink tokens and NFTs in your DM, your groups and your channels.",
+    "",
+    "/stats [name] [chart] [24h|7d|30d|90d] - Charts for Ink, a token, a collection or a launchpad.",
+  ].join("\n"),
   alerts: [
     b("Alerts Explained"),
     "",

@@ -139,11 +139,13 @@ describe("bot descriptions", () => {
 describe("command menus", () => {
   it("match the exact text", () => {
     const watch = "Watch a token or NFT: /watch <name or address> [mcap]"
+    const stats = "Charts: /stats <name> <chart> <time>"
     expect(PRIVATE_COMMANDS).toEqual([
       { command: "start", description: "Start MAKO" },
       { command: "menu", description: "Main menu" },
       { command: "t", description: "Look up a token: /t <address, $TICKER or name>" },
       { command: "nft", description: "Look up an NFT collection: /nft <name or address>" },
+      { command: "stats", description: stats },
       { command: "watch", description: watch },
       { command: "alerts", description: "My alerts" },
       { command: "help", description: "Help" },
@@ -151,6 +153,7 @@ describe("command menus", () => {
     ])
     expect(GROUP_COMMANDS).toEqual([
       { command: "t", description: "Look up a token: /t <address, $TICKER or name>" },
+      { command: "stats", description: stats },
       { command: "watch", description: watch },
       { command: "setup", description: "Post MAKO alerts in this topic" },
       { command: "route", description: "Send chosen alerts to this topic" },
@@ -304,7 +307,7 @@ describe("Help", () => {
     await h.tap("h")
     const p = h.last("editMessageText")!
     expect(p.text).toBe(
-      "<b>Help</b>\n\nMAKO posts alerts for Ink tokens and NFTs in your DM, your groups and your channels.",
+      "<b>Help</b>\n\nMAKO posts alerts for Ink tokens and NFTs in your DM, your groups and your channels.\n\n/stats [name] [chart] [24h|7d|30d|90d] - Charts for Ink, a token, a collection or a launchpad.",
     )
     expect(labels(p)).toEqual([
       ["Alerts explained", "Group setup"],

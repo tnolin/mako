@@ -1,6 +1,7 @@
 -- The parts of ink-indexer's schema that MAKO reads, copied at tag events-v3
 -- (packages/db/migrations/0001_init.sql, 0002_events_bot_indexes.sql, 0003_events_sub.sql,
--- 0006_opensea_budget.sql and 0012_opensea_spacing.sql). Update with the tag.
+-- 0006_opensea_budget.sql and 0012_opensea_spacing.sql, plus the tables and view of 0023_pool_hours.sql).
+-- Update with the tag.
 create schema indexer;
 
 create table indexer.events (
@@ -111,3 +112,46 @@ language sql security definer set search_path = indexer, pg_temp as $$
 $$;
 
 revoke all on function indexer.opensea_configure(int, int), indexer.opensea_take(int), indexer.opensea_block(int) from public;
+
+create table indexer.v4_pools (
+  manager text not null,
+  pool_id text not null,
+  currency0 text not null,
+  currency1 text not null,
+  hook text not null,
+  block bigint not null,
+  primary key (manager, pool_id)
+);
+
+create table indexer.v4_pool_hours (
+  manager text not null,
+  pool_id text not null,
+  hour timestamptz not null,
+  open numeric(49, 0) not null,
+  high numeric(49, 0) not null,
+  low numeric(49, 0) not null,
+  close numeric(49, 0) not null,
+  zero_for_one_swaps int not null,
+  zero_for_one_in numeric not null,
+  zero_for_one_out numeric not null,
+  one_for_zero_swaps int not null,
+  one_for_zero_in numeric not null,
+  one_for_zero_out numeric not null,
+  primary key (manager, pool_id, hour)
+);
+
+-- The migration's view also adds the hours still being collected; MAKO reads the columns, not where they come from.
+create view indexer.v4_pool_hours_all as select * from indexer.v4_pool_hours;
+
+create table indexer.nft_days (
+  contract text not null,
+  day date not null,
+  floor_wei numeric(78, 0),
+  owners int,
+  listed_count int,
+  listed_capped bool,
+  total_supply numeric(78, 0),
+  -- Null when the day's mint rows are not all stored.
+  mints numeric(78, 0),
+  primary key (contract, day)
+);

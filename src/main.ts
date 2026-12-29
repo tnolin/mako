@@ -2,6 +2,7 @@ import { buttonTargets } from "./announcements"
 import { buildDeps } from "./app"
 import { connect, migrate } from "./db"
 import { startDexChecks } from "./delivery/dex-checks"
+import { drain } from "./delivery/drain"
 import { createNotify } from "./delivery/notices"
 import { initCursor, nftCutoff, startPoller } from "./delivery/poller"
 import { startRetention } from "./delivery/retention"
@@ -213,10 +214,9 @@ const shutdown = async () => {
   if (stopping) return
   stopping = true
   log("info", "shutting down")
-  stopPoller()
+  const loops = [stopPoller(), stopSender()]
   stopDexChecks()
   stopReminders()
-  stopSender()
   stopPrices()
   stopRetention()
   clearInterval(heartbeatTimer)
@@ -225,6 +225,9 @@ const shutdown = async () => {
   await bot.stop().catch(() => {})
   server.closeAllConnections()
   server.close()
+  // A send that is not recorded before the database closes is sent again after the restart. The limit leaves
+  // time for the rest of the shutdown within the service's 20 s stop timeout.
+  await drain(loops, 10_000)
   await sql.end({ timeout: 5 })
   await reporter.flush(2000)
   process.exit(0)

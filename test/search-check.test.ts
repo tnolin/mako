@@ -17,8 +17,8 @@ const BACKDOOR = "0x48041f42f403dbb5def3da39f03f444fdf89c3b2"
 const bad = (verdict = "honeypot") => ({ dangerous: true, verdict })
 const ok = { dangerous: false, verdict: "ok" }
 const unknown = { dangerous: null, verdict: "unknown" }
-const line = (ca: string, label = "Honeypot") =>
-  `🚨 <b>WARNING:</b> This token was flagged as <b>${label}</b> by <a href="https://www.hyb.ag/token/${ca}">HyperBloom</a>.`
+const line = (label = "Honeypot") =>
+  `🚨 <b>WARNING:</b> This token was flagged as <b>${label}</b> by <a href="https://docs.hyb.ag/trading/token-check#the-labels">HyperBloom</a>.`
 
 /** The real client over a fetch that answers after `ms`. */
 const slowCheck = (
@@ -134,29 +134,29 @@ describe("lookups with the token check", () => {
   ])("warns on a %s verdict as %s, without Chart (synthetic)", async (verdict, label) => {
     answers[BAD] = bad(verdict)
     await h.text(`/t ${BAD}`)
-    expect(card().text).toContain(line(BAD, label))
+    expect(card().text).toContain(line(label))
     expect(card().buttons).toEqual(["Watch", "Refresh", "Explorer"])
   })
 
   it("puts the warning above CA, after the stats (synthetic)", async () => {
     await h.text(`/t ${BAD}`)
     const lines = card().text.split("\n")
-    const at = lines.indexOf(line(BAD))
-    expect(lines.slice(at - 1, at + 3)).toEqual(["", line(BAD), "", `CA   <code>${BAD}</code>`])
+    const at = lines.indexOf(line())
+    expect(lines.slice(at - 1, at + 3)).toEqual(["", line(), "", `CA   <code>${BAD}</code>`])
     expect(lines[at - 2]).toContain("volume")
   })
 
   it("warns on a launchpad token's card, without Trade (synthetic)", async () => {
     await insertEvents(sql, [launch({ token: BAD, ticker: "MIM", name: "Mim" })])
     await h.text(`/t ${BAD}`)
-    expect(card().text).toContain(`${line(BAD)}\n\nCA   <code>${BAD}</code>`)
+    expect(card().text).toContain(`${line()}\n\nCA   <code>${BAD}</code>`)
     expect(card().buttons).toEqual(["Watch", "Refresh", "Explorer"])
   })
 
   it("puts the warning before the same-name warning (synthetic)", async () => {
     await verify(SAFE)
     await h.text(`/t ${BAD}`)
-    expect(card().text).toContain(`${line(BAD)}\n\n<b>⚠ SAME`)
+    expect(card().text).toContain(`${line()}\n\n<b>⚠ SAME`)
   })
 
   it("keeps only the backdoor warning on a token that has one (synthetic)", async () => {
@@ -200,12 +200,12 @@ describe("lookups with the token check", () => {
     boot()
     await h.text(`/t ${BAD}`)
     expect(h.calls).toEqual([])
-    await later(() => expect(card().text).toContain(line(BAD)))
+    await later(() => expect(card().text).toContain(line()))
   })
 
   it("warns on Refresh (synthetic)", async () => {
     await h.tap(`tr:${BAD}`)
-    expect(card().text).toContain(line(BAD))
+    expect(card().text).toContain(line())
     expect(card().buttons).toEqual(["Watch", "Refresh", "Explorer"])
   })
 
@@ -214,7 +214,7 @@ describe("lookups with the token check", () => {
     boot()
     await h.text(`/start t_${BAD}`)
     await later(() => expect(h.calls.filter((c) => c.method === "sendMessage")).toHaveLength(2))
-    expect(h.calls.find((c) => c.method === "sendMessage")!.payload.text).toContain(line(BAD))
+    expect(h.calls.find((c) => c.method === "sendMessage")!.payload.text).toContain(line())
   })
 
   it("never warns about or checks a verified token (synthetic)", async () => {

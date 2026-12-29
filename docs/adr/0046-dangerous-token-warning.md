@@ -14,7 +14,7 @@ Lookup cards and pick lists use the same check and the same kept answers as PUMP
 
 | Where | A dangerous token |
 | --- | --- |
-| Lookup card | `🚨 WARNING: This token was flagged as <label> by HyperBloom.` above `CA`, before a same-name warning. The name links to the token's HyperBloom page. No Trade or Chart button |
+| Lookup card | `🚨 WARNING: This token was flagged as <label> by HyperBloom.` above `CA`, before a same-name warning. The name links to HyperBloom's [explanation of the labels](https://docs.hyb.ag/trading/token-check#the-labels). No Trade or Chart button |
 | Pick list | Listed last, by volume among themselves, with `🚨` and the label in place of the volume |
 
 | `verdict` | Label |

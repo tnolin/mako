@@ -7,6 +7,7 @@ import type { NftState } from "../nft/state"
 import type { Images } from "../platforms/telegram/images"
 import type { ReadSqrtPrice } from "../pool"
 import type { Prices } from "../prices"
+import type { History } from "../stats/money"
 import type { CheckToken } from "../token-check"
 
 export type BotDeps = {
@@ -32,6 +33,8 @@ export type BotDeps = {
   chain?: ChainReader
   /** Telegram user id of the operator, who adds and confirms upcoming launches. Absent: those commands are off. */
   operatorId?: number
+  /** ETH/USD history for /stats. Absent: read from Kraken. Tests set it. */
+  ethHistory?: History
   /** Unix seconds; tests set it. */
   now?: () => number
   /** Wait between checks for the bot's channel admin rights (tests use 1). */

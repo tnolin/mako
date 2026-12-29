@@ -22,6 +22,7 @@ MAKO reads launches, trades, mints and sales from the chain, as normalized event
 | [`src/rules`](src/rules) | Turns launchpad events and pool swaps into token alerts: NEW TOKEN, BONDING, PUMPING, BONDED, DEV SELL, BIG BUY/SELL, MCAP TARGET |
 | [`src/nft`](src/nft) | Collection state, mint and market rules, watches, mint reminders, OpenSea item reads |
 | [`src/delivery`](src/delivery) | Routing, queue, per-chat throttling, overflow summaries, admin notices |
+| [`src/stats`](src/stats) | `/stats` charts: figures, queries and the image renderer |
 | [`src/menus`](src/menus) | Button screens: menu, Tokens, NFTs, cards, watched and muted lists, alert settings, groups and channels |
 | [`src/platforms/telegram`](src/platforms/telegram) | grammY bot, HTML rendering, sending |
 | [`scripts/deploy`](scripts/deploy) | systemd units, Caddy, backups for a single VPS |
@@ -123,6 +124,7 @@ Each alert can be turned off, and its image hidden, in My alerts. MCAP TARGET ha
 | `/watch <token or collection> [mcap]` | Watches a token or an NFT collection by name, `$TICKER` or address, with an optional market cap target for a token. Group admins can use it for the group. |
 | `/nft <collection> [1h\|24h\|7d\|30d]` | Shows a collection's card with its sales over the chosen window (default 24h). |
 | `/nft <collection> <id>` | Looks up one NFT. |
+| `/stats [name] [chart] [24h\|7d\|30d\|90d]` | Sends a chart of Ink, all tokens or NFTs, a launchpad, a token or a collection (default 30d). Its buttons change the chart; in a group, only for the person who asked. |
 | `/setup` | Makes the topic or chat where it runs the default for alerts; topics set with `/route` keep their alerts (group admins). |
 | `/route` | Picks which alerts go to the topic where it runs (group admins). |
 

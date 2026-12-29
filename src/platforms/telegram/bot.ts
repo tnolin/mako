@@ -11,6 +11,7 @@ import { registerLive } from "../../menus/live"
 import { registerMain } from "../../menus/main"
 import { registerNft } from "../../menus/nft"
 import { registerStart } from "../../menus/start"
+import { registerStats } from "../../menus/stats"
 import { registerToken } from "../../menus/token"
 import { registerUpcoming } from "../../menus/upcoming"
 import { registerVerify } from "../../menus/verify"
@@ -22,6 +23,7 @@ export const KNOWN_COMMANDS = [
   "menu",
   "t",
   "nft",
+  "stats",
   "watch",
   "alerts",
   "setup",
@@ -58,6 +60,7 @@ export function createBot(deps: BotDeps & { token: string; botInfo?: UserFromGet
   registerMain(bot, deps)
   registerLists(bot, deps)
   registerNft(bot, deps)
+  registerStats(bot, deps)
   registerWatchlist(bot, deps)
   registerWatches(bot, deps)
   registerAlerts(bot, deps)

@@ -25,6 +25,7 @@ describe("lookup", () => {
       name: "Inku Le Cat",
       ticker: "INKU",
       pool: "0x3f3581f9e9cb7480cc335309481d7edaa20f3320847a52875bfe51bf111dee8a",
+      priceUsd: 0.0006143,
       mcap: 608155,
       liquidity: 377934.57,
       volume24h: 1197666.7,

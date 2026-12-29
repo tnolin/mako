@@ -23,6 +23,8 @@ export type DexToken = {
   ticker: string
   /** Pool address or v4 pool id. */
   pool: string
+  /** USD per whole token. */
+  priceUsd: number | null
   /** Market cap in USD, or the fully diluted value when there is no market cap. */
   mcap: number | null
   liquidity: number | null
@@ -105,6 +107,7 @@ function parsePool(v: unknown): DexToken | null {
     name: clean(str(base.name), 64) || ticker,
     ticker,
     pool,
+    priceUsd: amount(Number(p.priceUsd)) || null,
     mcap: amount(p.marketCap) ?? amount(p.fdv),
     liquidity: amount(obj(p.liquidity).usd),
     volume24h: amount(volume.h24),

@@ -3,6 +3,7 @@ import type { Button, Payload } from "./cards/card"
 import type { Sql } from "./db"
 import { escapeHtml } from "./format"
 import type { BotDeps } from "./menus/deps"
+import { tradeUrl } from "./platforms/telegram/render"
 import { PRIORITY } from "./settings"
 import { type Upcoming, xHandle } from "./upcoming"
 import type { Names } from "./verified"
@@ -60,7 +61,8 @@ export function liveButtons(
         ? `${deps.linksBase}/n/c/${v.openseaSlug}`
         : `${deps.linksBase}/n/a/${u.nft}`,
     })
-  if (u.token) first.push({ text: "Token", url: `${deps.linksBase}/t/${u.token}` })
+  if (u.token)
+    first.push({ text: "Token", url: tradeUrl(deps.linksBase, u.token, undefined, true) })
   const second: Button[] = [{ text: "Official X", url: u.xUrl }]
   if (u.website) second.push({ text: "Website", url: u.website })
   return [first, second]

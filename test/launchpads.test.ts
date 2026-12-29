@@ -43,14 +43,14 @@ it("ink.fun links to its home page for the launchpad link", () => {
 
 it("tradeTarget routes an ink.fun token to ink.fun", () => {
   const lps = new TokenLaunchpads([[CA, "inkfun"]])
-  expect(tradeTarget(lps, { INKYPUMP_REF_CODE: "MAKO" })(CA)).toBe(
+  expect(tradeTarget(lps, { INKYPUMP_REF_CODE: "MAKO" })(CA, true)).toBe(
     `https://ink.fun/token/57073/${CA}`,
   )
 })
 
-it("tradeTarget sends a token it doesn't know to its DexScreener page", () => {
+it("tradeTarget sends a token it doesn't know to HyperBloom", () => {
   expect(tradeTarget(new TokenLaunchpads(), { INKYPUMP_REF_CODE: "MAKO" })(CA)).toBe(
-    `https://dexscreener.com/ink/${CA}`,
+    `https://www.hyb.ag/token/${CA}`,
   )
 })
 
@@ -69,9 +69,11 @@ it("Tsunami links to its home page for the launchpad link", () => {
   expect(referralLink("tsunami", { INKYPUMP_REF_CODE: "MAKO" })).toBe("https://tsunami.trade")
 })
 
-it("tradeTarget routes a Tsunami token to Tsunami", () => {
+it("tradeTarget routes a Tsunami token to Tsunami from NEW TOKEN", () => {
   const lps = new TokenLaunchpads([[CA, "tsunami"]])
-  expect(tradeTarget(lps, { INKYPUMP_REF_CODE: "MAKO" })(CA)).toBe(`https://tsunami.trade/t/${CA}`)
+  expect(tradeTarget(lps, { INKYPUMP_REF_CODE: "MAKO" })(CA, true)).toBe(
+    `https://tsunami.trade/t/${CA}`,
+  )
 })
 
 it("Hookit trade link is the plain token page", () => {
@@ -85,9 +87,9 @@ it("Hookit links to its home page for the launchpad link", () => {
   expect(referralLink("hookit", { INKYPUMP_REF_CODE: "MAKO" })).toBe("https://www.hookit.fun")
 })
 
-it("tradeTarget routes a Hookit token to Hookit", () => {
+it("tradeTarget routes a Hookit token to Hookit from NEW TOKEN", () => {
   const lps = new TokenLaunchpads([[CA, "hookit"]])
-  expect(tradeTarget(lps, { INKYPUMP_REF_CODE: "MAKO" })(CA)).toBe(
+  expect(tradeTarget(lps, { INKYPUMP_REF_CODE: "MAKO" })(CA, true)).toBe(
     `https://www.hookit.fun/token/${CA}`,
   )
 })
@@ -101,9 +103,9 @@ it("Chimera trade link is the home page for every token", () => {
   expect(tradeLink("chimera", CA, {})).toBe(home)
 })
 
-it("tradeTarget routes a Chimera token to Chimera", () => {
+it("tradeTarget routes a Chimera token to Chimera from NEW TOKEN", () => {
   const lps = new TokenLaunchpads([[WIRED_TOKEN, "chimera"]])
-  expect(tradeTarget(lps, {})(WIRED_TOKEN)).toBe("https://www.chimeras.ink/")
+  expect(tradeTarget(lps, {})(WIRED_TOKEN, true)).toBe("https://www.chimeras.ink/")
 })
 
 it("Chimera has no referral program", () => {
@@ -124,7 +126,7 @@ it("the README lists NFTX and the new alert lines", () => {
     "- **NFTX:** collections with an NFTX market on Ink: pool price, sales, listings and auctions. View and Buy buttons open NFTX for these.",
   )
   expect(lines).toContain(
-    "- **Chimera:** new Chimera-404 collections, and trades of each collection's token from launch. Trade buttons open Chimera's home page.",
+    "- **Chimera:** new Chimera-404 collections, and trades of each collection's token from launch. Trade buttons open HyperBloom.",
   )
   const row = (name: string) => lines.find((l) => l.startsWith(`| ${name} |`)) ?? ""
   expect(row("NEW TOKEN")).toContain(" Chimera launches are announced by NEW COLLECTION instead. |")
@@ -154,9 +156,11 @@ it("Sentry links to its home page for the launchpad link", () => {
   expect(referralLink("sentrylauncher", {})).toBe("https://www.sentry.trading")
 })
 
-it("tradeTarget routes a Sentry token to Sentry", () => {
+it("tradeTarget routes a Sentry token to Sentry from NEW TOKEN", () => {
   const lps = new TokenLaunchpads([[CA, "sentrylauncher"]])
-  expect(tradeTarget(lps, {})(CA)).toBe(`https://www.sentry.trading/tokens?chain=ink&token=${CA}`)
+  expect(tradeTarget(lps, {})(CA, true)).toBe(
+    `https://www.sentry.trading/tokens?chain=ink&token=${CA}`,
+  )
 })
 
 it("the README lists Sentry and its NEW TOKEN rule", () => {

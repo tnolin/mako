@@ -8,6 +8,8 @@ export type Launchpad = {
   referralUrl: (code?: string) => string
   /** A token's links arrive in a `launchpad.details` event after its launch. */
   linksAfterLaunch?: true
+  /** Every Trade button of its tokens opens the launchpad, not only marked links. */
+  tradesOnLaunchpad?: true
 }
 
 /** How long after its launch an alert may wait for its token's links, where they arrive after the launch. */
@@ -27,6 +29,7 @@ export const LAUNCHPADS = {
       code
         ? `https://inkypump.com/ink/join/${encodeURIComponent(code)}`
         : "https://inkypump.com/ink",
+    tradesOnLaunchpad: true,
   },
   inkfun: {
     name: "ink.fun",
@@ -34,6 +37,7 @@ export const LAUNCHPADS = {
     refParam: null,
     refEnv: null,
     referralUrl: () => "https://ink.fun",
+    tradesOnLaunchpad: true,
   },
   tsunami: {
     name: "Tsunami",
@@ -109,22 +113,41 @@ export function tradeLink(
   return url.href
 }
 
-/** The key and name of a card for a token that is on no supported launchpad. DexScreener has no referral code. */
+/** The key and name of a card for a token that is on no supported launchpad. */
 export const DEXSCREENER = "dexscreener"
-export const dexScreenerUrl = (ca: string): string => `https://dexscreener.com/ink/${ca}`
+
+const HYPERBLOOM = {
+  refParam: "ref",
+  refEnv: "HYPERBLOOM_REF_CODE",
+  referralUrl: () => "https://www.hyb.ag",
+}
+
+export const hyperBloomUrl = (
+  ca: string,
+  env: Record<string, string | undefined> = process.env,
+): string => withReferral(`${HYPERBLOOM.referralUrl()}/token/${ca}`, env)
 
 /**
- * The Trade redirect's target: each token's trade page on its own launchpad, from the in-memory map, so the
- * redirect never reads the database. A token the map doesn't hold goes to its DexScreener page.
+ * Query parameter that makes the redirect open the launchpad, for a token that has just launched: the links on NEW
+ * TOKEN alerts and go-live cards. The redirect reads no database, so the link itself has to carry it.
+ */
+export const NEW_TOKEN_MARK = "new"
+
+/**
+ * The Trade and Chart redirect's target. Marked links, and tokens of a `tradesOnLaunchpad` launchpad, open the
+ * token's launchpad; everything else opens HyperBloom. The launchpad comes from the in-memory map, so the redirect
+ * never reads the database.
  */
 export function tradeTarget(
-  launchpads: TokenLaunchpads,
+  launchpads: Pick<TokenLaunchpads, "get">,
   env: Record<string, string | undefined> = process.env,
   list: Record<string, Launchpad> = LAUNCHPADS,
-): (ca: string) => string {
-  return (ca) => {
+): (ca: string, newToken?: boolean) => string {
+  return (ca, newToken = false) => {
     const key = launchpads.get(ca)
-    return key ? tradeLink(key, ca, env, list) : dexScreenerUrl(ca)
+    return key && (newToken || list[key]?.tradesOnLaunchpad)
+      ? tradeLink(key, ca, env, list)
+      : hyperBloomUrl(ca, env)
   }
 }
 
@@ -137,7 +160,7 @@ export function referralLink(
   return lp.referralUrl((lp.refEnv && env[lp.refEnv]) || undefined)
 }
 
-/** The link with the referral code added, when it leads to a launchpad that has a code set; else unchanged. */
+/** The link with the referral code added, when it leads to a launchpad or HyperBloom and a code is set; else unchanged. */
 export function withReferral(
   link: string,
   env: Record<string, string | undefined> = process.env,
@@ -146,7 +169,7 @@ export function withReferral(
   if (!URL.canParse(link)) return link
   const url = new URL(link)
   const host = (u: string) => new URL(u).hostname.replace(/^www\./, "")
-  for (const lp of Object.values(list)) {
+  for (const lp of [...Object.values(list), HYPERBLOOM]) {
     const code = lp.refEnv ? env[lp.refEnv] : undefined
     if (!code || !lp.refParam || host(url.href) !== host(lp.referralUrl())) continue
     url.searchParams.set(lp.refParam, code)

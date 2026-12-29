@@ -10,7 +10,7 @@ import { connect, isLocal, type Sql } from "../src/db"
 import { createViewer } from "../src/delivery/viewer"
 import { eventsAfter, maxEventId, tokenLaunchpads } from "../src/history"
 import { knownHandles } from "../src/known-wallets"
-import { TokenLaunchpads, tradeTarget } from "../src/launchpads"
+import { NEW_TOKEN_MARK, TokenLaunchpads, tradeTarget } from "../src/launchpads"
 import { type Logger, log } from "../src/log"
 import type { BotDeps } from "../src/menus/deps"
 import { loadNftState } from "../src/nft/state"
@@ -190,7 +190,7 @@ async function replay(
   }
 }
 
-function print(c: Call, linksBase: string, target: (ca: string) => string): Printed {
+function print(c: Call, linksBase: string, target: ReturnType<typeof tradeTarget>): Printed {
   const p = c.payload
   const rows = p.reply_markup?.inline_keyboard as
     | { text: string; url?: string; callback_data?: string }[][]
@@ -209,7 +209,12 @@ function print(c: Call, linksBase: string, target: (ca: string) => string): Prin
             r.map((b) => ({
               ...b,
               ...(b.url?.startsWith(prefix)
-                ? { trade_target: target(b.url.slice(prefix.length).split("?")[0]!) }
+                ? {
+                    trade_target: target(
+                      b.url.slice(prefix.length).split("?")[0]!,
+                      new URL(b.url).searchParams.has(NEW_TOKEN_MARK),
+                    ),
+                  }
                 : {}),
             })),
           ),

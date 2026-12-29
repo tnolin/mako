@@ -101,7 +101,7 @@ install -m 0600 -o root -g root /dev/null /etc/ink/mako.env
 
 `INDEXER_SOURCES` is a comma-separated list of the platforms the indexer follows. Empty means every platform the release knows; the names are listed in ink-indexer's `.env.example`.
 
-`/etc/ink/mako.env`: `DATABASE_URL=postgres:///ink`, `PGHOST=/var/run/postgresql`, `PGUSER=mako`, `TELEGRAM_BOT_TOKEN=…`, `INKYPUMP_REF_CODE=…`, `LINKS_BASE_URL=https://go.makobot.xyz`, `OPENSEA_API_KEY=…`, `SENTRY_DSN=…`, `SENTRY_RELEASE=…`, and `HYPERBLOOM_API_KEY=…` for the token check before PUMPING alerts.
+`/etc/ink/mako.env`: `DATABASE_URL=postgres:///ink`, `PGHOST=/var/run/postgresql`, `PGUSER=mako`, `TELEGRAM_BOT_TOKEN=…`, `INKYPUMP_REF_CODE=…`, `HYPERBLOOM_REF_CODE=…`, `LINKS_BASE_URL=https://go.makobot.xyz`, `OPENSEA_API_KEY=…`, `SENTRY_DSN=…`, `SENTRY_RELEASE=…`, and `HYPERBLOOM_API_KEY=…` for the token check before PUMPING alerts.
 
 `OPENSEA_API_KEY` is the same key as the indexer's: the bot's NFT card and Trending list spend the indexer's shared request budget through `indexer.opensea_take` and `indexer.opensea_block`, which `grants.sql` (step 7) grants to the `mako` role with `EXECUTE` only. Without a key those screens say details are unavailable. Optional: `OPERATOR_TELEGRAM_ID` (the Telegram user id that may add and confirm upcoming launches, verify addresses, link wallets to X handles with `/kol add <@handle> <address>` and `/kol remove <address|@handle>`, and send announcements; empty turns those commands off), `NFT_ALERTS_SINCE` (Unix seconds; NFT events with an earlier block time never alert, and the default is the time the bot first ran with NFT rules) and `BUTTON_COLOURS=0` (alert switches read `: on` and `: off` instead of showing green).
 

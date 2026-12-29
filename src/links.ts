@@ -2,6 +2,7 @@ import { createServer, type Server } from "node:http"
 import { logAction } from "./actions"
 import type { Sql } from "./db"
 import type { ChatType } from "./delivery/recipients"
+import { NEW_TOKEN_MARK } from "./launchpads"
 import type { Logger } from "./log"
 import { NFTX_HOME, NFTX_INK } from "./nft/nftx"
 
@@ -69,13 +70,13 @@ function parseTarget(target: string | undefined): URL | null {
 export const MAX_CLICK_WRITES = 20
 
 /**
- * GET /t/<CA>?d=<delivery uuid> → 302 to the launchpad with the referral code. GET /inkypump → 302 to
+ * GET /t/<CA>?d=<delivery uuid>[&new=1] → 302 to the token's trade page, on its launchpad or HyperBloom. GET /inkypump → 302 to
  * the launchpad's referral join page. GET /n/c/<slug>, /n/s/<slug>, /n/i/<CA>/<id> and /n/a/<CA> → 302 to
  * the OpenSea page; GET /n/x/<slug> and /n/xi/<slug>/<id> → the NFTX page; GET /p/opensea, /p/chimera and /p/nftx → the platforms. The response never waits on the database; the click is logged
  * afterwards. IPs and user agents are never stored.
  */
 export function createLinkServer(deps: {
-  target: (ca: string) => string
+  target: (ca: string, newToken: boolean) => string
   join: () => string
   onClick: (ca: string | null, deliveryId: string | null) => Promise<void>
   /** An NFT page click: the slug or contract and the delivery. */
@@ -149,7 +150,10 @@ export function createLinkServer(deps: {
       return
     }
     const ca = m ? m[1]!.toLowerCase() : null
-    const to = nft?.to ?? platform ?? (ca ? deps.target(ca) : deps.join())
+    const to =
+      nft?.to ??
+      platform ??
+      (ca ? deps.target(ca, url.searchParams.has(NEW_TOKEN_MARK)) : deps.join())
     res.writeHead(302, { location: to, "cache-control": "no-store" }).end()
     if (BOT_UA.test(req.headers["user-agent"] ?? "")) return
     const d = url.searchParams.get("d")

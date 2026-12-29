@@ -116,7 +116,16 @@ export function tradeLink(
 /** The key and name of a card for a token that is on no supported launchpad. */
 export const DEXSCREENER = "dexscreener"
 
-export const hyperBloomUrl = (ca: string): string => `https://www.hyb.ag/token/${ca}`
+const HYPERBLOOM = {
+  refParam: "ref",
+  refEnv: "HYPERBLOOM_REF_CODE",
+  referralUrl: () => "https://www.hyb.ag",
+}
+
+export const hyperBloomUrl = (
+  ca: string,
+  env: Record<string, string | undefined> = process.env,
+): string => withReferral(`${HYPERBLOOM.referralUrl()}/token/${ca}`, env)
 
 /**
  * Query parameter that makes the redirect open the launchpad, for a token that has just launched: the links on NEW
@@ -138,7 +147,7 @@ export function tradeTarget(
     const key = launchpads.get(ca)
     return key && (newToken || list[key]?.tradesOnLaunchpad)
       ? tradeLink(key, ca, env, list)
-      : hyperBloomUrl(ca)
+      : hyperBloomUrl(ca, env)
   }
 }
 
@@ -151,7 +160,7 @@ export function referralLink(
   return lp.referralUrl((lp.refEnv && env[lp.refEnv]) || undefined)
 }
 
-/** The link with the referral code added, when it leads to a launchpad that has a code set; else unchanged. */
+/** The link with the referral code added, when it leads to a launchpad or HyperBloom and a code is set; else unchanged. */
 export function withReferral(
   link: string,
   env: Record<string, string | undefined> = process.env,
@@ -160,7 +169,7 @@ export function withReferral(
   if (!URL.canParse(link)) return link
   const url = new URL(link)
   const host = (u: string) => new URL(u).hostname.replace(/^www\./, "")
-  for (const lp of Object.values(list)) {
+  for (const lp of [...Object.values(list), HYPERBLOOM]) {
     const code = lp.refEnv ? env[lp.refEnv] : undefined
     if (!code || !lp.refParam || host(url.href) !== host(lp.referralUrl())) continue
     url.searchParams.set(lp.refParam, code)

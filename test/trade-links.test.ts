@@ -1,7 +1,13 @@
 import type { AddressInfo } from "node:net"
 import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import type { Card } from "../src/cards/card"
-import { DEXSCREENER, LAUNCHPADS, TokenLaunchpads, tradeTarget } from "../src/launchpads"
+import {
+  DEXSCREENER,
+  LAUNCHPADS,
+  TokenLaunchpads,
+  tradeTarget,
+  withReferral,
+} from "../src/launchpads"
 import { createLinkServer } from "../src/links"
 import { tokenKb } from "../src/menus/token"
 import { alertKeyboard } from "../src/platforms/telegram/render"
@@ -154,4 +160,35 @@ it.each([
 it("a misspelled mark counts as none", async () => {
   launchpad = "hookit"
   expect(await opens(`${base}/t/${CA}?News=1&NEW=1`)).toBe(HYPERBLOOM)
+})
+
+describe("the HyperBloom referral code", () => {
+  const env = { INKYPUMP_REF_CODE: "MAKO", HYPERBLOOM_REF_CODE: "test code&x" }
+  const tagged = `${HYPERBLOOM}?ref=test+code%26x`
+  const open = (key: string | undefined, newToken?: boolean) =>
+    tradeTarget(new TokenLaunchpads(key ? [[CA, key]] : []), env)(CA, newToken)
+
+  it("is on every Trade and Chart redirect that opens HyperBloom", () => {
+    for (const key of [undefined, "tsunami", "hookit", "chimera", "sentrylauncher", "nope"]) {
+      expect(open(key)).toBe(tagged)
+    }
+  })
+
+  it("leaves launchpad links as they are", () => {
+    expect(open("inkypump")).toBe(LAUNCHPAD_PAGE.inkypump)
+    expect(open("inkfun")).toBe(LAUNCHPAD_PAGE.inkfun)
+    expect(open("hookit", true)).toBe(LAUNCHPAD_PAGE.hookit)
+  })
+
+  it.each([{}, { HYPERBLOOM_REF_CODE: "" }])("is left out when not set (%o)", (unset) => {
+    expect(tradeTarget(new TokenLaunchpads(), unset)(CA)).toBe(HYPERBLOOM)
+  })
+
+  it("is added to HyperBloom links in announcements, and not to its other hosts", () => {
+    expect(withReferral(HYPERBLOOM, env)).toBe(tagged)
+    expect(withReferral("https://hyb.ag/", env)).toBe("https://hyb.ag/?ref=test+code%26x")
+    expect(withReferral(HYPERBLOOM, {})).toBe(HYPERBLOOM)
+    const docs = "https://docs.hyperbloom.xyz/api-reference/token-check"
+    expect(withReferral(docs, env)).toBe(docs)
+  })
 })

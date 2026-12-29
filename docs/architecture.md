@@ -279,9 +279,9 @@ The bot owns the `bot` schema in the same Postgres as the indexer. It reads `ind
 
 ## Links and referrals
 
-Outbound trade and marketplace links carry referral codes where the platform offers one (InkyPump). ink.fun, Tsunami, Hookit and Sentry links are plain. Chimera links are plain too and open its home page, since it has no public token pages. HyperBloom links are plain.
+Outbound trade and marketplace links carry referral codes where the platform offers one (InkyPump and HyperBloom). ink.fun, Tsunami, Hookit and Sentry links are plain. Chimera links are plain too and open its home page, since it has no public token pages.
 
-- Trade and Chart buttons open `go.makobot.xyz/t/<address>`, which redirects to the launchpad or to `www.hyb.ag/token/<address>` (ADR 0044). A link that carries `new=1` (NEW TOKEN alerts and go-live cards) opens the launchpad. InkyPump links carry `?ref=<code>`, which tags the visitor.
+- Trade and Chart buttons open `go.makobot.xyz/t/<address>`, which redirects to the launchpad or to `www.hyb.ag/token/<address>` (ADR 0044). A link that carries `new=1` (NEW TOKEN alerts and go-live cards) opens the launchpad. InkyPump and HyperBloom links carry `?ref=<code>`, which tags the visitor, when `INKYPUMP_REF_CODE` or `HYPERBLOOM_REF_CODE` is set.
 - The Tokens screen links the launchpad through `go.makobot.xyz/inkypump`, which redirects to the launchpad's referral join page.
 - NFT buttons (View, Recent sales, the NFT card) open OpenSea through `go.makobot.xyz/n/…`. OpenSea links carry no referral code. NFTX cards open the NFTX page through `go.makobot.xyz/n/x/<slug>` and `go.makobot.xyz/n/xi/<slug>/<id>`, or `go.makobot.xyz/p/nftx` when a card has no slug. The NFTs screen links OpenSea and NFTX through `go.makobot.xyz/p/…`.
 - A launch announced by name has a short link, `go.makobot.xyz/<slug>`, which redirects to the bot's watch link for it. The slugs are held in memory and refreshed every minute.

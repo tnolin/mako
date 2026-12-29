@@ -22,5 +22,5 @@ Trade opened the token on its launchpad, and Chart opened DexScreener. HyperBloo
 ## Consequences
 
 - A button on a message sent before this change has no mark. A NEW TOKEN one for a Tsunami, Hookit or Sentry token opens HyperBloom.
-- HyperBloom links carry no referral code.
+- HyperBloom links carry `?ref=<code>` when `HYPERBLOOM_REF_CODE` is set, on redirects and in announcements, and are plain otherwise. The code is not in the repository.
 - A go-live card announces a token that has just launched, so its Token button follows the NEW TOKEN row.

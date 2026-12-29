@@ -443,10 +443,17 @@ function body(c: Chart): string {
       const top = c.head.big ? 130 : 84
       const step = Math.min(56, Math.floor((556 - top) / c.rows.length))
       const max = Math.max(...c.rows.map((r) => r.value))
+      // The longest bar gives way until every value ends 12 px before its address.
+      const longest = Math.min(
+        250,
+        ...c.rows
+          .filter((r) => r.ca && r.value > 0)
+          .map((r) => ((R - width(r.ca!, 20) - 12 - width(r.text, 25) - 262) * max) / r.value),
+      )
       return c.rows
         .map((r, i) => {
           const y = top + i * step
-          const bw = max > 0 ? Math.max((r.value / max) * 250, 6) : 6
+          const bw = max > 0 ? Math.max((r.value / max) * longest, 6) : 6
           // A short address is never cut; it fits at a smaller size.
           const isAddress = r.label.startsWith("0x")
           const size = isAddress ? 23 : 27

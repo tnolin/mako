@@ -354,3 +354,54 @@ describe("small prices", () => {
     expect(found).toEqual(lines)
   })
 })
+
+describe("ranking values", () => {
+  const inkWidth = async (text: string, size: number) => {
+    const one = `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="80"><text x="10" y="54" font-family="Inter" font-size="${size}">${text}</text></svg>`
+    const { info } = await sharp(Buffer.from(one))
+      .png()
+      .trim()
+      .toBuffer({ resolveWithObject: true })
+    return info.width
+  }
+  const ranking = (rows: [number, string][]) =>
+    svgOf({
+      type: "rank",
+      head,
+      rows: rows.map(([value, text], i) => ({
+        label: "WIRED",
+        value,
+        text,
+        ca: "0xc7d2…006c",
+        verified: i === 0,
+      })),
+    })
+  const bars = (svg: string) =>
+    [...svg.matchAll(/<rect x="250" y="\d+" width="([\d.]+)"/g)].map((m) => Number(m[1]))
+
+  it.each([
+    [[249_324, "+249,324%"]],
+    [[12_345_678, "+12,345,678%"]],
+    [[123_400_000, "$123.4M"]],
+    [[12_345, "12,345 wNVDAx"]],
+  ] as [[number, string]][])("keep %o clear of its address (synthetic)", async ([top, text]) => {
+    const svg = ranking([
+      [top, text],
+      [top / 2, text],
+    ])
+    const [first, second] = bars(svg)
+    // One scale for every bar.
+    expect(second! / first!).toBeCloseTo(0.5, 2)
+    const address = 766 - (await inkWidth("0xc7d2…006c", 20))
+    const drawn = await inkWidth(text, 25)
+    for (const bar of [first!, second!]) expect(262 + bar + drawn).toBeLessThanOrEqual(address - 10)
+  })
+
+  it("leave bars that already fit as they were (synthetic)", () => {
+    const svg = ranking([
+      [4145, "+4,145%"],
+      [1100, "+1,100%"],
+    ])
+    expect(bars(svg)).toEqual([250, 66.3])
+  })
+})

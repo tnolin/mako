@@ -4,6 +4,8 @@ Notable changes are listed here. The format follows [Keep a Changelog](https://k
 
 ## [Unreleased]
 
+## [0.20.0] - 2026-12-29
+
 ### Added
 
 - PUMPING alerts are no longer sent for tokens HyperBloom marks as dangerous, such as ones that can't be sold. Watched and verified tokens still send them.

@@ -8,6 +8,10 @@ Notable changes are listed here. The format follows [Keep a Changelog](https://k
 
 - PUMPING alerts are no longer sent for tokens HyperBloom marks as dangerous, such as ones that can't be sold. Watched and verified tokens still send them.
 
+### Changed
+
+- Watch and Remind me on cards in groups and channels now work without leaving the chat. People who haven't started MAKO are still taken to its DM.
+
 ### Upgrade
 
 - Add `HYPERBLOOM_API_KEY=<key>` to the bot's environment file to turn the token check on. Without it PUMPING alerts are sent unchecked.

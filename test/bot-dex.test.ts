@@ -112,7 +112,7 @@ describe("card for a token outside the supported launchpads", () => {
     await h.text(`/t ${INKU}`, { chat: group })
     expect(kbOf(h.last("sendMessage"))[0]![1]).toEqual({
       text: "Watch",
-      url: `https://t.me/makoinkbot?start=w_${INKU}`,
+      callback_data: `g:w_${INKU}`,
     })
   })
 

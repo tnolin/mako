@@ -199,7 +199,7 @@ export async function tokenCard(
 export function tokenKb(
   deps: Pick<BotDeps, "linksBase">,
   ca: string,
-  /** In a DM: a Watch button. Elsewhere: a deep link into the bot. */
+  /** In a DM: a Watch button showing the viewer's watch. Elsewhere: a pop-up button. */
   watch: { dm: true; watching: boolean } | { dm: false; botUsername: string },
   /** A DexScreener card's first button is Chart. */
   open: "Trade" | "Chart" = "Trade",
@@ -210,7 +210,7 @@ export function tokenKb(
       ...(warningOf(ca) ? [] : [link(open, tradeUrl(deps.linksBase, ca))]),
       watch.dm
         ? stateBtn({ on: watch.watching, off: "Watch", onText: "Watching" }, `w:${ca}`)
-        : link("Watch", `https://t.me/${watch.botUsername}?start=w_${ca}`),
+        : btn("Watch", `g:w_${ca}`),
     ],
     [btn("Refresh", `tr:${ca}`), link("Explorer", `https://explorer.inkonchain.com/token/${ca}`)],
   ]

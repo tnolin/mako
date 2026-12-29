@@ -51,7 +51,7 @@ export function liveButtons(
           data: `uw:${u.slug}`,
           ...(v.watching ? { on: true as const } : {}),
         }
-      : { text: "Watch", url: `https://t.me/${v.botUsername}?start=u_${u.slug}` },
+      : { text: "Watch", data: `g:u_${u.slug}` },
   ]
   if (u.nft)
     first.push({

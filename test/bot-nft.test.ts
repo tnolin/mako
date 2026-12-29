@@ -310,12 +310,12 @@ describe("collection card", () => {
     expect(watchBtn).toEqual({ text: "Watching", callback_data: `nws:${C}`, style: "success" })
   })
 
-  it("gives a group a deep link for Watch", async () => {
+  it("gives a group a pop-up Watch button", async () => {
     await boot(hornet())
     mkBot()
     await h.text("/nft ink-hornet", { chat: { id: -1001, type: "supergroup" } })
     const kb = kbOf(h.last("sendPhoto"))
-    expect(kb[1]![0]).toEqual({ text: "Watch", url: `https://t.me/makoinkbot?start=wn_${C}` })
+    expect(kb[1]![0]).toEqual({ text: "Watch", callback_data: `g:wn_${C}` })
   })
 
   it("lists recent sales 10 to a page, pages with Newer and Older, and Back returns to the card", async () => {

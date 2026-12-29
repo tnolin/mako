@@ -310,13 +310,13 @@ describe("token card", () => {
     expect(h.calls.filter((c) => c.method === "answerCallbackQuery")).toHaveLength(3)
   })
 
-  it("uses a deep link for Watch in groups", async () => {
+  it("gives a group a pop-up Watch button", async () => {
     await h.text(`/t ${A}`, { chat: { id: -1001, type: "supergroup", title: "G" }, thread: 4 })
     const m = h.last("sendPhoto")!
     expect(m.message_thread_id).toBe(4)
     expect(kbOf(m)[0]![1]).toEqual({
       text: "Watch",
-      url: `https://t.me/makoinkbot?start=w_${A}`,
+      callback_data: `g:w_${A}`,
     })
   })
 })

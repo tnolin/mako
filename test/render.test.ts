@@ -132,12 +132,12 @@ describe("renderCard", () => {
 })
 
 describe("alertKeyboard", () => {
-  it("gives groups and channels Trade (redirect) and Watch (deep link)", () => {
+  it("gives groups and channels Trade (redirect) and Watch (pop-up)", () => {
     expect(alertKeyboard(card, { ...ctx, chatType: "supergroup", deliveryId: "d-1" })).toEqual({
       inline_keyboard: [
         [
           { text: "Trade", url: `https://go.makobot.xyz/t/${CA}?d=d-1` },
-          { text: "Watch", url: `https://t.me/makoinkbot?start=w_${CA}` },
+          { text: "Watch", callback_data: `g:w_${CA}` },
         ],
       ],
     })

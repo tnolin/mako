@@ -237,7 +237,7 @@ describe("Confirm", () => {
     >
     expect(grp.buttons![0]![0]).toEqual({
       text: "Watch",
-      url: "https://t.me/makoinkbot?start=u_example_worlds",
+      data: "g:u_example_worlds",
     })
     // Both watches exist for every watcher, blocked or not, and for the chats.
     const w = await watches()

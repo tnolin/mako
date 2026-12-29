@@ -236,14 +236,14 @@ const answerTap = (ctx: Context) => {
   if (ctx.callbackQuery) void ctx.answerCallbackQuery().catch(() => {})
 }
 
-/** Watch in a DM (green Watching when set), a deep link into the DM elsewhere. */
+/** Watch in a DM (green Watching when set), a pop-up button elsewhere. */
 const watchBtn = (ctx: Context, contract: string, watching: boolean): InlineKeyboardButton =>
   ctx.chat?.type === "private"
     ? stateBtn(
         { on: watching, off: "Watch", onText: "Watching" },
         `${watching ? "nws" : "nwa"}:${contract}`,
       )
-    : link("Watch", `https://t.me/${ctx.me.username}?start=wn_${contract}`)
+    : btn("Watch", `g:wn_${contract}`)
 
 /**
  * A collection MAKO has no events for (one from Trending), read live from OpenSea and laid out like the

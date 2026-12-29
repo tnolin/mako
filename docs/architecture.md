@@ -197,7 +197,7 @@ Buttons are the main interface, and slash commands open the same screens. Pastin
 
 Tokens and NFTs list the discovery screens: Hot now, Near bonding and Recently bonded for tokens; Minting now, Upcoming and Trending for NFTs. My alerts holds Token alerts, NFT alerts (All collections and Watched only), and the Watched and Muted lists for tokens and NFTs. Settings holds Groups & channels, Delete my data and the Announcements switch. Help has four pages: Alerts explained, Group setup, Watched & Muted and Privacy.
 
-**Buttons:** an active state is green and reads Watching, Muted or Reminder set; tapping it undoes it. Alert switches are green when on and grey when off. Group buttons never change state: Watch and Remind me open the user's DM.
+**Buttons:** an active state is green and reads Watching, Muted or Reminder set; tapping it undoes it. Alert switches are green when on and grey when off. Group buttons never change state. A Watch or Remind me tap in a group or channel adds to the tapper's own list and answers with a pop-up; someone who hasn't started MAKO, or blocked it, is taken to its DM (ADR 0045).
 
 **Token card buttons:** Trade, Watch, Refresh, Explorer. A token with no launch event has Chart, which opens DexScreener, in place of Trade. A flagged token has neither.
 **NFT collection card buttons:** the 1h, 24h, 7d and 30d windows, Watch, Recent sales, View.

@@ -305,6 +305,25 @@ async function listScreen(ctx: Context, deps: BotDeps, user: User, kind: Kind): 
   ])
 }
 
+/**
+ * Watches a token from a button tap. Returns the pop-up that answers it: the watch, or why there is none.
+ */
+export async function watchByTap(
+  deps: BotDeps,
+  user: User,
+  ca: string,
+): Promise<{ text: string; show_alert?: true }> {
+  const t = await resolveToken(deps, ca)
+  if (t === "unavailable" || (!t && deps.dex))
+    return { text: t ? LOOKUP_UNAVAILABLE : NOT_FOUND, show_alert: true }
+  const name = t ? t.name : await tickerOf(deps, ca)
+  const r = await addWatch(deps, user, ca)
+  if (r === "limit") return { text: WATCH_LIMIT }
+  if (r === "exists") return { text: popup.alreadyWatching(name) }
+  if (t?.keep) await storeDexToken(deps.sql, t.keep)
+  return { text: t?.dex ? dm.watchingDex(name) : popup.watch(name) }
+}
+
 type Tap = Context & { match: string | RegExpMatchArray }
 const addressOf = (ctx: Tap) => (ctx.match as RegExpMatchArray)[1]!
 
@@ -355,16 +374,11 @@ export function registerWatchlist(bot: Bot, deps: BotDeps): void {
         await logAction(deps.sql, { chatType: "private", action: "unwatch", token: ca })
         text = popup.stop(name)
       } else {
-        const t = await resolveToken(deps, ca)
-        if (t === "unavailable" || (!t && deps.dex))
-          return void (await ctx.answerCallbackQuery({
-            text: t ? LOOKUP_UNAVAILABLE : NOT_FOUND,
-            show_alert: true,
-          }))
-        const r = await addWatch(deps, user, ca)
-        if (r === "limit") return void (await ctx.answerCallbackQuery({ text: WATCH_LIMIT }))
-        if (t?.keep) await storeDexToken(deps.sql, t.keep)
-        text = t?.dex ? dm.watchingDex(t.name) : popup.watch(name)
+        const answer = await watchByTap(deps, user, ca)
+        // A refusal leaves the tapped buttons as they are.
+        if (answer.show_alert || answer.text === WATCH_LIMIT)
+          return void (await ctx.answerCallbackQuery(answer))
+        text = answer.text
       }
     } else if (await remove(deps, user, "mute", ca)) {
       await logAction(deps.sql, { chatType: "private", action: "unmute", token: ca })

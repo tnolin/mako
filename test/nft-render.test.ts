@@ -822,15 +822,15 @@ describe("nftAlertKeyboard", () => {
     )
   })
 
-  it("group buttons are deep links and never carry state; DM callbacks flip with the state", () => {
+  it("group buttons are pop-ups and never carry state; DM callbacks flip with the state", () => {
     const g = nftAlertKeyboard(base({ alert: "upcoming" }), {
       ...grp,
       state: { watching: true, muted: true, reminded: true },
     }).inline_keyboard
-    expect(g[0]![1]).toEqual({ text: "Watch", url: `https://t.me/makoinkbot?start=wn_${HORNET}` })
+    expect(g[0]![1]).toEqual({ text: "Watch", callback_data: `g:wn_${HORNET}` })
     expect(g[1]![0]).toEqual({
       text: "Remind me",
-      url: `https://t.me/makoinkbot?start=rn_${HORNET}`,
+      callback_data: `g:rn_${HORNET}`,
     })
     const off = nftAlertKeyboard(base({ alert: "upcoming" }), dm).inline_keyboard
     expect(off[0]!.slice(1)).toEqual([

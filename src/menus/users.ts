@@ -20,6 +20,14 @@ export async function findUser(sql: Sql, tg: number): Promise<User | null> {
   return r ? toUser(r) : null
 }
 
+/** The user, unless there is none or they blocked MAKO: a DM can reach this one. */
+export async function findActiveUser(sql: Sql, tg: number): Promise<User | null> {
+  const [r] = await sql<Row[]>`
+    select id::text, platform_user_id::text as tg, settings from bot.users
+    where platform_user_id = ${tg} and blocked_at is null`
+  return r ? toUser(r) : null
+}
+
 /** Creates the user with the basic preset, or clears blocked_at for a returning user. Stores only the numeric id. */
 export async function ensureUser(sql: Sql, tg: number): Promise<{ user: User; created: boolean }> {
   const [r] = await sql<Row[]>`

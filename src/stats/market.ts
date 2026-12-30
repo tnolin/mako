@@ -1,3 +1,4 @@
+import { BATCH_SIZE } from "../dexscreener"
 import { count, escapeHtml } from "../format"
 import { LAUNCHPADS, type LaunchpadKey } from "../launchpads"
 import { badge } from "../platforms/telegram/render"
@@ -31,6 +32,8 @@ import { type Built, poolAsFlows } from "./token"
 
 /** A token needs this much volume in a period to be a gainer or a loser. */
 export const MOVER_MIN = { USD: 10_000, ETH: 4 } as const
+/** A gainer or loser also traded in this many different hours of the period. */
+const MOVER_HOURS = { day: 6, longer: 24 }
 /** Ranked tokens checked for danger before the first eight are shown. */
 const CHECKED = 24
 const RANKED = 8
@@ -441,7 +444,12 @@ async function movers(
   built: (chart: Built["chart"], title: string, lines: string[]) => Built,
   head: (title: string, what: string) => { title: string; what: string },
 ): Promise<Built> {
-  const pools = await q.poolMoves(ctx.run, r)
+  const hours = r.hourly ? MOVER_HOURS.day : MOVER_HOURS.longer
+  const [pools, active] = await Promise.all([
+    q.poolMoves(ctx.run, r),
+    q.activeTokens(ctx.run, r, hours),
+  ])
+  const traded = new Set(active.map((a) => a.token))
   const best = new Map<string, { change: number; volume: number; deepest: number }>()
   let partial = false
   for (const p of pools) {
@@ -461,13 +469,16 @@ async function movers(
   const up = metric === "gainers"
   const min = MOVER_MIN[money.unit === "USD" ? "USD" : "ETH"]
   const order = [...best]
-    .filter(([, m]) => m.volume >= min && (up ? m.change > 0 : m.change < 0))
+    .filter(([k, m]) => traded.has(k) && m.volume >= min && (up ? m.change > 0 : m.change < 0))
     .sort((a, b) => (up ? b[1].change - a[1].change : a[1].change - b[1].change))
   const tokens = await named(
     ctx,
     await safe(
       ctx,
-      order.map(([k]) => k),
+      await withNames(
+        ctx,
+        order.map(([k]) => k),
+      ),
       RANKED,
     ),
   )
@@ -485,8 +496,23 @@ async function movers(
       ),
     },
     title,
-    [`Tokens with at least ${fmtMoney(money)(min)} volume in the period.`, ...leftOut(partial)],
+    [
+      `Tokens with at least ${fmtMoney(money)(min)} volume that traded in ${hours} or more hours of the period.`,
+      ...leftOut(partial),
+    ],
   )
+}
+
+/** The first `CHECKED` tokens that have a name, asked for as many at a time as DexScreener takes. */
+async function withNames(ctx: Ctx, tokens: string[]): Promise<string[]> {
+  const found: string[] = []
+  for (let i = 0; i < tokens.length && found.length < CHECKED; i += BATCH_SIZE) {
+    const batch = tokens.slice(i, i + BATCH_SIZE)
+    const labels = await tokenLabels(ctx, batch)
+    // A token no source names is labelled with its short address.
+    found.push(...batch.filter((t) => labels.get(t)!.ticker !== shortAddress(t)))
+  }
+  return found
 }
 
 export async function nftsChart(ctx: Ctx, metric: Metric, window: StatWindow): Promise<Built> {

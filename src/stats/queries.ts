@@ -326,6 +326,14 @@ export const poolPrices = (run: Run, r: Range, token: string) =>
       group by 1, 2, 3, 4, 5`,
   )
 
+/** Tokens that traded in at least `min` different hours of the range, over all their pools. */
+export const activeTokens = (run: Run, r: Range, min: number) =>
+  run(
+    (tx) => tx<{ token: string }[]>`
+      select s.token ${hours(tx, r)}
+      group by 1 having count(distinct h.hour) >= ${min}`,
+  )
+
 /** Every pool's first and last price over the whole range. */
 export const poolMoves = (run: Run, r: Range) =>
   run(

@@ -12,7 +12,7 @@ import { buildAnswer } from "../src/stats/build"
 import type { History } from "../src/stats/money"
 import { nftChart } from "../src/stats/nft"
 import { decodeButton, METRICS, STAT_WINDOWS, type Target } from "../src/stats/parse"
-import { BLOCK_EPOCH, runner } from "../src/stats/queries"
+import { BLOCK_EPOCH, type Run, runner, traders, traderTotals } from "../src/stats/queries"
 import { svgOf } from "../src/stats/render"
 import { tokenChart } from "../src/stats/token"
 import type { CheckToken } from "../src/token-check"
@@ -835,5 +835,57 @@ describe("a collection's days", () => {
     expect(overview).toContain("NFT volume on Ink, 30d")
     const platform = await captionOf(ctx(), { kind: "platform", key: "hookit" }, "volume")
     expect(platform).toContain("Hookit, 30d")
+  })
+})
+
+describe("unique traders", () => {
+  const from = NOW - 2 * DAY
+  const r = { from, to: NOW, step: DAY, count: 2 }
+  const fill = (ts: number, trader: number, side: "buy" | "sell", blockNumber = block(ts)) =>
+    swap({ token: HKT, blockTimestamp: ts, blockNumber, trader: addr(trader), side })
+  const seed = async () => {
+    const own = await resetDb(inject("databaseUrl"))
+    await insertEvents(own, [
+      // On the lowest block read: an hour of margin under the block of the start time.
+      fill(from, 1, "buy", String(from - BLOCK_EPOCH - 3600)),
+      fill(from + 60, 1, "buy"),
+      fill(from + 120, 2, "sell"),
+      fill(from + DAY, 1, "sell"),
+      fill(from + DAY + 60, 3, "buy"),
+      // Before the range, and on its end, which is outside it.
+      fill(from - 1, 4, "buy"),
+      fill(NOW, 5, "buy"),
+    ])
+    let queries = 0
+    const run = runner(own)
+    const counted: Run = (fn) => {
+      queries++
+      return run(fn)
+    }
+    return { own, run: counted, queries: () => queries }
+  }
+
+  it("counts each wallet once per bucket, over the range and by side", async () => {
+    const { own, run } = await seed()
+    try {
+      const got = await traders(run, r, { token: HKT })
+      expect([...got.buckets].sort((a, b) => a.b - b.b)).toEqual([
+        { b: 0, n: 2 },
+        { b: 1, n: 2 },
+      ])
+      expect(got).toMatchObject({ all: 3, buyers: 2, sellers: 2 })
+    } finally {
+      await own.end()
+    }
+  })
+
+  it("reads only the totals for a caller that needs no buckets", async () => {
+    const { own, run, queries } = await seed()
+    try {
+      expect(await traderTotals(run, r, { token: HKT })).toEqual({ all: 3, buyers: 2, sellers: 2 })
+      expect(queries()).toBe(1)
+    } finally {
+      await own.end()
+    }
   })
 })

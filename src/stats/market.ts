@@ -167,7 +167,7 @@ export async function overviewChart(ctx: Ctx, window: StatWindow): Promise<Built
   const [tokens, nfts, wallets] = await Promise.all([
     tokenTrade(ctx, r),
     nftTrade(ctx, r),
-    q.traders(ctx.run, r, {}),
+    q.traderTotals(ctx.run, r, {}),
   ])
   const fmt = fmtMoney(tokens.money)
   const topTokens = await named(ctx, await safe(ctx, byVolume(tokens.ranked), 2))
@@ -402,7 +402,7 @@ export async function tokensChart(ctx: Ctx, metric: Metric, window: StatWindow):
   const tokens = await named(ctx, await safe(ctx, order, SPLIT.length))
   const values = daily(r, trade.ranked)
   const top = best(r, values, fmt)
-  const wallets = await q.traders(ctx.run, r, {})
+  const wallets = await q.traderTotals(ctx.run, r, {})
   const biggest = tokens[0]
   return built(
     {

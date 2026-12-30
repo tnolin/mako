@@ -281,7 +281,7 @@ export async function tokenChart(
         ...(fromAth === null ? [] : [row("From all-time high", signedPct(fromAth))]),
         row("Volume", fmt(volume)),
         `Buys / Sells: ${count(buys)} / ${count(sells)}`,
-        ...(launch ? [row("Traders", (await q.traders(ctx.run, bars, scope)).all)] : []),
+        ...(launch ? [row("Traders", (await q.traderTotals(ctx.run, bars, scope)).all)] : []),
       ]
       return { chart: await line(r, pts, "Price", fmtMoney(m)), caption: caption(lines), metrics }
     }
@@ -402,7 +402,7 @@ export async function tokenChart(
       }
     }
     case "trades": {
-      const wallets = launch ? await q.traders(ctx.run, bars, scope) : null
+      const wallets = launch ? await q.traderTotals(ctx.run, bars, scope) : null
       const big = launch ? await q.biggest(ctx.run, bars, scope) : []
       const m = await load(bars, big.map((b) => b.quote).concat(flowRows.map((f) => f.quote)))
       const side = (title: string, total: number, people: number, key: "buy" | "sell") => {

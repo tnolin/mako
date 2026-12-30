@@ -1,8 +1,10 @@
 import type { NftAuctionEvent, NftEvent, NftSaleEvent, NftStatsEvent } from "@ink-indexer/events"
 import type { Sql } from "../db"
 import type { Row } from "../history"
+import { BLOCK_EPOCH } from "../stats/queries"
 
-// Every read here is one collection's events of one type, so it goes through events_type_entity_id.
+// Every read here is one collection's events of one type, so events_type_entity_id serves it. The sweep reads are also
+// bounded by block, so events_block can serve them.
 // Selecting `id::text` makes a bare `order by id` sort the text, so these orders use `events.id`.
 
 type OfType<T extends NftEvent["type"]> = Extract<NftEvent, { type: T }>
@@ -35,6 +37,9 @@ export function nftSince<T extends NftEvent["type"]>(
     order by events.id desc limit ${limit}`
 }
 
+/** The lowest block that can hold an event from `ts` on, with an hour of margin. */
+const blockSince = (ts: number) => ts - BLOCK_EPOCH - 3600
+
 /**
  * One buyer's sales in a collection since `sinceTs`, up to this event id, oldest first. Sales routed into the
  * NFTX pool (`toPool`) are left out: they are not a buyer's purchases.
@@ -48,7 +53,7 @@ export function salesByBuyer(
 ): Promise<Row<NftSaleEvent>[]> {
   return sql<Row<NftSaleEvent>[]>`
     select id::text, payload as p from indexer.events
-    where type = 'nft.sale' and entity = ${contract} and id <= ${uptoId}
+    where type = 'nft.sale' and entity = ${contract} and id <= ${uptoId} and block >= ${blockSince(sinceTs)}
       and payload->>'buyer' = ${buyer} and (payload->>'blockTimestamp')::bigint >= ${sinceTs}
       and payload->>'toPool' is distinct from 'true'
     order by events.id`
@@ -90,7 +95,8 @@ export async function salesSince(
   const [r] = await sql<{ count: number; sum: string }[]>`
     select count(*)::int as count, coalesce(sum((payload->>'priceWei')::numeric), 0)::text as sum
     from indexer.events
-    where type = 'nft.sale' and entity = ${contract} and (payload->>'blockTimestamp')::bigint >= ${sinceTs}`
+    where type = 'nft.sale' and entity = ${contract} and block >= ${blockSince(sinceTs)}
+      and (payload->>'blockTimestamp')::bigint >= ${sinceTs}`
   return { count: r!.count, sumWei: BigInt(r!.sum) }
 }
 

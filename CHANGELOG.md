@@ -4,6 +4,10 @@ Notable changes are listed here. The format follows [Keep a Changelog](https://k
 
 ## [Unreleased]
 
+### Fixed
+
+- Alerts and /stats charts wait less on database lookups.
+
 ## [0.21.0] - 2026-12-30
 
 ### Added

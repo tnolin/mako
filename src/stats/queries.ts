@@ -78,9 +78,6 @@ const fills = (tx: Tx, r: Range, s: Scope) => tx`
 const bucket = (tx: Tx, r: Range) =>
   tx`(((payload->>'blockTimestamp')::bigint - ${r.from}) / ${r.step})::int`
 
-/** An Ink block's Unix time is its number plus this. */
-const BLOCK_TIME_OFFSET = 1_733_498_411
-
 /**
  * A token's first stored trade, and when it can have first traded at all: for one with no launch,
  * the creation of its earliest pool, as its stored hours can begin long after that.
@@ -95,7 +92,7 @@ export async function firstTrade(run: Run, token: string, launched: boolean) {
           from indexer.events
           where entity = ${token} and type in ('launchpad.trade', 'launchpad.swap') and confirmed`
       : tx<Row[]>`
-          select (min(s.block) + ${BLOCK_TIME_OFFSET})::int as born,
+          select (min(s.block) + ${BLOCK_EPOCH})::int as born,
             extract(epoch from min(h.hour))::int as first
           from (${sides(tx)}) s
           left join indexer.v4_pool_hours_all h on h.manager = s.manager and h.pool_id = s.pool_id
@@ -144,23 +141,37 @@ export const flows = (run: Run, r: Range, s: Scope) =>
       group by 1, 2, 3, 4`,
   )
 
-/** Unique wallets per bucket, and over the whole range in all and by side. */
+/** The bucket, wallet and side of each fill: counting from these alone avoids sorting whole events. */
+const wallets = (tx: Tx, r: Range, s: Scope) => tx`
+  with f as materialized (
+    select ${bucket(tx, r)} as b, payload->>'trader' as trader, payload->>'side' as side
+    ${fills(tx, r, s)}
+  )`
+
+/** Unique wallets over the whole range, in all and by side. */
+export async function traderTotals(run: Run, r: Range, s: Scope) {
+  const rows = await run(
+    (tx) => tx<{ all: number; buyers: number; sellers: number }[]>`
+      ${wallets(tx, r, s)}
+      select count(distinct trader)::int as all,
+        count(distinct trader) filter (where side = 'buy')::int as buyers,
+        count(distinct trader) filter (where side = 'sell')::int as sellers
+      from f`,
+  )
+  return rows[0]!
+}
+
+/** Unique wallets per bucket, and the totals of `traderTotals`. */
 export async function traders(run: Run, r: Range, s: Scope) {
   const [buckets, total] = await Promise.all([
     run(
       (tx) => tx<{ b: number; n: number }[]>`
-        select ${bucket(tx, r)} as b, count(distinct payload->>'trader')::int as n
-        ${fills(tx, r, s)} group by 1`,
+        ${wallets(tx, r, s)}
+        select b, count(distinct trader)::int as n from f group by 1`,
     ),
-    run(
-      (tx) => tx<{ all: number; buyers: number; sellers: number }[]>`
-        select count(distinct payload->>'trader')::int as all,
-          count(distinct payload->>'trader') filter (where payload->>'side' = 'buy')::int as buyers,
-          count(distinct payload->>'trader') filter (where payload->>'side' = 'sell')::int as sellers
-        ${fills(tx, r, s)}`,
-    ),
+    traderTotals(run, r, s),
   ])
-  return { buckets, ...total[0]! }
+  return { buckets, ...total }
 }
 
 export type BigRow = { side: "buy" | "sell"; quote: string; amount: string; ts: number }

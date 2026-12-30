@@ -1,5 +1,5 @@
 import type { NftDropStage } from "@ink-indexer/events"
-import { afterAll, beforeEach, describe, expect, inject, it } from "vitest"
+import { afterAll, beforeEach, describe, expect, it } from "vitest"
 import type { Sql } from "../src/db"
 import type { NftAlertCard } from "../src/nft/card"
 import { queueReminders, startReminders } from "../src/nft/reminders"
@@ -8,7 +8,7 @@ import { muteCollection, remind, unremind, watch } from "../src/nft/watches"
 import type { Prices } from "../src/prices"
 import { NATIVE } from "../src/prices"
 import { addChat, addUser, feedsOn, listDeliveries } from "./helpers/bot"
-import { resetDb } from "./helpers/db"
+import { resetDb, testDatabaseUrl } from "./helpers/db"
 import { addr, nftCollection, nftDrop, nftMint } from "./helpers/events"
 import { loadNftx } from "./helpers/fixtures"
 
@@ -29,7 +29,7 @@ let sql: Sql
 let state: NftState
 beforeEach(async () => {
   await sql?.end()
-  sql = await resetDb(inject("databaseUrl"))
+  sql = await resetDb(testDatabaseUrl())
   state = createNftState()
   state.apply({
     id: "1",

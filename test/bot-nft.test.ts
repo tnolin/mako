@@ -1,4 +1,4 @@
-import { afterAll, beforeEach, describe, expect, inject, it, vi } from "vitest"
+import { afterAll, beforeEach, describe, expect, it, vi } from "vitest"
 import type { Sql } from "../src/db"
 import { NOT_FOUND } from "../src/menus/copy"
 import type { NftAlertCard } from "../src/nft/card"
@@ -10,7 +10,7 @@ import { createBot } from "../src/platforms/telegram/bot"
 import { renderNftAlert } from "../src/platforms/telegram/render"
 import type { Prices } from "../src/prices"
 import { addUser } from "./helpers/bot"
-import { insertEvents, resetDb } from "./helpers/db"
+import { insertEvents, resetDb, testDatabaseUrl } from "./helpers/db"
 import { addr, nftCollection, nftDrop, nftMint, nftSale, nftStats, T0 } from "./helpers/events"
 import { loadNftx } from "./helpers/fixtures"
 import { testImages } from "./helpers/images"
@@ -60,7 +60,7 @@ function mkBot(items?: ItemReader) {
 beforeEach(async () => {
   img = testImages()
   await sql?.end()
-  sql = await resetDb(inject("databaseUrl"))
+  sql = await resetDb(testDatabaseUrl())
 })
 afterAll(() => sql.end())
 

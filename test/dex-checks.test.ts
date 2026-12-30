@@ -1,10 +1,10 @@
-import { afterAll, beforeEach, describe, expect, inject, it, vi } from "vitest"
+import { afterAll, beforeEach, describe, expect, it, vi } from "vitest"
 import type { Sql } from "../src/db"
 import { createDexChecks, startDexChecks } from "../src/delivery/dex-checks"
 import { pollOnce } from "../src/delivery/poller"
 import { QUOTE_ASSETS } from "../src/quotes"
 import { addChat, addUser, feedsOn, listDeliveries, subscribe, watchToken } from "./helpers/bot"
-import { insertEvents, resetDb } from "./helpers/db"
+import { insertEvents, resetDb, testDatabaseUrl } from "./helpers/db"
 import { dexFixture, fakeDex, type Raw } from "./helpers/dex"
 import { addr, launch } from "./helpers/events"
 
@@ -53,7 +53,7 @@ const watcher = async (tg = 100, token = INKU) => {
 
 beforeEach(async () => {
   await sql?.end()
-  sql = await resetDb(inject("databaseUrl"))
+  sql = await resetDb(testDatabaseUrl())
   clock = 1_797_800_000
   fake = fakeDex()
   report.mockReset()

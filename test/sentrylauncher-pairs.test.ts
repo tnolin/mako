@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs"
 import type { Address, LaunchEvent, SwapEvent } from "@ink-indexer/events"
-import { afterAll, beforeAll, beforeEach, describe, expect, inject, it } from "vitest"
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest"
 import type { Card } from "../src/cards/card"
 import { quoteText } from "../src/cards/money"
 import type { Sql } from "../src/db"
@@ -13,7 +13,7 @@ import { QUOTE_ASSETS } from "../src/quotes"
 import { rulesFor } from "../src/rules/index"
 import { basicPreset } from "../src/settings"
 import { addUser, listDeliveries } from "./helpers/bot"
-import { insertEvents, resetDb } from "./helpers/db"
+import { insertEvents, resetDb, testDatabaseUrl } from "./helpers/db"
 import { addr, swap } from "./helpers/events"
 import {
   BLOOB,
@@ -63,7 +63,7 @@ let sql: Sql
 beforeAll(() => prices.refresh())
 beforeEach(async () => {
   await sql?.end()
-  sql = await resetDb(inject("databaseUrl"))
+  sql = await resetDb(testDatabaseUrl())
 })
 afterAll(() => sql.end())
 

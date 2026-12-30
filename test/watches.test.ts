@@ -1,4 +1,4 @@
-import { afterAll, beforeEach, expect, inject, it } from "vitest"
+import { afterAll, beforeEach, expect, it } from "vitest"
 import type { Sql } from "../src/db"
 import { deleteUserData } from "../src/menus/users"
 import {
@@ -13,7 +13,7 @@ import {
   watchesOf,
 } from "../src/nft/watches"
 import { addUser } from "./helpers/bot"
-import { resetDb } from "./helpers/db"
+import { resetDb, testDatabaseUrl } from "./helpers/db"
 
 const C1 = `0x${"c1".repeat(20)}`
 const C2 = `0x${"c2".repeat(20)}`
@@ -21,7 +21,7 @@ let sql: Sql
 let u: string
 beforeEach(async () => {
   await sql?.end()
-  sql = await resetDb(inject("databaseUrl"))
+  sql = await resetDb(testDatabaseUrl())
   u = await addUser(sql, 101)
 })
 afterAll(() => sql.end())

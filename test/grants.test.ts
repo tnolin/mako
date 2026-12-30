@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, expect, inject, it } from "vitest"
+import { afterAll, beforeAll, expect, it } from "vitest"
 import type { Sql } from "../src/db"
 import {
   bondOf,
@@ -14,7 +14,7 @@ import {
   nearBonding,
   tradesOf,
 } from "../src/history"
-import { insertEvents, resetDb, setCursorBlock } from "./helpers/db"
+import { insertEvents, resetDb, setCursorBlock, testDatabaseUrl } from "./helpers/db"
 import { addr, bond, launch, trade } from "./helpers/events"
 import { connectAsBotRole } from "./helpers/roles"
 
@@ -22,10 +22,10 @@ let admin: Sql
 let bot: Sql
 
 beforeAll(async () => {
-  admin = await resetDb(inject("databaseUrl"))
+  admin = await resetDb(testDatabaseUrl())
   await insertEvents(admin, [launch(), trade(), bond()])
   await setCursorBlock(admin, 2000)
-  bot = await connectAsBotRole(admin, inject("databaseUrl"))
+  bot = await connectAsBotRole(admin, testDatabaseUrl())
 })
 afterAll(async () => {
   await bot.end()

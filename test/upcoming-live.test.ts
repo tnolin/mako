@@ -1,4 +1,4 @@
-import { afterAll, beforeEach, describe, expect, inject, it, vi } from "vitest"
+import { afterAll, beforeEach, describe, expect, it, vi } from "vitest"
 import type { Payload } from "../src/cards/card"
 import type { ChainReader, Inspected } from "../src/chain"
 import type { Sql } from "../src/db"
@@ -10,7 +10,7 @@ import { allOff, basicPreset } from "../src/settings"
 import { saveUpcoming } from "../src/upcoming"
 import { confirmLaunch, IMAGE_WAIT_MS } from "../src/upcoming-live"
 import { addChat, addUser, feedsOn, listDeliveries, subscribe } from "./helpers/bot"
-import { insertEvents, resetDb } from "./helpers/db"
+import { insertEvents, resetDb, testDatabaseUrl } from "./helpers/db"
 import { addr, launch, nftCollection } from "./helpers/events"
 import { testImages } from "./helpers/images"
 import { BOT_INFO, harness } from "./helpers/tg"
@@ -79,7 +79,7 @@ async function confirm(args = `Example Worlds ${POST} ${TOKEN} ${NFT}`) {
 
 beforeEach(async () => {
   await sql?.end()
-  sql = await resetDb(inject("databaseUrl"))
+  sql = await resetDb(testDatabaseUrl())
   now = 1_000_000
   for (const k of Object.keys(chain)) delete chain[k]
   chain[TOKEN] = token("Example Token", "EXW", NFT)

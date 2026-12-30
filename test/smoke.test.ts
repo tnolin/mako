@@ -1,6 +1,6 @@
 import https from "node:https"
 import { InputFile } from "grammy"
-import { afterAll, beforeEach, describe, expect, inject, it, vi } from "vitest"
+import { afterAll, beforeEach, describe, expect, it, vi } from "vitest"
 import { run, UsageError } from "../scripts/smoke"
 import { buildDeps } from "../src/app"
 import type { Sql } from "../src/db"
@@ -22,7 +22,7 @@ import {
   WIRED_SQRT_PRICE,
   WIRED_TOKEN,
 } from "./helpers/chimera"
-import { insertEvents, resetDb, setCursorBlock } from "./helpers/db"
+import { insertEvents, resetDb, setCursorBlock, testDatabaseUrl } from "./helpers/db"
 import { addr, ETH, hash, launch, nftCollection, T0, trade } from "./helpers/events"
 import { imageResponse, publicLookup, testImages } from "./helpers/images"
 import { BOT_INFO, harness } from "./helpers/tg"
@@ -37,7 +37,7 @@ const imageFetch = vi.fn(async (_url: unknown, _init?: unknown) => imageResponse
 
 beforeEach(async () => {
   await sql?.end()
-  const url = inject("databaseUrl")
+  const url = testDatabaseUrl()
   sql = await resetDb(url)
   env = { DATABASE_URL: url, LINKS_BASE_URL: LINKS }
   imageFetch.mockClear()

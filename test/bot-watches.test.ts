@@ -1,4 +1,4 @@
-import { afterAll, beforeEach, describe, expect, inject, it, vi } from "vitest"
+import { afterAll, beforeEach, describe, expect, it, vi } from "vitest"
 import type { Sql } from "../src/db"
 import { dm, NOT_FOUND, popup, TARGET_TOKENS_ONLY, WATCH_LIMIT } from "../src/menus/copy"
 import { loadNftState, type NftState } from "../src/nft/state"
@@ -8,7 +8,7 @@ import { nftAlertKeyboard } from "../src/platforms/telegram/render"
 import type { Prices } from "../src/prices"
 import { addChat, addUser } from "./helpers/bot"
 import { WIRED, WIRED_BUY, WIRED_TOKEN } from "./helpers/chimera"
-import { insertEvents, resetDb } from "./helpers/db"
+import { insertEvents, resetDb, testDatabaseUrl } from "./helpers/db"
 import { addr, launch, nftCollection } from "./helpers/events"
 import { loadNftx } from "./helpers/fixtures"
 import { testImages } from "./helpers/images"
@@ -38,7 +38,7 @@ const groupFrom = { id: -1001, type: "supergroup" as const, title: "Test Group" 
 
 beforeEach(async () => {
   await sql?.end()
-  sql = await resetDb(inject("databaseUrl"))
+  sql = await resetDb(testDatabaseUrl())
   const ids = await insertEvents(sql, [nftCollection({})])
   state = await loadNftState(sql, ids.at(-1)!)
   h = harness(

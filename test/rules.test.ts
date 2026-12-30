@@ -1,5 +1,5 @@
 import type { LaunchEvent, SwapEvent, TradeEvent } from "@ink-indexer/events"
-import { afterAll, beforeEach, describe, expect, inject, it } from "vitest"
+import { afterAll, beforeEach, describe, expect, it } from "vitest"
 import type { Card } from "../src/cards/card"
 import type { Sql } from "../src/db"
 import { feedAccepts, watchAccepts } from "../src/delivery/recipients"
@@ -10,7 +10,7 @@ import { hooksRow } from "../src/rules/hooks-row"
 import { type Candidate, rulesFor, swapCtx, withDevHolds } from "../src/rules/index"
 import { basicPreset } from "../src/settings"
 import { chimeraSwap, WETH, WIRED, WIRED_BUY, WIRED_CREATOR, WIRED_TOKEN } from "./helpers/chimera"
-import { insertEvents, resetDb } from "./helpers/db"
+import { insertEvents, resetDb, testDatabaseUrl } from "./helpers/db"
 import {
   addr,
   bond,
@@ -71,7 +71,7 @@ const L = launch({
 let sql: Sql
 beforeEach(async () => {
   await sql?.end()
-  sql = await resetDb(inject("databaseUrl"))
+  sql = await resetDb(testDatabaseUrl())
 })
 afterAll(() => sql.end())
 

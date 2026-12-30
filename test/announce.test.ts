@@ -1,7 +1,7 @@
 import type { Server } from "node:http"
 import type { AddressInfo } from "node:net"
 import type postgres from "postgres"
-import { afterAll, beforeEach, describe, expect, inject, it, vi } from "vitest"
+import { afterAll, beforeEach, describe, expect, it, vi } from "vitest"
 import {
   announcementHtml,
   buttonTargets,
@@ -16,7 +16,7 @@ import { createSend } from "../src/platforms/telegram/send"
 import { PRIORITY, readSettings } from "../src/settings"
 import { RESERVED_SLUGS } from "../src/upcoming"
 import { addChat, addUser, feedsOn, listDeliveries } from "./helpers/bot"
-import { resetDb } from "./helpers/db"
+import { resetDb, testDatabaseUrl } from "./helpers/db"
 import { testImages } from "./helpers/images"
 import { BOT_INFO, type Payload } from "./helpers/tg"
 import { OPERATOR, upcomingBot } from "./helpers/upcoming"
@@ -42,7 +42,7 @@ async function setup() {
 
 beforeEach(async () => {
   await sql?.end()
-  sql = await resetDb(inject("databaseUrl"))
+  sql = await resetDb(testDatabaseUrl())
   now = 2_000_000_000
   t = 1_000_000
   await setup()

@@ -1,4 +1,4 @@
-import { afterAll, beforeEach, describe, expect, inject, it, vi } from "vitest"
+import { afterAll, beforeEach, describe, expect, it, vi } from "vitest"
 import type { Card } from "../src/cards/card"
 import { moveChat } from "../src/chat-move"
 import type { Sql } from "../src/db"
@@ -8,7 +8,7 @@ import { createBot } from "../src/platforms/telegram/bot"
 import { createSend, type PendingRow } from "../src/platforms/telegram/send"
 import { basicPreset, readSettings, resetScreen, type Settings } from "../src/settings"
 import { addChat, feedsOn } from "./helpers/bot"
-import { insertEvents, resetDb, setCursorBlock } from "./helpers/db"
+import { insertEvents, resetDb, setCursorBlock, testDatabaseUrl } from "./helpers/db"
 import { dexFixture, fakeDex, type Raw } from "./helpers/dex"
 import { addr, launch } from "./helpers/events"
 import { testImages } from "./helpers/images"
@@ -29,7 +29,7 @@ const [inku] = dexFixture("inku") as Raw[]
 
 beforeEach(async () => {
   await sql?.end()
-  sql = await resetDb(inject("databaseUrl"))
+  sql = await resetDb(testDatabaseUrl())
   await insertEvents(sql, [
     launch({ token: HOOKIT, launchpad: "hookit", ticker: "HKL", blockNumber: "1000" }),
     launch({ token: FLAGGED, launchpad: "hookit", ticker: "BAD", blockNumber: "1001" }),

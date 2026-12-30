@@ -1,11 +1,11 @@
-import { afterAll, beforeEach, describe, expect, inject, it } from "vitest"
+import { afterAll, beforeEach, describe, expect, it } from "vitest"
 import type { Sql } from "../src/db"
 import { type Audience, loadAudience, route } from "../src/delivery/recipients"
 import type { NftAlertCard } from "../src/nft/card"
 import type { Candidate } from "../src/rules/index"
 import type { AlertKind, Settings } from "../src/settings"
 import { addChat, addUser, feedsOn } from "./helpers/bot"
-import { resetDb } from "./helpers/db"
+import { resetDb, testDatabaseUrl } from "./helpers/db"
 import { addr, T0 } from "./helpers/events"
 
 const C = addr(0xc0)
@@ -405,7 +405,7 @@ describe("loadAudience for NFTs", () => {
   let sql: Sql
   beforeEach(async () => {
     await sql?.end()
-    sql = await resetDb(inject("databaseUrl"))
+    sql = await resetDb(testDatabaseUrl())
   })
   afterAll(() => sql.end())
 

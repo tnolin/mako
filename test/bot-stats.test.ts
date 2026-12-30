@@ -1,5 +1,5 @@
 import type { StoredEvent } from "@ink-indexer/events"
-import { afterAll, beforeEach, describe, expect, inject, it, vi } from "vitest"
+import { afterAll, beforeEach, describe, expect, it, vi } from "vitest"
 import type { Sql } from "../src/db"
 import type { DexScreener, DexToken } from "../src/dexscreener"
 import { utcDate } from "../src/format"
@@ -16,7 +16,7 @@ import { BLOCK_EPOCH, type Run, runner, traders, traderTotals } from "../src/sta
 import { svgOf } from "../src/stats/render"
 import { tokenChart } from "../src/stats/token"
 import type { CheckToken } from "../src/token-check"
-import { insertEvents, resetDb } from "./helpers/db"
+import { insertEvents, resetDb, testDatabaseUrl } from "./helpers/db"
 import { addr, ETH, launch, nftCollection, nftSale, nftStats, swap } from "./helpers/events"
 import { testImages } from "./helpers/images"
 import { connectAsBotRole } from "./helpers/roles"
@@ -203,12 +203,12 @@ function deps() {
 beforeEach(async () => {
   await sql?.end()
   await admin?.end()
-  admin = await resetDb(inject("databaseUrl"))
+  admin = await resetDb(testDatabaseUrl())
   await insertEvents(admin, events())
   await seedPools(admin)
   await admin`insert into indexer.nft_days (contract, day, owners, mints)
     values (${BUNNIES}, ${new Date(at(3) * 1000)}, 560, 12)`
-  sql = await connectAsBotRole(admin, inject("databaseUrl"))
+  sql = await connectAsBotRole(admin, testDatabaseUrl())
   state = await loadNftState(sql, "1000000")
   report.mockClear()
   dangerous = new Set()
@@ -844,7 +844,7 @@ describe("unique traders", () => {
   const fill = (ts: number, trader: number, side: "buy" | "sell", blockNumber = block(ts)) =>
     swap({ token: HKT, blockTimestamp: ts, blockNumber, trader: addr(trader), side })
   const seed = async () => {
-    const own = await resetDb(inject("databaseUrl"))
+    const own = await resetDb(testDatabaseUrl())
     await insertEvents(own, [
       // On the lowest block read: an hour of margin under the block of the start time.
       fill(from, 1, "buy", String(from - BLOCK_EPOCH - 3600)),

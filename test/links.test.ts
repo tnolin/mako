@@ -1,9 +1,9 @@
 import { type AddressInfo, connect } from "node:net"
-import { afterAll, beforeAll, describe, expect, inject, it, vi } from "vitest"
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest"
 import type { Sql } from "../src/db"
 import { LAUNCHPADS, type Launchpad, TokenLaunchpads, tradeTarget } from "../src/launchpads"
 import { createLinkServer, logNftClick, logTradeClick, MAX_CLICK_WRITES } from "../src/links"
-import { resetDb } from "./helpers/db"
+import { resetDb, testDatabaseUrl } from "./helpers/db"
 
 const CA = "0x5ab27c4e9d1f03b8a6e2c5d7f940b1a8c3d6e3c8"
 const D = "3f2b8a2e-1c4d-4e5f-8a9b-0c1d2e3f4a5b"
@@ -258,7 +258,7 @@ describe("redirect server", () => {
 describe("logTradeClick", () => {
   let sql: Sql
   beforeAll(async () => {
-    sql = await resetDb(inject("databaseUrl"))
+    sql = await resetDb(testDatabaseUrl())
   })
   afterAll(() => sql.end())
 
@@ -311,7 +311,7 @@ describe("logTradeClick", () => {
 describe("logNftClick", () => {
   let sql: Sql
   beforeAll(async () => {
-    sql = await resetDb(inject("databaseUrl"))
+    sql = await resetDb(testDatabaseUrl())
   })
   afterAll(() => sql.end())
 

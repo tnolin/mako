@@ -1,7 +1,7 @@
-import { afterAll, beforeEach, describe, expect, inject, it } from "vitest"
+import { afterAll, beforeEach, describe, expect, it } from "vitest"
 import type { Sql } from "../src/db"
 import { descriptionHtml, nameKey, parseUpcomingLine, slugOf } from "../src/upcoming"
-import { resetDb } from "./helpers/db"
+import { resetDb, testDatabaseUrl } from "./helpers/db"
 import { OPERATOR, upcomingBot } from "./helpers/upcoming"
 
 let sql: Sql
@@ -12,7 +12,7 @@ const sent = () => h.calls.filter((c) => c.method === "sendMessage")
 
 beforeEach(async () => {
   await sql?.end()
-  sql = await resetDb(inject("databaseUrl"))
+  sql = await resetDb(testDatabaseUrl())
   h = (await upcomingBot(sql)).h
 })
 afterAll(() => sql.end())

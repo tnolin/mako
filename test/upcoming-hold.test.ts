@@ -1,5 +1,5 @@
 import type { NftDropStage } from "@ink-indexer/events"
-import { afterAll, beforeEach, describe, expect, inject, it } from "vitest"
+import { afterAll, beforeEach, describe, expect, it } from "vitest"
 import type { Sql } from "../src/db"
 import { createDexChecks } from "../src/delivery/dex-checks"
 import { pollOnce } from "../src/delivery/poller"
@@ -10,7 +10,7 @@ import type { Prices } from "../src/prices"
 import { saveUpcoming } from "../src/upcoming"
 import { confirmLaunch } from "../src/upcoming-live"
 import { addChat, addUser, feedsOn, listDeliveries, subscribe, watchToken } from "./helpers/bot"
-import { insertEvents, resetDb } from "./helpers/db"
+import { insertEvents, resetDb, testDatabaseUrl } from "./helpers/db"
 import { dexFixture, fakeDex, type Raw } from "./helpers/dex"
 import {
   addr,
@@ -75,7 +75,7 @@ const buy = (n: number) => trade({ token: addr(n), quoteAmount: String(ETH / 2n)
 
 beforeEach(async () => {
   await sql?.end()
-  sql = await resetDb(inject("databaseUrl"))
+  sql = await resetDb(testDatabaseUrl())
   await sql`insert into bot.state (key, value) values ('events_cursor', '0')`
 })
 afterAll(() => sql.end())

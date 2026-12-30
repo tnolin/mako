@@ -1,11 +1,11 @@
-import { afterAll, beforeAll, expect, inject, it } from "vitest"
+import { afterAll, beforeAll, expect, it } from "vitest"
 import { logAction } from "../src/actions"
 import type { Sql } from "../src/db"
-import { resetDb } from "./helpers/db"
+import { resetDb, testDatabaseUrl } from "./helpers/db"
 
 let sql: Sql
 beforeAll(async () => {
-  sql = await resetDb(inject("databaseUrl"))
+  sql = await resetDb(testDatabaseUrl())
 })
 afterAll(() => sql.end())
 

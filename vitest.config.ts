@@ -4,8 +4,8 @@ export default defineConfig({
   test: {
     include: ["test/**/*.test.ts"],
     globalSetup: ["./vitest.global-setup.ts"],
-    // DB tests share one database and reset the `bot` and `indexer` schemas per file.
-    fileParallelism: false,
+    // DB tests reset the `bot` and `indexer` schemas per file, so each worker has its own database.
+    maxWorkers: 4,
     testTimeout: 20_000,
   },
 })

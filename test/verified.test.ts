@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs"
-import { afterAll, beforeEach, describe, expect, inject, it } from "vitest"
+import { afterAll, beforeEach, describe, expect, it } from "vitest"
 import type { Payload as Delivery } from "../src/cards/card"
 import type { Sql } from "../src/db"
 import { clean } from "../src/format"
@@ -8,7 +8,7 @@ import { loadNftState } from "../src/nft/state"
 import { createSend } from "../src/platforms/telegram/send"
 import { makeCard } from "../src/rules/card"
 import { isVerified } from "../src/verified"
-import { insertEvents, resetDb } from "./helpers/db"
+import { insertEvents, resetDb, testDatabaseUrl } from "./helpers/db"
 import { addr, launch, nftCollection, nftDrop, nftStats } from "./helpers/events"
 import { testImages } from "./helpers/images"
 import { OPERATOR, upcomingBot } from "./helpers/upcoming"
@@ -105,7 +105,7 @@ const nftAlert = (contract: string, safelist: "verified" | null = null) =>
 
 beforeEach(async () => {
   await sql?.end()
-  sql = await resetDb(inject("databaseUrl"))
+  sql = await resetDb(testDatabaseUrl())
 })
 afterAll(() => sql.end())
 

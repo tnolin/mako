@@ -1,5 +1,5 @@
 import type { AddressInfo } from "node:net"
-import { afterAll, beforeEach, describe, expect, inject, it } from "vitest"
+import { afterAll, beforeEach, describe, expect, it } from "vitest"
 import { moveChat } from "../src/chat-move"
 import type { Sql } from "../src/db"
 import { createLinkServer, logUpcomingClick } from "../src/links"
@@ -9,7 +9,7 @@ import { loadNftState } from "../src/nft/state"
 import { watch } from "../src/nft/watches"
 import { saveUpcoming } from "../src/upcoming"
 import { addChat, addUser } from "./helpers/bot"
-import { insertEvents, resetDb } from "./helpers/db"
+import { insertEvents, resetDb, testDatabaseUrl } from "./helpers/db"
 import { addr, launch, nftCollection } from "./helpers/events"
 import { upcomingBot } from "./helpers/upcoming"
 
@@ -51,7 +51,7 @@ async function boot() {
 
 beforeEach(async () => {
   await sql?.end()
-  sql = await resetDb(inject("databaseUrl"))
+  sql = await resetDb(testDatabaseUrl())
   await add()
   await boot()
 })

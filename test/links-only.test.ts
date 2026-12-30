@@ -1,5 +1,5 @@
 import type { LaunchDetailsEvent, LaunchEvent } from "@ink-indexer/events"
-import { afterAll, beforeEach, describe, expect, inject, it, vi } from "vitest"
+import { afterAll, beforeEach, describe, expect, it, vi } from "vitest"
 import type { Sql } from "../src/db"
 import { pollOnce, write } from "../src/delivery/poller"
 import { loadAudience, route } from "../src/delivery/recipients"
@@ -17,7 +17,7 @@ import {
   TOKEN_ALERTS,
 } from "../src/settings"
 import { addChat, addUser, feedsOn, listDeliveries, subscribe, watchToken } from "./helpers/bot"
-import { insertEvents, resetDb } from "./helpers/db"
+import { insertEvents, resetDb, testDatabaseUrl } from "./helpers/db"
 import { addr, ETH, hash, launch, NATIVE, swap, trade } from "./helpers/events"
 import { sentryLaunch } from "./helpers/sentrylauncher"
 
@@ -30,7 +30,7 @@ const TOKEN = addr(0xd1)
 let sql: Sql
 beforeEach(async () => {
   await sql?.end()
-  sql = await resetDb(inject("databaseUrl"))
+  sql = await resetDb(testDatabaseUrl())
   await sql`insert into bot.state (key, value) values ('events_cursor', '0')`
 })
 afterAll(() => sql.end())

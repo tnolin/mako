@@ -1,5 +1,5 @@
 import type { LaunchEvent } from "@ink-indexer/events"
-import { afterAll, beforeEach, describe, expect, inject, it } from "vitest"
+import { afterAll, beforeEach, describe, expect, it } from "vitest"
 import type { Card } from "../src/cards/card"
 import type { Sql } from "../src/db"
 import { launchOf } from "../src/history"
@@ -8,7 +8,7 @@ import { renderCard } from "../src/platforms/telegram/render"
 import type { Prices } from "../src/prices"
 import { rulesFor } from "../src/rules/index"
 import { sharedLinkWarning } from "../src/shared-link"
-import { insertEvents, resetDb } from "./helpers/db"
+import { insertEvents, resetDb, testDatabaseUrl } from "./helpers/db"
 import { addr, launch, NATIVE, nftCollection, swap, T0 } from "./helpers/events"
 import { sentryLaunch, sentryLaunches } from "./helpers/sentrylauncher"
 
@@ -32,7 +32,7 @@ const rekt = (o: Partial<LaunchEvent> = {}) =>
 let sql: Sql
 beforeEach(async () => {
   await sql?.end()
-  sql = await resetDb(inject("databaseUrl"))
+  sql = await resetDb(testDatabaseUrl())
 })
 afterAll(() => sql.end())
 

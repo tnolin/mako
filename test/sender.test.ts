@@ -1,5 +1,5 @@
 import type postgres from "postgres"
-import { afterAll, beforeEach, expect, inject, it, vi } from "vitest"
+import { afterAll, beforeEach, expect, it, vi } from "vitest"
 import type { Payload } from "../src/cards/card"
 import type { Sql } from "../src/db"
 import type { Notify } from "../src/delivery/notices"
@@ -7,7 +7,7 @@ import { pollOnce } from "../src/delivery/poller"
 import { createSender, type SenderDeps, startSender } from "../src/delivery/sender"
 import type { PendingRow, SendResult } from "../src/platforms/telegram/send"
 import { addChat, addUser, feedsOn } from "./helpers/bot"
-import { insertEvents, resetDb } from "./helpers/db"
+import { insertEvents, resetDb, testDatabaseUrl } from "./helpers/db"
 import { loadFixture } from "./helpers/fixtures"
 
 let sql: Sql
@@ -19,7 +19,7 @@ const report = vi.fn()
 
 beforeEach(async () => {
   await sql?.end()
-  sql = await resetDb(inject("databaseUrl"))
+  sql = await resetDb(testDatabaseUrl())
   sent.length = 0
   respond = () => ({ ok: true })
   notify.mockClear()

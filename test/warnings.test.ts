@@ -1,11 +1,11 @@
-import { afterAll, beforeEach, describe, expect, inject, it, vi } from "vitest"
+import { afterAll, beforeEach, describe, expect, it, vi } from "vitest"
 import type { Payload as Delivery } from "../src/cards/card"
 import type { Sql } from "../src/db"
 import { createBot } from "../src/platforms/telegram/bot"
 import { createSend } from "../src/platforms/telegram/send"
 import { makeCard } from "../src/rules/card"
 import { dexPumping } from "../src/rules/dex"
-import { insertEvents, resetDb } from "./helpers/db"
+import { insertEvents, resetDb, testDatabaseUrl } from "./helpers/db"
 import { dexFixture, fakeDex, type Raw } from "./helpers/dex"
 import { launch } from "./helpers/events"
 import { testImages } from "./helpers/images"
@@ -34,7 +34,7 @@ let bot: ReturnType<typeof createBot>
 
 beforeEach(async () => {
   await sql?.end()
-  sql = await resetDb(inject("databaseUrl"))
+  sql = await resetDb(testDatabaseUrl())
   fake = fakeDex({ tokens: [flaggedPool, inku!] })
   bot = createBot({
     token: "1:test",

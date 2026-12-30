@@ -10,10 +10,10 @@ import {
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { setTimeout as sleep } from "node:timers/promises"
-import { afterAll, expect, inject, it } from "vitest"
+import { afterAll, expect, it } from "vitest"
 import type { Sql } from "../src/db"
 import { BACKUP_KEY } from "../src/health"
-import { resetDb } from "./helpers/db"
+import { resetDb, testDatabaseUrl } from "./helpers/db"
 
 const script = readFileSync(new URL("../scripts/deploy/backup.sh", import.meta.url), "utf8")
 
@@ -101,7 +101,7 @@ it.each<Fail>(["pg_dump", "copyto", "delete"])(
 
 it("the recorded statement sets backup:last_success to the current Unix time", async () => {
   const statement = runBackup().calls.find((c) => c[0] === "psql")![7]!
-  sql = await resetDb(inject("databaseUrl"))
+  sql = await resetDb(testDatabaseUrl())
   const read = async () =>
     Number((await sql!`select value from bot.state where key = ${BACKUP_KEY}`)[0]!.value)
   await sql.unsafe(statement)

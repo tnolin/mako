@@ -1,5 +1,5 @@
 import type { Address, LaunchDetailsEvent } from "@ink-indexer/events"
-import { afterAll, beforeAll, describe, expect, inject, it } from "vitest"
+import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import type { Sql } from "../src/db"
 import {
   bondOf,
@@ -21,7 +21,7 @@ import {
   tokenLaunchpads,
   tradesOf,
 } from "../src/history"
-import { insertEvents, resetDb, setCursorBlock } from "./helpers/db"
+import { insertEvents, resetDb, setCursorBlock, testDatabaseUrl } from "./helpers/db"
 import {
   addr,
   bond,
@@ -39,7 +39,7 @@ import { sentryLaunch, sentryLaunches } from "./helpers/sentrylauncher"
 
 let sql: Sql
 beforeAll(async () => {
-  sql = await resetDb(inject("databaseUrl"))
+  sql = await resetDb(testDatabaseUrl())
 })
 afterAll(() => sql.end())
 
@@ -142,7 +142,7 @@ describe("discovery windows", () => {
   const at = (token: Address, soldBps: number, blocksAgo: number) =>
     trade({ token, soldBps, blockNumber: String(CUR - blocksAgo) })
   const withDb = async (events: ReturnType<typeof trade>[], fn: (s: Sql) => Promise<void>) => {
-    const own = await resetDb(inject("databaseUrl"))
+    const own = await resetDb(testDatabaseUrl())
     try {
       await insertEvents(own, events)
       await setCursorBlock(own, CUR)
@@ -216,7 +216,7 @@ describe("discovery windows", () => {
 
 describe("schema versions", () => {
   it("tradesOf returns v1 and v2 rows in id order with athMarketCap set", async () => {
-    const own = await resetDb(inject("databaseUrl"))
+    const own = await resetDb(testDatabaseUrl())
     try {
       const T = addr(0xa7)
       await insertEvents(own, [
@@ -244,7 +244,7 @@ describe("swaps", () => {
   let own: Sql
   let ids: string[] = []
   beforeAll(async () => {
-    own = await resetDb(inject("databaseUrl"))
+    own = await resetDb(testDatabaseUrl())
     ids = await insertEvents(own, [
       launch({ token: T, creator: DEV }),
       trade({ token: T, trader: DEV, blockTimestamp: T0 + 10, marketCap: "50" }),
@@ -296,7 +296,7 @@ describe("swaps", () => {
 
 describe("token launchpads", () => {
   it("lists each launched token with its launchpad, v1 rows included", async () => {
-    const own = await resetDb(inject("databaseUrl"))
+    const own = await resetDb(testDatabaseUrl())
     try {
       await insertEvents(own, [
         launchV1({ token: addr(0xb1) }),
@@ -317,7 +317,7 @@ describe("token launchpads", () => {
 
 describe("real fixtures", () => {
   it("loads the bonded MIM history", async () => {
-    await resetDb(inject("databaseUrl")).then((s) => s.end())
+    await resetDb(testDatabaseUrl()).then((s) => s.end())
     const evs = loadFixture("bonded-mim")
     await insertEvents(sql, evs)
     const token = evs[0]!.token
@@ -329,7 +329,7 @@ describe("real fixtures", () => {
 describe("id ordering", () => {
   it("orders by numeric id, not by the id's text form", async () => {
     // ids 1..120 cross 9 to 10 and 99 to 100, where text order differs from numeric order.
-    const own = await resetDb(inject("databaseUrl"))
+    const own = await resetDb(testDatabaseUrl())
     try {
       const T = addr(0xe1)
       const ids = await insertEvents(
@@ -350,7 +350,7 @@ describe("id ordering", () => {
 
 describe("swap window", () => {
   it("swapsOf narrows the window by block, so it reads only recent blocks", async () => {
-    const own2 = await resetDb(inject("databaseUrl"))
+    const own2 = await resetDb(testDatabaseUrl())
     try {
       const W = addr(0xab)
       const [far, near, ev] = await insertEvents(own2, [
@@ -371,7 +371,7 @@ describe("swap window", () => {
 
 describe("swap window edges", () => {
   it("swapsOf keeps a swap on both the time limit and the lowest block read", async () => {
-    const own = await resetDb(inject("databaseUrl"))
+    const own = await resetDb(testDatabaseUrl())
     try {
       const W = addr(0xac)
       // A 600 s window reads from 10 × 600 + 100 blocks under the event's block.
@@ -408,7 +408,7 @@ describe("linkProjectsLike", () => {
   }
 
   it("matches on each project's newest snapshot, its details links or its name", async () => {
-    const own = await resetDb(inject("databaseUrl"))
+    const own = await resetDb(testDatabaseUrl())
     try {
       const [moved, listed, named, plain] = [addr(0x1a1), addr(0x1a2), addr(0x1a3), addr(0x1a4)]
       const ids = await insertEvents(own, [
@@ -462,7 +462,7 @@ describe("latestSwapPerPool", () => {
 describe("launches around a Sentry serial launcher", () => {
   const C = addr(0x5e)
   const around = async (events: Parameters<typeof insertEvents>[1]) => {
-    const db = await resetDb(inject("databaseUrl"))
+    const db = await resetDb(testDatabaseUrl())
     try {
       const ids = await insertEvents(db, events)
       const marks = await launchesAround(db, 0, ids.at(-1)!)
@@ -501,7 +501,7 @@ describe("launches around a Sentry serial launcher", () => {
 })
 
 it("leaves duplicate Sentry launches out of the launches around an event (synthetic)", async () => {
-  const db = await resetDb(inject("databaseUrl"))
+  const db = await resetDb(testDatabaseUrl())
   try {
     const l = (n: number, o = {}) =>
       sentryLaunch({

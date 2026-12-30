@@ -1,4 +1,4 @@
-import type { Address } from "@ink-indexer/events"
+import type { Address, LaunchDetailsEvent } from "@ink-indexer/events"
 import { afterAll, beforeAll, describe, expect, inject, it } from "vitest"
 import type { Sql } from "../src/db"
 import {
@@ -14,6 +14,7 @@ import {
   launchesAround,
   launchesOf,
   launchOf,
+  linkProjectsLike,
   maxEventId,
   nearBonding,
   swapsOf,
@@ -21,7 +22,17 @@ import {
   tradesOf,
 } from "../src/history"
 import { insertEvents, resetDb, setCursorBlock } from "./helpers/db"
-import { addr, bond, launch, launchV1, swap, T0, trade, tradeV1 } from "./helpers/events"
+import {
+  addr,
+  bond,
+  launch,
+  launchV1,
+  nftCollection,
+  swap,
+  T0,
+  trade,
+  tradeV1,
+} from "./helpers/events"
 import { loadFixture } from "./helpers/fixtures"
 import { HMU, HMU_SPLIT_WAMZNX, HMU_SPLIT_WNVDAX } from "./helpers/hookit"
 import { sentryLaunch, sentryLaunches } from "./helpers/sentrylauncher"
@@ -354,6 +365,72 @@ describe("swap window", () => {
       expect(rows.map((r) => r.id)).not.toContain(far)
     } finally {
       await own2.end()
+    }
+  })
+})
+
+describe("swap window edges", () => {
+  it("swapsOf keeps a swap on both the time limit and the lowest block read", async () => {
+    const own = await resetDb(inject("databaseUrl"))
+    try {
+      const W = addr(0xac)
+      // A 600 s window reads from 10 × 600 + 100 blocks under the event's block.
+      const [edge, ev] = await insertEvents(own, [
+        swap({ token: W, blockNumber: "93900", blockTimestamp: T0 + 1400 }),
+        swap({ token: W, blockNumber: "100000", blockTimestamp: T0 + 2000 }),
+      ])
+      expect((await swapsOf(own, W, ev!, T0 + 1400)).map((r) => r.id)).toEqual([edge, ev])
+    } finally {
+      await own.end()
+    }
+  })
+})
+
+describe("linkProjectsLike", () => {
+  const X = "https://x.com/shared"
+  const links = (twitter: string | null) => ({ telegram: null, twitter, website: null })
+  const details = (token: Address, twitter: string): LaunchDetailsEvent => {
+    const l = launch({ token })
+    return {
+      v: 2,
+      type: "launchpad.details",
+      chainId: 57073,
+      launchpad: "inkypump",
+      token,
+      launchId: l.launchId,
+      txHash: l.txHash,
+      logIndex: 1,
+      blockNumber: l.blockNumber,
+      blockTimestamp: l.blockTimestamp,
+      links: links(twitter),
+      imageUrl: null,
+    }
+  }
+
+  it("matches on each project's newest snapshot, its details links or its name", async () => {
+    const own = await resetDb(inject("databaseUrl"))
+    try {
+      const [moved, listed, named, plain] = [addr(0x1a1), addr(0x1a2), addr(0x1a3), addr(0x1a4)]
+      const ids = await insertEvents(own, [
+        nftCollection({ contract: moved, links: { ...links(X), discord: null } }),
+        nftCollection({ contract: moved, links: { ...links(null), discord: null } }),
+        launch({ token: listed, name: "Listed" }),
+        details(listed, X),
+        launch({ token: named, name: " Same Name " }),
+        launch({ token: plain, name: "Plain" }),
+        launch({ token: addr(0x1a5), name: "same name" }),
+      ])
+      const found = async (uptoId: string) =>
+        (await linkProjectsLike(own, addr(0x1a5), uptoId, ["%x.com/shared%"], "same name"))
+          .map((p) => p.entity)
+          .sort()
+      expect(await found(ids.at(-1)!)).toEqual([listed, named])
+      // Events on the id limit count.
+      expect(await found(ids[0]!)).toEqual([moved])
+      expect(await found(ids[3]!)).toEqual([listed])
+      expect(await found(ids[2]!)).toEqual([])
+    } finally {
+      await own.end()
     }
   })
 })

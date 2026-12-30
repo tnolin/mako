@@ -5,6 +5,7 @@ import type { Row } from "../src/history"
 import { floorAt, latestNft, nftSince, salesByBuyer, salesSince } from "../src/nft/history"
 import { parseOpenSeaLink } from "../src/nft/match"
 import { createNftState, loadNftState } from "../src/nft/state"
+import { BLOCK_EPOCH } from "../src/stats/queries"
 import { insertEvents, resetDb } from "./helpers/db"
 import {
   addr,
@@ -208,6 +209,23 @@ it("reads history by collection: latest, since, buyer sweeps, floor at a time an
   expect(await salesSince(sql, C1, T0)).toEqual({ count: 3, sumWei: 23n })
   expect(await salesSince(sql, C1, T0 + 25)).toEqual({ count: 1, sumWei: 11n })
   expect(await salesSince(sql, C2, T0 + 50)).toEqual({ count: 0, sumWei: 0n })
+})
+
+it("sweep reads include a sale on the time limit and skip blocks too old to hold one", async () => {
+  const since = T0 + 10_000
+  const block = since - BLOCK_EPOCH
+  const sale = (priceWei: string, blockNumber: number) =>
+    nftSale({ priceWei, blockNumber: String(blockNumber), blockTimestamp: since })
+  const ids = await insertEvents(sql, [
+    sale("1", block),
+    // The lowest block still read: an hour of margin under the block of that time.
+    sale("2", block - 3600),
+    // (synthetic) Inside the time window, one block under the margin.
+    sale("4", block - 3601),
+  ])
+  const rows = await salesByBuyer(sql, C1, addr(0xb1), since, ids.at(-1)!)
+  expect(rows.map((r) => r.p.priceWei)).toEqual(["1", "2"])
+  expect(await salesSince(sql, C1, since)).toEqual({ count: 2, sumWei: 3n })
 })
 
 it("per-collection reads use events_type_entity_id", async () => {

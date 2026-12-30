@@ -18,6 +18,7 @@ import type {
   TradeEventV1,
 } from "@ink-indexer/events"
 import { UNISWAP_V4_POOL_MANAGER } from "../../src/pool"
+import { BLOCK_EPOCH } from "../../src/stats/queries"
 
 export const NATIVE: Address = "0x0000000000000000000000000000000000000000"
 export const T0 = 1_790_000_000
@@ -193,7 +194,8 @@ export function nftSale(o: Partial<NftSaleEvent> = {}): NftSaleEvent {
     source: "chain",
     txHash: hash(n),
     logIndex: n,
-    blockNumber: String(1000 + n),
+    // The block of that time on Ink: the sweep reads are bounded by block.
+    blockNumber: String((o.blockTimestamp ?? T0 + 60) - BLOCK_EPOCH),
     blockTimestamp: T0 + 60,
     tokenId: "1",
     priceWei: String(5n * 10n ** 16n),

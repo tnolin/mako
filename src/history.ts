@@ -174,9 +174,8 @@ export async function tradesOf(
 
 /**
  * A token's pool swaps in id order, from `sinceTs` (blockTimestamp) up to and including `uptoId` when given. With
- * both, the read is narrowed to recent rows: Ink makes about one block per second, so blocks within 10× the time span
- * before `uptoId`'s block are a safe superset, and every row in those blocks has an id at or above the lowest id among
- * them. That id bound, not the block filter, is what lets the (type, entity, id) index skip the token's older swaps.
+ * both, the read is narrowed to recent blocks: Ink makes about one block per second, so blocks within 10× the time
+ * span before `uptoId`'s block are a safe superset.
  */
 export async function swapsOf(
   sql: Sql,
@@ -184,29 +183,21 @@ export async function swapsOf(
   uptoId?: string,
   sinceTs = 0,
 ): Promise<Row<SwapEvent>[]> {
-  let range: { from: string; to: string } | null = null
+  let fromBlock: string | null = null
   if (uptoId !== undefined && sinceTs > 0) {
     const [to] = await sql<{ block: string; ts: number }[]>`
       select block::text, (payload->>'blockTimestamp')::float8 as ts from indexer.events where id = ${uptoId}`
     if (to) {
       const span = Math.max(0, to.ts - sinceTs)
-      range = { from: String(BigInt(to.block) - BigInt(Math.ceil(span * 10) + 100)), to: to.block }
+      fromBlock = String(BigInt(to.block) - BigInt(Math.ceil(span * 10) + 100))
     }
   }
-  // `offset 0` keeps the planner from turning min(id) into a primary-key scan that filters on block; it reads the
-  // block range through events_block instead.
-  const near =
-    range === null
-      ? sql``
-      : sql`and block >= ${range.from}::bigint
-          and id >= (select min(id) from (select id from indexer.events
-            where block >= ${range.from}::bigint and block <= ${range.to}::bigint offset 0) b)`
   return upgrade(
     await sql<Row<StoredEvent>[]>`
       select id::text, payload as p from indexer.events
       where entity = ${token} and type = 'launchpad.swap'
         ${uptoId === undefined ? sql`` : sql`and id <= ${uptoId}`}
-        ${near}
+        ${fromBlock === null ? sql`` : sql`and block >= ${fromBlock}::bigint`}
         and (payload->>'blockTimestamp')::bigint >= ${sinceTs}
       order by events.id`,
   )
@@ -536,8 +527,8 @@ export async function linkProjectOf(
  * Other tokens and collections, as of `uptoId`, whose links hold one of the `patterns` (SQL `like` patterns on the
  * links text, a superset the caller checks) or whose name equals `name` ignoring case (the caller keeps collections only).
  * Collections the gate marked filtered are left out.
- * shortcut: reads every launch and collection snapshot (about 26K rows on the production table) to take each
- * project's newest; add an index on the links past ~500K, or keep a projects table.
+ * shortcut: reads every launch, collection and details row (about 65K on the production table) to find the projects
+ * that can match; add an index on the links past ~500K, or keep a projects table.
  */
 export function linkProjectsLike(
   sql: Sql,
@@ -546,8 +537,16 @@ export function linkProjectsLike(
   patterns: string[],
   name: string,
 ): Promise<LinkProject[]> {
+  // Only a project's newest snapshot counts, so one found through any of its rows is checked again on that.
   return sql<LinkProject[]>`
-    select * from (${projects(sql, uptoId, sql`entity <> ${entity}`)}) p
+    with matched as materialized (
+      select entity from indexer.events
+      where type in ('launchpad.launch', 'nft.collection', 'launchpad.details') and confirmed and id <= ${uptoId}
+        and entity <> ${entity}
+        and ((payload->'links')::text ilike any(${patterns}::text[])
+          or (${name} <> '' and lower(btrim(payload->>'name')) = ${name}))
+    )
+    select * from (${projects(sql, uptoId, sql`entity = any(array(select entity from matched))`)}) p
     where verdict is distinct from 'filtered'
       and (links::text ilike any(${patterns}::text[])
         or (${name} <> '' and lower(btrim(name)) = ${name}))`

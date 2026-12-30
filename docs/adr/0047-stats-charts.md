@@ -37,7 +37,7 @@ People ask what a token, a collection, a launchpad or Ink as a whole did over a 
 - A ranking can show fewer than eight tokens when most of the first 24 are flagged.
 - A token with no launch event, traded only against a currency with no price, has no price chart.
 - Token totals include curve trades and every v4 pool. Trader counts cover launched tokens, whose events name the wallet.
-- Trending means the most trades or sales. Gainers and Losers compare a token's deepest v4 pool. A token is ranked only with at least $10,000 of volume, trades in at least 24 different hours of the period (6 over 24 hours) across its pools, and a name from its launch, MAKO's own table or DexScreener, which drops tokens whose pools are dead. The market cap ranking covers launched tokens.
+- Trending means the most trades or sales. Gainers and Losers compare the first and last price of a token's deepest v4 pool in the period, in dollars: each at the quote currency's rate of its own hour, or in ETH without ETH/USD history. A pool whose quote has no rate gives no change. A token is ranked only with at least $10,000 of volume, trades in at least 24 different hours of the period (6 over 24 hours) across its pools, and a name from its launch, MAKO's own table or DexScreener, which drops tokens whose pools are dead. The market cap ranking covers launched tokens.
 - A 90 day floor chart uses OpenSea's one year history, which has about one point a day.
 - The Mints chart over 24 hours shows 7 days, since mints are stored by day.
 - Characters Inter does not have, such as Chinese characters or emoji in a name, are drawn as boxes. The caption shows them.

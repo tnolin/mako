@@ -626,6 +626,56 @@ describe("gainers and losers", () => {
     await traded(token(32), 24)
     expect(await shown(names(token(32)))).toEqual(["T2020"])
   })
+  /** A pool of `token` against `quote` whose price, in quote per token, is given for each hour traded. */
+  async function priced(token: string, quote: string, prices: [hoursAgo: number, price: number][]) {
+    const id = `0x${(++pools).toString(16).padStart(64, "f")}`
+    const [c0, c1] = quote < token ? [quote, token] : [token, quote]
+    await admin`insert into indexer.v4_pools values ('m', ${id}, ${c0}, ${c1}, ${ZERO}, 1)`
+    const first = quote === c0
+    const amount = String(1000n * ETH)
+    for (const [ago, price] of prices) {
+      const sqrt = String(
+        BigInt(Math.round(Math.sqrt(first ? 1 / price : price) * 2 ** 48)) * 2n ** 48n,
+      )
+      await admin`insert into indexer.v4_pool_hours values ('m', ${id},
+        ${new Date((NOW - (NOW % 3600) - ago * 3600) * 1000)}, ${sqrt}, ${sqrt}, ${sqrt}, ${sqrt},
+        ${first ? 1 : 0}, ${first ? amount : "0"}, 0, ${first ? 0 : 1}, ${first ? "0" : amount}, 0)`
+    }
+  }
+  /** 24 traded hours: `before` in all but the newest, which is `after`. */
+  const day = (before: number, after: number): [number, number][] =>
+    Array.from({ length: 24 }, (_, i) => [i, i === 0 ? after : before])
+  const changes = async (c: ReturnType<typeof ctx>) =>
+    (await rankedRows("gainers", "30d", c)).map((r) => `${r.label} ${r.text}`)
+
+  /** HKT, a token that other pools are priced in. */
+  const QUOTE_HKT = "0xcf010ba185fd6ee6027b141e2c32614d673f8258"
+
+  it("measures a change in dollars at the hours of the first and last trade (synthetic)", async () => {
+    await admin`delete from indexer.v4_pool_hours`
+    // HKT was far cheaper before the token's first trade, then triples while the token halves against it.
+    await priced(QUOTE_HKT, ZERO, [[500, 0.0001], ...day(0.01, 0.03)])
+    await priced(token(1), QUOTE_HKT, day(1, 0.5))
+    expect(await changes(names(token(1)))).toContain("T2001 +50%")
+  })
+
+  it("counts the change of ETH/USD in an ETH pool (synthetic)", async () => {
+    await priced(token(1), ZERO, day(1, 0.8))
+    const history: History = async () => (ts) => (ts < NOW - 12 * 3600 ? 1000 : 2000)
+    const c = { ...names(token(1)), history }
+    expect(await changes(c)).toEqual(["T2001 +60%"])
+    // Without ETH/USD history the change is in ETH.
+    const inEth = { ...c, history: async () => null }
+    expect((await rankedRows("losers", "30d", inEth)).map((r) => r.text)).toEqual(["-20%"])
+  })
+
+  it("ranks no token by a quote without a rate, and says so (synthetic)", async () => {
+    await admin`delete from indexer.v4_pool_hours`
+    await priced(token(1), QUOTE_HKT, day(1, 2))
+    const c = names(token(1))
+    expect(await changes(c)).toEqual([])
+    expect((await tokensChart(c, "gainers", "30d")).caption).toContain("without a price")
+  })
 })
 
 describe("a currency with no price", () => {

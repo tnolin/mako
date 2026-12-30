@@ -1,9 +1,10 @@
 /**
  * Quote currencies other than native ETH: symbol and decimals, keyed by lowercase address. The table covers
  * Tsunami's and Hookit's quotes, and the stablecoins and wrapped stocks that no launchpad uses as a quote but
- * that are not tokens to rank either: USDe, USDC.e, wGMEx, wRDDTx and wFLWSx. Tsunami's are the currencies its factory lets a token launch against (its
- * CurrencyAdded and CurrencyRemoved logs), plus the three removed currencies that launched tokens; Hookit adds
- * wNFLXx, kHYPE, hNVDAx3L, HKT and wANTx. Each is read from its token contract with symbol() and decimals().
+ * that are not tokens to rank either: USDe, USDC.e, wGMEx, wRDDTx and wFLWSx. Tsunami's are the currencies
+ * its factory lets a token launch against (its CurrencyAdded and CurrencyRemoved logs), plus the three removed
+ * currencies that launched tokens; Hookit adds wNFLXx, kHYPE, hNVDAx3L, HKT and wANTx. Each is read from its
+ * token contract with symbol() and decimals().
  */
 export const QUOTE_ASSETS: Record<string, { symbol: string; decimals: number }> = {
   "0x4200000000000000000000000000000000000006": { symbol: "WETH", decimals: 18 },

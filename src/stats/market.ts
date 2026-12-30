@@ -456,7 +456,13 @@ async function movers(
     partial ||= unpriced(money, p.volume, p.quote, ctx.now)
     const volume = money.value(p.volume, p.quote, ctx.now) ?? 0
     const ratio = (Number(p.close) / Number(p.open)) ** 2
-    const change = (p.straight ? ratio : 1 / ratio) - 1
+    // Each price at the quote's rate of its own hour, as the quote can move as much as the token.
+    const open = money.rate(p.quote, p.opened)
+    const close = money.rate(p.quote, p.closed)
+    const change =
+      open === null || close === null
+        ? Number.NaN
+        : ((p.straight ? ratio : 1 / ratio) * close) / open - 1
     const have = best.get(p.token) ?? { change: 0, volume: 0, deepest: -1 }
     have.volume += volume
     // The change of the token's pool with the most volume.

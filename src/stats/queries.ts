@@ -334,11 +334,12 @@ export const activeTokens = (run: Run, r: Range, min: number) =>
       group by 1 having count(distinct h.hour) >= ${min}`,
   )
 
-/** Every pool's first and last price over the whole range. */
+/** Every pool's first and last price over the whole range, and the hours they are from. */
 export const poolMoves = (run: Run, r: Range) =>
   run(
-    (tx) => tx<Omit<PoolPriceRow, "b">[]>`
+    (tx) => tx<(Omit<PoolPriceRow, "b"> & { opened: number; closed: number })[]>`
       select s.token, s.quote, s.pool_id as pool, ${straight(tx)} as straight,
+        extract(epoch from min(h.hour))::int as opened, extract(epoch from max(h.hour))::int as closed,
         ((array_agg(h.open order by h.hour))[1])::text as open,
         ((array_agg(h.close order by h.hour desc))[1])::text as close,
         sum(case when s.quote = s.currency0 then h.zero_for_one_in + h.one_for_zero_out

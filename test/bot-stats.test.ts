@@ -9,6 +9,7 @@ import { loadNftState, type NftState } from "../src/nft/state"
 import { createBot } from "../src/platforms/telegram/bot"
 import type { Prices } from "../src/prices"
 import { buildAnswer } from "../src/stats/build"
+import { tokensChart } from "../src/stats/market"
 import type { History } from "../src/stats/money"
 import { nftChart } from "../src/stats/nft"
 import { decodeButton, METRICS, STAT_WINDOWS, type Target } from "../src/stats/parse"
@@ -514,6 +515,166 @@ describe("ranked tokens", () => {
     const text = await captionOf(ctx(), { kind: "tokens" }, "top")
     expect(text).not.toContain("These")
     expect(text).toContain("Tokens traded: 27")
+  })
+})
+
+const rankedRows = async (
+  metric: "top" | "gainers" | "losers",
+  window: "24h" | "30d" = "30d",
+  c: ReturnType<typeof ctx> = ctx(),
+) => {
+  const { chart } = await tokensChart(c, metric, window)
+  if (chart.type !== "rank") throw new Error(chart.type)
+  return chart.rows
+}
+
+describe("stablecoins and stocks", () => {
+  const USDE = "0x5d3a1ff2b6bab83b63cd9ad0787074081a52ef34"
+  const USDC_E = "0xf1815bd50389c46847f0bda824ec8da914045d14"
+  const USDT0 = "0x0200c29006150606b650577bbe7b6248f58470c1"
+  const WGMEX = "0x459d3ae62b86cc6125e06260dddfd3afed24a877"
+  const everything = () =>
+    Promise.all(
+      (["volume", "top", "trending"] as const).map((m) => captionOf(ctx(), { kind: "tokens" }, m)),
+    )
+
+  it("counts nothing for a pool of two stablecoins (synthetic)", async () => {
+    const before = await everything()
+    await poolFor(300, USDE, USDT0, 1_000_000n * 10n ** 6n)
+    expect(await everything()).toEqual(before)
+  })
+
+  it("counts a token paired with USDe or USDC.e in dollars (synthetic)", async () => {
+    await poolFor(301, addr(0x3001), USDE, 500_000n * ETH)
+    await poolFor(302, addr(0x3002), USDC_E, 400_000n * 10n ** 6n)
+    const rows = await rankedRows("top")
+    expect(rows.slice(0, 2).map((r) => r.text)).toEqual(["$500K", "$400K"])
+  })
+
+  it("does not count a wrapped stock as a token (synthetic)", async () => {
+    const before = await everything()
+    await poolFor(303, WGMEX, ZERO, 1000n * ETH)
+    expect(await everything()).toEqual(before)
+  })
+})
+
+describe("gainers and losers", () => {
+  /** A pool of `token` against ETH that trades 5 ETH in each of the `count` hours from `first` hours ago. */
+  async function traded(token: string, count: number, o: { first?: number; up?: number } = {}) {
+    const { first = 1, up = 2 } = o
+    const id = `0x${(++pools).toString(16).padStart(64, "f")}`
+    await admin`insert into indexer.v4_pools values ('m', ${id}, ${ZERO}, ${token}, ${ZERO}, 1)`
+    // The price is in tokens per ETH, so the token gains as it falls. It moves once, in the newest hour.
+    const price = (factor: number) =>
+      String(BigInt(Math.round(Math.sqrt(1 / factor) * 2 ** 48)) * 2n ** 48n)
+    const newest = NOW - (NOW % 3600) - (first - 1) * 3600
+    for (let i = 0; i < count; i++) {
+      const close = price(i === 0 ? up : 1)
+      await admin`insert into indexer.v4_pool_hours values ('m', ${id},
+        ${new Date((newest - i * 3600) * 1000)}, ${price(1)}, ${price(1)}, ${price(1)}, ${close},
+        1, ${String(5n * ETH)}, 0, 0, 0, 0)`
+    }
+  }
+  let pools = 0
+  const token = (n: number) => addr(0x2000 + n)
+  /** DexScreener that names every token in `tokens`, and takes 30 addresses at a time. */
+  const names = (...tokens: string[]) =>
+    ctx({
+      dex: {
+        ...dex,
+        tokens: async (all) => {
+          if (all.length > 30) throw new Error("more than 30 addresses")
+          return all.flatMap((a) =>
+            tokens.includes(a)
+              ? [{ ...mim, address: a as `0x${string}`, ticker: `T${a.slice(-4)}` }]
+              : [],
+          )
+        },
+      },
+    })
+  const shown = async (c: ReturnType<typeof ctx>, window: "24h" | "30d" = "30d") =>
+    (await rankedRows("gainers", window, c)).map((r) => r.label)
+
+  it("ranks a token that traded in 24 hours of the period, and not in 23 (synthetic)", async () => {
+    await traded(token(1), 23, { up: 3 })
+    await traded(token(2), 24)
+    expect(await shown(names(token(1), token(2)))).toEqual(["T2002"])
+  })
+
+  it("asks for 6 hours over 24h (synthetic)", async () => {
+    await traded(token(1), 5, { up: 3 })
+    await traded(token(2), 6)
+    const c = names(token(1), token(2))
+    expect(await shown(c, "24h")).toEqual(["T2002"])
+    expect((await tokensChart(c, "gainers", "24h")).caption).toContain(
+      "Tokens with at least $10.0K volume that traded in 6 or more hours of the period.",
+    )
+  })
+
+  it("counts an hour once over all of a token's pools (synthetic)", async () => {
+    await traded(token(1), 12, { up: 3 })
+    await traded(token(1), 12, { up: 3 })
+    await traded(token(2), 12)
+    await traded(token(2), 12, { first: 13 })
+    const c = names(token(1), token(2))
+    expect(await shown(c)).toEqual(["T2002"])
+    expect((await tokensChart(c, "gainers", "30d")).caption).toContain("24 or more hours")
+  })
+
+  it("leaves out a token without a name and ranks the next one (synthetic)", async () => {
+    for (let n = 1; n <= 31; n++) await traded(token(n), 24, { up: 3 })
+    await traded(token(32), 24)
+    expect(await shown(names(token(32)))).toEqual(["T2020"])
+  })
+  /** A pool of `token` against `quote` whose price, in quote per token, is given for each hour traded. */
+  async function priced(token: string, quote: string, prices: [hoursAgo: number, price: number][]) {
+    const id = `0x${(++pools).toString(16).padStart(64, "f")}`
+    const [c0, c1] = quote < token ? [quote, token] : [token, quote]
+    await admin`insert into indexer.v4_pools values ('m', ${id}, ${c0}, ${c1}, ${ZERO}, 1)`
+    const first = quote === c0
+    const amount = String(1000n * ETH)
+    for (const [ago, price] of prices) {
+      const sqrt = String(
+        BigInt(Math.round(Math.sqrt(first ? 1 / price : price) * 2 ** 48)) * 2n ** 48n,
+      )
+      await admin`insert into indexer.v4_pool_hours values ('m', ${id},
+        ${new Date((NOW - (NOW % 3600) - ago * 3600) * 1000)}, ${sqrt}, ${sqrt}, ${sqrt}, ${sqrt},
+        ${first ? 1 : 0}, ${first ? amount : "0"}, 0, ${first ? 0 : 1}, ${first ? "0" : amount}, 0)`
+    }
+  }
+  /** 24 traded hours: `before` in all but the newest, which is `after`. */
+  const day = (before: number, after: number): [number, number][] =>
+    Array.from({ length: 24 }, (_, i) => [i, i === 0 ? after : before])
+  const changes = async (c: ReturnType<typeof ctx>) =>
+    (await rankedRows("gainers", "30d", c)).map((r) => `${r.label} ${r.text}`)
+
+  /** HKT, a token that other pools are priced in. */
+  const QUOTE_HKT = "0xcf010ba185fd6ee6027b141e2c32614d673f8258"
+
+  it("measures a change in dollars at the hours of the first and last trade (synthetic)", async () => {
+    await admin`delete from indexer.v4_pool_hours`
+    // HKT was far cheaper before the token's first trade, then triples while the token halves against it.
+    await priced(QUOTE_HKT, ZERO, [[500, 0.0001], ...day(0.01, 0.03)])
+    await priced(token(1), QUOTE_HKT, day(1, 0.5))
+    expect(await changes(names(token(1)))).toContain("T2001 +50%")
+  })
+
+  it("counts the change of ETH/USD in an ETH pool (synthetic)", async () => {
+    await priced(token(1), ZERO, day(1, 0.8))
+    const history: History = async () => (ts) => (ts < NOW - 12 * 3600 ? 1000 : 2000)
+    const c = { ...names(token(1)), history }
+    expect(await changes(c)).toEqual(["T2001 +60%"])
+    // Without ETH/USD history the change is in ETH.
+    const inEth = { ...c, history: async () => null }
+    expect((await rankedRows("losers", "30d", inEth)).map((r) => r.text)).toEqual(["-20%"])
+  })
+
+  it("ranks no token by a quote without a rate, and says so (synthetic)", async () => {
+    await admin`delete from indexer.v4_pool_hours`
+    await priced(token(1), QUOTE_HKT, day(1, 2))
+    const c = names(token(1))
+    expect(await changes(c)).toEqual([])
+    expect((await tokensChart(c, "gainers", "30d")).caption).toContain("without a price")
   })
 })
 

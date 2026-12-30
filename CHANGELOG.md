@@ -4,9 +4,14 @@ Notable changes are listed here. The format follows [Keep a Changelog](https://k
 
 ## [Unreleased]
 
+## [0.21.1] - 2026-12-30
+
 ### Fixed
 
 - Alerts and /stats charts wait less on database lookups.
+- `/stats` no longer counts USDe, USDC.e and three wrapped stocks as tokens, which had inflated token volume.
+- Gainers and Losers leave out tokens that barely traded and dead tokens without a name.
+- Gainers and Losers measure price changes in dollars, so a move of the currency a pool is priced in counts.
 
 ## [0.21.0] - 2026-12-30
 

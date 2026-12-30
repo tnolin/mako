@@ -9,7 +9,7 @@ const TIMEOUT_MS = 8000
 const KEEP_MS = 5 * 60_000
 
 const WETH = "0x4200000000000000000000000000000000000006"
-/** Priced at $1, as in prices.ts. */
+/** Priced at $1. */
 export const STABLES = Object.entries(QUOTE_ASSETS)
   .filter(([, a]) => a.symbol.startsWith("USD"))
   .map(([address]) => address)

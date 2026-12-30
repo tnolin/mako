@@ -50,6 +50,8 @@ export function createSend(
     images: Images
     /** DM alerts open with the buttons in the state the user already set. Absent: all inactive. */
     viewer?: Viewer
+    /** Whether a group's or channel's Trade button opens the token's launchpad. Absent: none does. */
+    opensLaunchpad?: (chatId: string) => Promise<boolean>
     /** Whether an alert's token or collection carries the verified badge. Absent: none does. */
     verified?: (kind: VerifiedKind, address: string) => Promise<boolean>
     /** The verified token or collection a card's subject copies. Absent: none is reported. */
@@ -156,6 +158,10 @@ export function createSend(
         return { ok: true }
       }
       const state = await mine?.token(chat, p.card.token).catch(() => undefined)
+      // A failed read sends the alert with the normal link.
+      const launchpad =
+        row.chat_type !== "private" &&
+        (await opts.opensLaunchpad?.(row.chat_id).catch(() => false)) === true
       const message = {
         chat,
         thread,
@@ -172,6 +178,7 @@ export function createSend(
           linksBase: opts.linksBase,
           chatType: row.chat_type,
           deliveryId: row.id,
+          launchpad,
           ...(state ? { state } : {}),
         }),
       }

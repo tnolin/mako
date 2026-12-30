@@ -33,3 +33,10 @@ export function createViewer(sql: Sql): Viewer {
     },
   }
 }
+
+/** Whether the chat's Trade buttons open the token's launchpad. A DM has no chat row, so it is false there. */
+export async function opensLaunchpad(sql: Sql, chatId: string | number): Promise<boolean> {
+  const [c] = await sql<{ links: string | null }[]>`
+    select settings->>'links' as links from bot.chats where chat_id = ${chatId}`
+  return c?.links === "launchpad"
+}

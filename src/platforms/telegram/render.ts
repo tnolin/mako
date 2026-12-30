@@ -241,11 +241,11 @@ export function tradeUrl(
   linksBase: string,
   ca: string,
   deliveryId?: string,
-  newToken = false,
+  launchpad = false,
 ): string {
   const query = new URLSearchParams()
   if (deliveryId) query.set("d", deliveryId)
-  if (newToken) query.set(NEW_TOKEN_MARK, "1")
+  if (launchpad) query.set(NEW_TOKEN_MARK, "1")
   return `${linksBase}/t/${ca}${query.size ? `?${query}` : ""}`
 }
 
@@ -256,6 +256,8 @@ export function alertKeyboard(
     deliveryId?: string
     linksBase: string
     state?: { watching?: boolean; muted?: boolean }
+    /** The chat's Trade buttons open the token's launchpad. */
+    launchpad?: boolean
   },
 ): InlineKeyboardMarkup {
   // A flagged token gets no button to its trade page.
@@ -264,7 +266,12 @@ export function alertKeyboard(
     : [
         {
           text: card.launchpadKey === DEXSCREENER ? "Chart" : "Trade",
-          url: tradeUrl(ctx.linksBase, card.token, ctx.deliveryId, card.alert === "new"),
+          url: tradeUrl(
+            ctx.linksBase,
+            card.token,
+            ctx.deliveryId,
+            card.alert === "new" || ctx.launchpad,
+          ),
         },
       ]
   if (ctx.chatType !== "private") {

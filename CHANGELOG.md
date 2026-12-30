@@ -4,6 +4,10 @@ Notable changes are listed here. The format follows [Keep a Changelog](https://k
 
 ## [Unreleased]
 
+### Added
+
+- A group or channel can have the Trade buttons on its alerts and token cards open the token's launchpad. HyperBloom stays the default. The setting is `links` in the chat's stored settings.
+
 ## [0.21.0] - 2026-12-29
 
 ### Added

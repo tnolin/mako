@@ -7,7 +7,7 @@ import { createNotify } from "./delivery/notices"
 import { initCursor, nftCutoff, startPoller } from "./delivery/poller"
 import { startRetention } from "./delivery/retention"
 import { startSender } from "./delivery/sender"
-import { createViewer } from "./delivery/viewer"
+import { createViewer, opensLaunchpad } from "./delivery/viewer"
 import { createHealth } from "./health"
 import { createHeartbeat } from "./heartbeat"
 import { cursorBlock, tokenLaunchpads } from "./history"
@@ -120,6 +120,7 @@ const stopSender = startSender({
     botUsername,
     images,
     viewer: createViewer(sql),
+    opensLaunchpad: (chatId) => opensLaunchpad(sql, chatId),
     verified: (kind, address) => isVerified(sql, kind, address),
     sameName: (subject) => sameName(sql, subject),
     handles: (addresses) => knownHandles(sql, addresses),

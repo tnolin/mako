@@ -66,7 +66,13 @@ export type WatchedTokenAlert = (typeof WATCHED_TOKEN_ALERTS)[number]
 export type ChatType = "private" | "group" | "supergroup" | "channel"
 
 type Toggle = { on: boolean; image: boolean }
+/** Where a group's or channel's Trade buttons lead (ADR 0048). */
+export const TRADE_LINKS = ["hyperbloom", "launchpad"] as const
+export type TradeLinks = (typeof TRADE_LINKS)[number]
+
 export type Settings = {
+  // shortcut: set in the database only. Add a settings menu when chats need to change it themselves.
+  links: TradeLinks
   alerts: {
     new: Toggle
     bonding: Toggle & { marks: Mark[] }
@@ -296,6 +302,7 @@ export function basicPreset(chatType: ChatType): Settings {
       big: { on: true, pctBps: 500 },
     },
     linksOnly: "off",
+    links: "hyperbloom",
     announcements: true,
   }
 }
@@ -391,6 +398,7 @@ export function readSettings(raw: unknown, chatType: ChatType): Settings {
   A.sweep.items = pick(SWEEP_STEPS, o("sweep").items, A.sweep.items)
   A.sale.minWei = pick<string>(SALE_STEPS, o("sale").minWei, A.sale.minWei)
   s.linksOnly = pick(LINKS_ONLY, raw.linksOnly, s.linksOnly)
+  s.links = pick(TRADE_LINKS, raw.links, s.links)
   readWatched(s, chatType, raw.watched)
   if (typeof raw.announcements === "boolean") s.announcements = raw.announcements
   if (typeof raw.thread === "number" || raw.thread === null) s.thread = raw.thread

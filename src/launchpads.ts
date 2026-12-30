@@ -128,8 +128,9 @@ export const hyperBloomUrl = (
 ): string => withReferral(`${HYPERBLOOM.referralUrl()}/token/${ca}`, env)
 
 /**
- * Query parameter that makes the redirect open the launchpad, for a token that has just launched: the links on NEW
- * TOKEN alerts and go-live cards. The redirect reads no database, so the link itself has to carry it.
+ * Query parameter that makes the redirect open the launchpad: on the links of NEW TOKEN alerts and go-live cards,
+ * whose token has just launched, and in chats set to open launchpads. The redirect reads no database, so the link
+ * itself has to carry it.
  */
 export const NEW_TOKEN_MARK = "new"
 

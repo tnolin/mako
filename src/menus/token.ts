@@ -2,6 +2,7 @@ import type { LaunchEvent } from "@ink-indexer/events"
 import type { Bot, Context } from "grammy"
 import type { Card } from "../cards/card"
 import { valueText } from "../cards/money"
+import { opensLaunchpad } from "../delivery/viewer"
 import { age, bar, buysSells, clean, escapeHtml, usd } from "../format"
 import { bondOf, cursorBlock, DAY_BLOCKS, launchOf, swapsOf, tradesOf } from "../history"
 import { matchCollection } from "../nft/match"
@@ -219,11 +220,15 @@ export function tokenKb(
   /** A DexScreener card's first button is Chart. */
   open: "Trade" | "Chart" = "Trade",
   dangerous = false,
+  /** The chat's Trade buttons open the token's launchpad. */
+  launchpad = false,
 ): Kb {
   return [
     [
       // A flagged token gets no button to its trade page.
-      ...(dangerous || warningOf(ca) ? [] : [link(open, tradeUrl(deps.linksBase, ca))]),
+      ...(dangerous || warningOf(ca)
+        ? []
+        : [link(open, tradeUrl(deps.linksBase, ca, undefined, launchpad))]),
       watch.dm
         ? stateBtn({ on: watch.watching, off: "Watch", onText: "Watching" }, `w:${ca}`)
         : btn("Watch", `g:w_${ca}`),
@@ -279,7 +284,17 @@ async function loadCard(
   const dm = ctx.chat?.type === "private"
   const watching = dm && ctx.from ? await isWatching(deps, ctx.from.id, ca) : false
   const open = card.chart ? "Chart" : "Trade"
-  const kb = tokenKb(deps, ca, dm ? { dm, watching } : { dm }, open, verdict !== undefined)
+  // A failed read keeps the normal link.
+  const launchpad =
+    !dm && ctx.chat ? await opensLaunchpad(deps.sql, ctx.chat.id).catch(() => false) : false
+  const kb = tokenKb(
+    deps,
+    ca,
+    dm ? { dm, watching } : { dm },
+    open,
+    verdict !== undefined,
+    launchpad,
+  )
   return { ca, ...card, kb }
 }
 

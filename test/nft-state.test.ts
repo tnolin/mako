@@ -1,12 +1,12 @@
 import type { NftCollectionEvent } from "@ink-indexer/events"
-import { afterAll, beforeEach, describe, expect, inject, it } from "vitest"
+import { afterAll, beforeEach, describe, expect, it } from "vitest"
 import type { Sql } from "../src/db"
 import type { Row } from "../src/history"
 import { floorAt, latestNft, nftSince, salesByBuyer, salesSince } from "../src/nft/history"
 import { parseOpenSeaLink } from "../src/nft/match"
 import { createNftState, loadNftState } from "../src/nft/state"
 import { BLOCK_EPOCH } from "../src/stats/queries"
-import { insertEvents, resetDb } from "./helpers/db"
+import { insertEvents, resetDb, testDatabaseUrl } from "./helpers/db"
 import {
   addr,
   nftCollection,
@@ -22,7 +22,7 @@ import { loadNftx } from "./helpers/fixtures"
 let sql: Sql
 beforeEach(async () => {
   await sql?.end()
-  sql = await resetDb(inject("databaseUrl"))
+  sql = await resetDb(testDatabaseUrl())
 })
 afterAll(() => sql.end())
 

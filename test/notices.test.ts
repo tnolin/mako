@@ -1,15 +1,15 @@
-import { afterAll, beforeEach, expect, inject, it, vi } from "vitest"
+import { afterAll, beforeEach, expect, it, vi } from "vitest"
 import type { Payload } from "../src/cards/card"
 import type { Sql } from "../src/db"
 import { createNotify, type NoticeApi, noticeText } from "../src/delivery/notices"
 import { addChat, addUser } from "./helpers/bot"
-import { resetDb } from "./helpers/db"
+import { resetDb, testDatabaseUrl } from "./helpers/db"
 
 let sql: Sql
 const log = vi.fn()
 beforeEach(async () => {
   await sql?.end()
-  sql = await resetDb(inject("databaseUrl"))
+  sql = await resetDb(testDatabaseUrl())
   log.mockClear()
 })
 afterAll(() => sql.end())

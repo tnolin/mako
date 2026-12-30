@@ -1,5 +1,5 @@
 import { InputFile } from "grammy"
-import { afterAll, afterEach, beforeEach, describe, expect, inject, it, vi } from "vitest"
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import type { Sql } from "../src/db"
 import { escapeHtml } from "../src/format"
 import { NOT_FOUND } from "../src/menus/copy"
@@ -11,7 +11,7 @@ import { VERIFIED_BADGE } from "../src/points"
 import { UNISWAP_V4_POOL_MANAGER } from "../src/pool"
 import type { Prices } from "../src/prices"
 import { WIRED, WIRED_BUY, WIRED_POOL, WIRED_SQRT_PRICE, WIRED_TOKEN } from "./helpers/chimera"
-import { insertEvents, resetDb, setCursorBlock } from "./helpers/db"
+import { insertEvents, resetDb, setCursorBlock, testDatabaseUrl } from "./helpers/db"
 import { addr, bond, ETH, launch, nftCollection, swap, trade } from "./helpers/events"
 import { loadTsunami } from "./helpers/fixtures"
 import {
@@ -53,7 +53,7 @@ beforeEach(async () => {
   usdOf = () => 2500
   img = testImages()
   await sql?.end()
-  sql = await resetDb(inject("databaseUrl"))
+  sql = await resetDb(testDatabaseUrl())
   report.mockClear()
   log.mockReset()
   readSqrtPrice = vi.fn(async (_poolManager: string, _poolId: string): Promise<bigint> => {

@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto"
 import { readFileSync } from "node:fs"
-import { afterAll, beforeEach, describe, expect, inject, it, vi } from "vitest"
+import { afterAll, beforeEach, describe, expect, it, vi } from "vitest"
 import type { Sql } from "../src/db"
 import { ethText } from "../src/nft/card"
 import { createItemReader, type ItemReader, USER_LOOKUPS_PER_MIN } from "../src/nft/opensea"
@@ -8,7 +8,7 @@ import { loadNftState, type NftState } from "../src/nft/state"
 import { createBot } from "../src/platforms/telegram/bot"
 import { pointsLine, VERIFIED_BADGE } from "../src/points"
 import type { Prices } from "../src/prices"
-import { insertEvents, resetDb } from "./helpers/db"
+import { insertEvents, resetDb, testDatabaseUrl } from "./helpers/db"
 import { nftCollection, nftSale, nftStats } from "./helpers/events"
 import { testImages } from "./helpers/images"
 import { BOT_INFO, harness, type Payload } from "./helpers/tg"
@@ -89,7 +89,7 @@ const okRoute =
   }
 beforeEach(async () => {
   await sql?.end()
-  sql = await resetDb(inject("databaseUrl"))
+  sql = await resetDb(testDatabaseUrl())
   calls = []
   log = vi.fn()
   t = 1_000_000

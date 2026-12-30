@@ -1,9 +1,14 @@
 import { readFileSync } from "node:fs"
 import type { StoredEvent } from "@ink-indexer/events"
 import type postgres from "postgres"
+import { inject } from "vitest"
 import { connect, migrate, type Sql } from "../../src/db"
 
 const CONTRACT = readFileSync(new URL("../indexer-contract.sql", import.meta.url), "utf8")
+
+/** The database of the current test worker. */
+export const testDatabaseUrl = (): string =>
+  inject("databaseUrls")[Number(process.env.VITEST_POOL_ID) - 1]!
 
 /** Drops and recreates the `indexer` contract tables and the `bot` schema. Tests only. */
 export async function resetDb(url: string): Promise<Sql> {

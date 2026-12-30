@@ -1,5 +1,5 @@
 import type { NftEvent } from "@ink-indexer/events"
-import { afterAll, beforeEach, describe, expect, inject, it } from "vitest"
+import { afterAll, beforeEach, describe, expect, it } from "vitest"
 import type { Payload } from "../src/cards/card"
 import type { Sql } from "../src/db"
 import type { Row } from "../src/history"
@@ -9,7 +9,7 @@ import { marketRules } from "../src/nft/rules/market"
 import { createNftState } from "../src/nft/state"
 import { createSend } from "../src/platforms/telegram/send"
 import { makeCard } from "../src/rules/card"
-import { insertEvents, resetDb } from "./helpers/db"
+import { insertEvents, resetDb, testDatabaseUrl } from "./helpers/db"
 import { addr, launch, nftCollection, nftSale, T0 } from "./helpers/events"
 import { testImages } from "./helpers/images"
 import { OPERATOR, prices, upcomingBot } from "./helpers/upcoming"
@@ -29,7 +29,7 @@ let api: Awaited<ReturnType<typeof upcomingBot>>["api"]
 
 beforeEach(async () => {
   await sql?.end()
-  sql = await resetDb(inject("databaseUrl"))
+  sql = await resetDb(testDatabaseUrl())
   ;({ h, api } = await upcomingBot(sql))
 })
 afterAll(() => sql.end())

@@ -1,4 +1,4 @@
-import { afterAll, afterEach, beforeEach, describe, expect, inject, it, vi } from "vitest"
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import type { Sql } from "../src/db"
 import { initCursor, type PollerDeps, pollOnce, startPoller } from "../src/delivery/poller"
 import { TokenLaunchpads } from "../src/launchpads"
@@ -9,7 +9,7 @@ import { PumpArm } from "../src/rules/pump-arm"
 import { allOff, basicPreset } from "../src/settings"
 import { addChat, addUser, feedsOn, listDeliveries, subscribe, watchToken } from "./helpers/bot"
 import { WIRED, WIRED_BUY, WIRED_NFT_LAUNCH, WIRED_TOKEN } from "./helpers/chimera"
-import { insertEvents, resetDb } from "./helpers/db"
+import { insertEvents, resetDb, testDatabaseUrl } from "./helpers/db"
 import {
   addr,
   bond,
@@ -46,7 +46,7 @@ const deps = (over: Partial<PollerDeps> = {}): PollerDeps => ({
 
 beforeEach(async () => {
   await sql?.end()
-  sql = await resetDb(inject("databaseUrl"))
+  sql = await resetDb(testDatabaseUrl())
   report.mockClear()
   await sql`insert into bot.state (key, value) values ('events_cursor', '0')`
 })
@@ -332,7 +332,7 @@ it("recovers from a crash between the two writes with no lost or duplicate rows"
 it("runs as the bot role with only the production grants", async () => {
   await addUser(sql, 901)
   await insertEvents(sql, [L, trade({ soldBps: 8100 })])
-  const bot = await connectAsBotRole(sql, inject("databaseUrl"))
+  const bot = await connectAsBotRole(sql, testDatabaseUrl())
   try {
     await pollOnce(deps({ sql: bot }))
   } finally {

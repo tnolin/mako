@@ -1,4 +1,4 @@
-import { afterAll, beforeEach, describe, expect, inject, it, vi } from "vitest"
+import { afterAll, beforeEach, describe, expect, it, vi } from "vitest"
 import type { Sql } from "../src/db"
 import { dm, LOOKUP_UNAVAILABLE, NOT_FOUND, popup, WATCH_LIMIT } from "../src/menus/copy"
 import { loadNftState } from "../src/nft/state"
@@ -6,7 +6,7 @@ import { createBot } from "../src/platforms/telegram/bot"
 import type { Prices } from "../src/prices"
 import { saveUpcoming } from "../src/upcoming"
 import { addUser } from "./helpers/bot"
-import { insertEvents, resetDb } from "./helpers/db"
+import { insertEvents, resetDb, testDatabaseUrl } from "./helpers/db"
 import { dexFixture, fakeDex, type Raw } from "./helpers/dex"
 import { addr, launch, nftCollection } from "./helpers/events"
 import { testImages } from "./helpers/images"
@@ -26,7 +26,7 @@ let fake: ReturnType<typeof fakeDex>
 
 beforeEach(async () => {
   await sql?.end()
-  sql = await resetDb(inject("databaseUrl"))
+  sql = await resetDb(testDatabaseUrl())
   const ids = await insertEvents(sql, [launch({ token: TOKEN }), nftCollection({})])
   const nft = await loadNftState(sql, ids.at(-1)!)
   fake = fakeDex({ tokens: dexFixture("inku") as Raw[] })

@@ -1,4 +1,4 @@
-import { afterAll, beforeEach, describe, expect, inject, it, vi } from "vitest"
+import { afterAll, beforeEach, describe, expect, it, vi } from "vitest"
 import type { Sql } from "../src/db"
 import { NOT_ADMIN } from "../src/menus/alerts"
 import {
@@ -15,7 +15,7 @@ import { loadNftState, type NftState } from "../src/nft/state"
 import { createBot } from "../src/platforms/telegram/bot"
 import type { Prices } from "../src/prices"
 import { addChat, addUser, subscribe } from "./helpers/bot"
-import { insertEvents, resetDb, setCursorBlock } from "./helpers/db"
+import { insertEvents, resetDb, setCursorBlock, testDatabaseUrl } from "./helpers/db"
 import { addr, bond, ETH, launch, swap, T0, trade } from "./helpers/events"
 import { loadTsunami } from "./helpers/fixtures"
 import {
@@ -59,7 +59,7 @@ const subs = async () =>
 beforeEach(async () => {
   ethUsd = 2500
   await sql?.end()
-  sql = await resetDb(inject("databaseUrl"))
+  sql = await resetDb(testDatabaseUrl())
   nft = await loadNftState(sql, "0")
   h = harness(
     createBot({

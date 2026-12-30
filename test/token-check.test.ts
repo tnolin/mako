@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs"
 import type postgres from "postgres"
-import { afterAll, beforeEach, describe, expect, inject, it, vi } from "vitest"
+import { afterAll, beforeEach, describe, expect, it, vi } from "vitest"
 import type { Payload } from "../src/cards/card"
 import type { Sql } from "../src/db"
 import type { Notify } from "../src/delivery/notices"
@@ -8,7 +8,7 @@ import { loadAudience } from "../src/delivery/recipients"
 import { createSender } from "../src/delivery/sender"
 import { type CheckToken, createTokenCheck, type TokenAnswer } from "../src/token-check"
 import { addChat, addUser } from "./helpers/bot"
-import { resetDb } from "./helpers/db"
+import { resetDb, testDatabaseUrl } from "./helpers/db"
 
 const fixture = JSON.parse(
   readFileSync(new URL("./fixtures/hyperbloom/token-check.json", import.meta.url), "utf8"),
@@ -160,7 +160,7 @@ describe("PUMPING in the sender", () => {
 
   beforeEach(async () => {
     await sql?.end()
-    sql = await resetDb(inject("databaseUrl"))
+    sql = await resetDb(testDatabaseUrl())
     sent.length = 0
     asked.length = 0
     answers = {}

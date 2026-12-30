@@ -1,5 +1,5 @@
 import type { NftEvent } from "@ink-indexer/events"
-import { afterAll, beforeEach, describe, expect, inject, it } from "vitest"
+import { afterAll, beforeEach, describe, expect, it } from "vitest"
 import type { Sql } from "../src/db"
 import type { Row } from "../src/history"
 import type { NftAlertCard } from "../src/nft/card"
@@ -8,7 +8,7 @@ import { marketRules } from "../src/nft/rules/market"
 import { createNftState, type NftState } from "../src/nft/state"
 import type { Prices } from "../src/prices"
 import type { Candidate } from "../src/rules/index"
-import { insertEvents, resetDb } from "./helpers/db"
+import { insertEvents, resetDb, testDatabaseUrl } from "./helpers/db"
 import {
   addr,
   hash,
@@ -31,7 +31,7 @@ let now = T0 + 120
 let n = 0
 beforeEach(async () => {
   await sql?.end()
-  sql = await resetDb(inject("databaseUrl"))
+  sql = await resetDb(testDatabaseUrl())
   state = createNftState()
   n = 0
   now = T0 + 120

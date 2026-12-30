@@ -1,10 +1,10 @@
 import { GrammyError, InputFile } from "grammy"
 import sharp from "sharp"
-import { afterAll, beforeAll, expect, inject, it, vi } from "vitest"
+import { afterAll, beforeAll, expect, it, vi } from "vitest"
 import type { Sql } from "../src/db"
 import { makeNftAlertCard } from "../src/nft/card"
 import { createImages, sqlImageCache } from "../src/platforms/telegram/images"
-import { resetDb } from "./helpers/db"
+import { resetDb, testDatabaseUrl } from "./helpers/db"
 import { nftCollection } from "./helpers/events"
 import {
   imageResponse,
@@ -235,7 +235,7 @@ it("uploads the fetched bytes under image.jpg", async () => {
 
 let sql: Sql
 beforeAll(async () => {
-  sql = await resetDb(inject("databaseUrl"))
+  sql = await resetDb(testDatabaseUrl())
 })
 afterAll(() => sql.end())
 
@@ -292,9 +292,29 @@ it("sends text when the image is slow, and the next send uploads the bytes that 
   await images.send(a, msg)
   expect(a.sendMessage).toHaveBeenCalledOnce()
   expect(a.sendPhoto).not.toHaveBeenCalled()
-  // The fetch goes on after the first send gave up on it.
+  // The fetch goes on after the first send gave up on it. An edit does not wait for a fetch, and one the
+  // chat rejects leaves the image for the next send, so it shows when the bytes are there.
+  const probe = {
+    editMessageText: vi.fn(),
+    editMessageCaption: vi.fn(),
+    editMessageMedia: vi.fn().mockRejectedValue(
+      new GrammyError(
+        "x",
+        {
+          ok: false,
+          error_code: 400,
+          description: "Bad Request: not enough rights to send photos to the chat",
+        },
+        "editMessageMedia",
+        {},
+      ),
+    ),
+  }
   gate.resolve(imageResponse())
-  await new Promise((r) => setTimeout(r, 10))
+  await vi.waitFor(async () => {
+    await images.edit(probe, { ...msg, messageId: 1, photo: false })
+    expect(probe.editMessageMedia).toHaveBeenCalled()
+  })
   await images.send(a, other)
   expect(fetchFn).toHaveBeenCalledOnce()
   expect((a.sendPhoto.mock.calls[0] as unknown as [number, unknown])[1]).toBeInstanceOf(InputFile)

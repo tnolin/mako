@@ -1,12 +1,12 @@
 import type { NftCollectionEvent } from "@ink-indexer/events"
-import { afterAll, beforeEach, describe, expect, inject, it } from "vitest"
+import { afterAll, beforeEach, describe, expect, it } from "vitest"
 import type { Sql } from "../src/db"
 import { eventsAfter } from "../src/history"
 import type { NftAlertCard } from "../src/nft/card"
 import { createNftState } from "../src/nft/state"
 import { type Candidate, rulesFor } from "../src/rules/index"
 import { SHARED_LINK_COMMON_MIN, sharedLinkWarning, siteHost, xHandle } from "../src/shared-link"
-import { insertEvents, resetDb } from "./helpers/db"
+import { insertEvents, resetDb, testDatabaseUrl } from "./helpers/db"
 import { addr, launch, nftCollection, nftDrop, T0 } from "./helpers/events"
 
 // Two collections and a token that use one X account, in the order the indexer recorded such a case: the later
@@ -46,7 +46,7 @@ const tokenLaunch = (
 let sql: Sql
 beforeEach(async () => {
   await sql?.end()
-  sql = await resetDb(inject("databaseUrl"))
+  sql = await resetDb(testDatabaseUrl())
 })
 afterAll(() => sql.end())
 
@@ -159,7 +159,7 @@ describe("shared link warning", () => {
       "https://x.com/ClubOrigin_/status/1850000000000000000",
     ]) {
       await sql.end()
-      sql = await resetDb(inject("databaseUrl"))
+      sql = await resetDb(testDatabaseUrl())
       const ids = await put(originCol(), tokenLaunch({ twitter, website: null }))
       expect(await sharedLinkWarning(sql, TOKEN, ids[1]!)).toEqual(
         "⚠ SAME X AS: ORIGIN_ (NFT, 0x0000…aa02)",
@@ -188,7 +188,7 @@ describe("shared link warning", () => {
     const ids = await put(common(1), common(2), token)
     expect(await sharedLinkWarning(sql, TOKEN, ids[2]!)).not.toBeNull()
     await sql.end()
-    sql = await resetDb(inject("databaseUrl"))
+    sql = await resetDb(testDatabaseUrl())
     const ids3 = await put(common(1), common(2), common(3), token)
     expect(await sharedLinkWarning(sql, TOKEN, ids3[3]!)).toBeNull()
   })
@@ -318,7 +318,7 @@ describe("shared link warning", () => {
       "https://www.chimeras.ink/c/a",
     ]) {
       await sql.end()
-      sql = await resetDb(inject("databaseUrl"))
+      sql = await resetDb(testDatabaseUrl())
       const ids = await put(
         originCol({ links: { ...none, website: site } }),
         launch({

@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs"
 import type postgres from "postgres"
-import { afterAll, beforeEach, describe, expect, inject, it, vi } from "vitest"
+import { afterAll, beforeEach, describe, expect, it, vi } from "vitest"
 import type { Card } from "../src/cards/card"
 import type { Sql } from "../src/db"
 import { type Audience, loadAudience, route } from "../src/delivery/recipients"
@@ -16,7 +16,7 @@ import {
   TOKEN_ALERTS,
 } from "../src/settings"
 import { addChat, addUser, subscribe, watchToken } from "./helpers/bot"
-import { resetDb } from "./helpers/db"
+import { resetDb, testDatabaseUrl } from "./helpers/db"
 import { addr, T0 } from "./helpers/events"
 import { testImages } from "./helpers/images"
 import { BOT_INFO, harness, type Payload } from "./helpers/tg"
@@ -29,7 +29,7 @@ let h: ReturnType<typeof harness>
 
 beforeEach(async () => {
   await sql?.end()
-  sql = await resetDb(inject("databaseUrl"))
+  sql = await resetDb(testDatabaseUrl())
   h = harness(
     createBot({
       token: "1:test",

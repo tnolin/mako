@@ -1,13 +1,13 @@
 import { readFileSync } from "node:fs"
 import type postgres from "postgres"
-import { afterAll, beforeAll, expect, inject, it } from "vitest"
+import { afterAll, beforeAll, expect, it } from "vitest"
 import { migrate, type Sql } from "../src/db"
-import { insertEvents, resetDb } from "./helpers/db"
+import { insertEvents, resetDb, testDatabaseUrl } from "./helpers/db"
 import { launch, trade } from "./helpers/events"
 
 let sql: Sql
 beforeAll(async () => {
-  sql = await resetDb(inject("databaseUrl"))
+  sql = await resetDb(testDatabaseUrl())
 })
 afterAll(() => sql.end())
 

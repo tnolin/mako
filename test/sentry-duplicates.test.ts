@@ -1,10 +1,10 @@
 import type { LaunchEvent } from "@ink-indexer/events"
-import { afterAll, beforeEach, describe, expect, inject, it } from "vitest"
+import { afterAll, beforeEach, describe, expect, it } from "vitest"
 import type { Sql } from "../src/db"
 import { eventsAfter } from "../src/history"
 import { createNftState } from "../src/nft/state"
 import { rulesFor } from "../src/rules/index"
-import { insertEvents, resetDb } from "./helpers/db"
+import { insertEvents, resetDb, testDatabaseUrl } from "./helpers/db"
 import { addr, ETH, launch, swap, T0 } from "./helpers/events"
 import { loadFixture } from "./helpers/fixtures"
 import { sentryLaunch } from "./helpers/sentrylauncher"
@@ -12,7 +12,7 @@ import { sentryLaunch } from "./helpers/sentrylauncher"
 let sql: Sql
 beforeEach(async () => {
   await sql?.end()
-  sql = await resetDb(inject("databaseUrl"))
+  sql = await resetDb(testDatabaseUrl())
 })
 afterAll(() => sql.end())
 

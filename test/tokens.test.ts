@@ -1,7 +1,7 @@
-import { afterAll, beforeAll, describe, expect, inject, it } from "vitest"
+import { afterAll, beforeAll, describe, expect, it } from "vitest"
 import type { Sql } from "../src/db"
 import { findTokens } from "../src/tokens"
-import { insertEvents, resetDb } from "./helpers/db"
+import { insertEvents, resetDb, testDatabaseUrl } from "./helpers/db"
 import { addr, bond, launch, swap, T0, trade } from "./helpers/events"
 
 const OLD = addr(0xa1)
@@ -12,7 +12,7 @@ const QUIET = addr(0xa5)
 
 let sql: Sql
 beforeAll(async () => {
-  sql = await resetDb(inject("databaseUrl"))
+  sql = await resetDb(testDatabaseUrl())
   await insertEvents(sql, [
     launch({ token: OLD, ticker: "GOBLO", name: "Goblo" }),
     launch({ token: NEW, ticker: "GOBLO", name: "Goblo two" }),
@@ -52,7 +52,7 @@ describe("findTokens", () => {
   })
 
   it("returns at most 8 tokens", async () => {
-    const own = await resetDb(inject("databaseUrl"))
+    const own = await resetDb(testDatabaseUrl())
     try {
       await insertEvents(
         own,
@@ -65,7 +65,7 @@ describe("findTokens", () => {
   })
 
   it("ranks a token that started in a pool with the bonded tokens", async () => {
-    const own = await resetDb(inject("databaseUrl"))
+    const own = await resetDb(testDatabaseUrl())
     try {
       const POOL = addr(0xc5)
       await insertEvents(own, [

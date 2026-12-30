@@ -1,12 +1,12 @@
 import { InputFile } from "grammy"
-import { afterAll, beforeEach, describe, expect, inject, it, vi } from "vitest"
+import { afterAll, beforeEach, describe, expect, it, vi } from "vitest"
 import type { Sql } from "../src/db"
 import { runRetention } from "../src/delivery/retention"
 import { LOOKUP_UNAVAILABLE, NOT_FOUND } from "../src/menus/copy"
 import { createNftState } from "../src/nft/state"
 import { createBot } from "../src/platforms/telegram/bot"
 import type { Prices } from "../src/prices"
-import { insertEvents, resetDb } from "./helpers/db"
+import { insertEvents, resetDb, testDatabaseUrl } from "./helpers/db"
 import { dexFixture, fakeDex, type Raw } from "./helpers/dex"
 import { addr, launch, nftCollection } from "./helpers/events"
 import { testImages } from "./helpers/images"
@@ -26,7 +26,7 @@ let fake: ReturnType<typeof fakeDex>
 
 beforeEach(async () => {
   await sql?.end()
-  sql = await resetDb(inject("databaseUrl"))
+  sql = await resetDb(testDatabaseUrl())
   fake = fakeDex({ tokens: [inku!, bert!], search: { inku: "search-inku" } })
   boot()
 })

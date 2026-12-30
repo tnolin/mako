@@ -1,9 +1,9 @@
 import { readFileSync } from "node:fs"
-import { afterAll, beforeEach, expect, inject, it } from "vitest"
+import { afterAll, beforeEach, expect, it } from "vitest"
 import type { Sql } from "../src/db"
 import { createHealth, type HealthEvent } from "../src/health"
 import { addUser } from "./helpers/bot"
-import { insertEvents, resetDb, setCursorBlock } from "./helpers/db"
+import { insertEvents, resetDb, setCursorBlock, testDatabaseUrl } from "./helpers/db"
 import { addr, nftMint, nftSale } from "./helpers/events"
 
 const MIN = 60
@@ -16,7 +16,7 @@ let head: bigint | Error
 
 beforeEach(async () => {
   await sql?.end()
-  sql = await resetDb(inject("databaseUrl"))
+  sql = await resetDb(testDatabaseUrl())
   await setBackup(String(NOW))
   events = []
   lines = []
@@ -241,7 +241,7 @@ async function backupTick(h = health()) {
 }
 
 it("backup check is ok on a fresh database after migrations", async () => {
-  const fresh = await resetDb(inject("databaseUrl"))
+  const fresh = await resetDb(testDatabaseUrl())
   await sql.end()
   sql = fresh
   await setCursorBlock(sql, 1000)

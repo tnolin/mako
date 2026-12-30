@@ -1,14 +1,31 @@
 import { mkdtempSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
+import postgres from "postgres"
 import type { TestProject } from "vitest/node"
 
 const EXIT_EVENTS = ["exit", "beforeExit"] as const
 
 declare module "vitest" {
   export interface ProvidedContext {
-    databaseUrl: string
+    databaseUrls: string[]
   }
+}
+
+/** One database per worker, named after the one in `url`. Existing ones are reused. */
+async function workerDatabases(url: string, workers: number): Promise<string[]> {
+  const sql = postgres(url, { max: 1 })
+  const urls: string[] = []
+  for (let i = 1; i <= workers; i++) {
+    const worker = new URL(url)
+    worker.pathname += `_${i}`
+    const name = worker.pathname.slice(1)
+    const [found] = await sql`select 1 from pg_database where datname = ${name}`
+    if (!found) await sql`create database ${sql(name)}`
+    urls.push(worker.href)
+  }
+  await sql.end()
+  return urls
 }
 
 // CI sets TEST_DATABASE_URL (postgres service container). Locally we start a throwaway Postgres.
@@ -16,7 +33,7 @@ declare module "vitest" {
 export default async function setup(project: TestProject) {
   const url = process.env.TEST_DATABASE_URL || undefined
   if (url) {
-    project.provide("databaseUrl", url)
+    project.provide("databaseUrls", await workerDatabases(url, project.config.maxWorkers))
     return
   }
   // embedded-postgres registers `exit` and `beforeExit` hooks; the latter calls process.exit(0),
@@ -35,7 +52,8 @@ export default async function setup(project: TestProject) {
   await pg.initialise()
   await pg.start()
   await pg.createDatabase("mako_test")
-  project.provide("databaseUrl", `postgres://ink:ink@localhost:${port}/mako_test`)
+  const local = `postgres://ink:ink@localhost:${port}/mako_test`
+  project.provide("databaseUrls", await workerDatabases(local, project.config.maxWorkers))
   return async () => {
     await pg.stop()
     EXIT_EVENTS.forEach((event, i) => {

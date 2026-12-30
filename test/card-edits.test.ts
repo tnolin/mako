@@ -1,6 +1,6 @@
 import { setTimeout as sleep } from "node:timers/promises"
 import type { Api } from "grammy"
-import { afterAll, beforeEach, expect, inject, it, vi } from "vitest"
+import { afterAll, beforeEach, expect, it, vi } from "vitest"
 import type { Card } from "../src/cards/card"
 import type { Sql } from "../src/db"
 import { applyPatch } from "../src/delivery/details"
@@ -11,7 +11,7 @@ import { createSend } from "../src/platforms/telegram/send"
 import type { Prices } from "../src/prices"
 import { allOff, basicPreset } from "../src/settings"
 import { addChat, addUser, feedsOn, listDeliveries, subscribe } from "./helpers/bot"
-import { insertEvents, resetDb } from "./helpers/db"
+import { insertEvents, resetDb, testDatabaseUrl } from "./helpers/db"
 import { addr, launch, NATIVE, T0 } from "./helpers/events"
 import { okFetch, photoResult, testImages } from "./helpers/images"
 import { sentryLaunch } from "./helpers/sentrylauncher"
@@ -48,7 +48,7 @@ const api = {
 }
 beforeEach(async () => {
   await sql?.end()
-  sql = await resetDb(inject("databaseUrl"))
+  sql = await resetDb(testDatabaseUrl())
   vi.clearAllMocks()
   logs.length = 0
   t = 1_000_000

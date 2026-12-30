@@ -1,4 +1,4 @@
-import { afterAll, afterEach, beforeEach, describe, expect, inject, it, vi } from "vitest"
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import type { Sql } from "../src/db"
 import { NOT_ADMIN } from "../src/menus/alerts"
 import { createBot } from "../src/platforms/telegram/bot"
@@ -6,7 +6,7 @@ import { setButtonColours } from "../src/platforms/telegram/ui"
 import type { Prices } from "../src/prices"
 import { basicPreset, type Settings } from "../src/settings"
 import { addChat, addUser, feedsOn, subscribe } from "./helpers/bot"
-import { resetDb } from "./helpers/db"
+import { resetDb, testDatabaseUrl } from "./helpers/db"
 import { testImages } from "./helpers/images"
 import { BOT_INFO, harness, type Payload } from "./helpers/tg"
 
@@ -17,7 +17,7 @@ let h: ReturnType<typeof harness>
 
 beforeEach(async () => {
   await sql?.end()
-  sql = await resetDb(inject("databaseUrl"))
+  sql = await resetDb(testDatabaseUrl())
   h = harness(
     createBot({
       token: "1:t",

@@ -1,5 +1,5 @@
 import type { NftAuctionEvent, NftEvent } from "@ink-indexer/events"
-import { afterAll, beforeEach, describe, expect, inject, it } from "vitest"
+import { afterAll, beforeEach, describe, expect, it } from "vitest"
 import type { Sql } from "../src/db"
 import type { Row } from "../src/history"
 import type { NftAlertCard } from "../src/nft/card"
@@ -18,7 +18,7 @@ import type { Prices } from "../src/prices"
 import { type Candidate, rulesFor } from "../src/rules/index"
 import wqqqx from "./fixtures/nftx-wqqqx-auction.json"
 import { addUser } from "./helpers/bot"
-import { insertEvents, resetDb } from "./helpers/db"
+import { insertEvents, resetDb, testDatabaseUrl } from "./helpers/db"
 import { hash, NATIVE } from "./helpers/events"
 import { loadNftx } from "./helpers/fixtures"
 
@@ -41,7 +41,7 @@ let state: NftState
 let n = 0
 beforeEach(async () => {
   await sql?.end()
-  sql = await resetDb(inject("databaseUrl"))
+  sql = await resetDb(testDatabaseUrl())
   state = createNftState()
   n = 0
   state.apply({ id: String(++n), p: real })
@@ -615,7 +615,7 @@ describe("auctions bid in wQQQx", () => {
     expect((await loadNftState(sql, ids.at(-1)!)).get(W.contract)?.auction?.currency).toBe(
       W.currency,
     )
-    await resetDb(inject("databaseUrl"))
+    await resetDb(testDatabaseUrl())
     const ids2 = await insertEvents(sql, [
       col,
       { ...W, currency: "0x00000000000000000000000000000000000000e0" as never },

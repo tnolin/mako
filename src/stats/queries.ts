@@ -21,7 +21,14 @@ const HKT = "0xcf010ba185fd6ee6027b141e2c32614d673f8258"
 export const BIG_ASSETS = [NATIVE, ...Object.keys(QUOTE_ASSETS).filter((a) => a !== HKT)]
 
 /** A time range in `count` buckets of `step` seconds. `to` is exclusive. */
-export type Range = { from: number; to: number; step: number; count: number }
+export type Range = {
+  from: number
+  to: number
+  step: number
+  count: number
+  /** A 24h window, whose chart is labelled with times rather than days. */
+  hourly?: boolean
+}
 
 type Tx = postgres.TransactionSql
 export type Run = <T>(fn: (tx: Tx) => PromiseLike<T>) => Promise<T>
@@ -70,6 +77,54 @@ const fills = (tx: Tx, r: Range, s: Scope) => tx`
 
 const bucket = (tx: Tx, r: Range) =>
   tx`(((payload->>'blockTimestamp')::bigint - ${r.from}) / ${r.step})::int`
+
+/** An Ink block's Unix time is its number plus this. */
+const BLOCK_TIME_OFFSET = 1_733_498_411
+
+/**
+ * A token's first stored trade, and when it can have first traded at all: for one with no launch,
+ * the creation of its earliest pool, as its stored hours can begin long after that.
+ */
+export async function firstTrade(run: Run, token: string, launched: boolean) {
+  type Row = { born: number | null; first: number | null }
+  const rows = await run((tx) =>
+    launched
+      ? tx<Row[]>`
+          select min((payload->>'blockTimestamp')::bigint)::int as born,
+            min((payload->>'blockTimestamp')::bigint)::int as first
+          from indexer.events
+          where entity = ${token} and type in ('launchpad.trade', 'launchpad.swap') and confirmed`
+      : tx<Row[]>`
+          select (min(s.block) + ${BLOCK_TIME_OFFSET})::int as born,
+            extract(epoch from min(h.hour))::int as first
+          from (${sides(tx)}) s
+          left join indexer.v4_pool_hours_all h on h.manager = s.manager and h.pool_id = s.pool_id
+          where s.token = ${token}`,
+  )
+  return rows[0]!
+}
+
+export async function firstSale(run: Run, contract: string) {
+  const rows = await run(
+    (tx) => tx<{ ts: number | null }[]>`
+      select min((payload->>'blockTimestamp')::bigint)::int as ts from indexer.events
+      where entity = ${contract} and type = 'nft.sale' and confirmed`,
+  )
+  return rows[0]!.ts
+}
+
+/** The first day with mints. Null when an earlier day has no count, as it may have had some. */
+export async function firstMint(run: Run, contract: string) {
+  const rows = await run(
+    (tx) => tx<{ ts: number | null }[]>`
+      select case
+          when min(day) filter (where mints is null) < min(day) filter (where mints > 0) then null
+          else extract(epoch from (min(day) filter (where mints > 0))::timestamp at time zone 'utc')::int
+        end as ts
+      from indexer.nft_days where contract = ${contract}`,
+  )
+  return rows[0]!.ts
+}
 
 export type FlowRow = {
   token: string
@@ -188,9 +243,9 @@ export const hasBonds = async (run: Run, launchpad: LaunchpadKey) => {
 
 /** Each pool with the currency counted as the token and the one it is priced in. */
 const sides = (tx: Tx) => tx`
-  select manager, pool_id, currency0, token, case when token = currency0 then currency1 else currency0 end as quote
+  select manager, pool_id, block, currency0, token, case when token = currency0 then currency1 else currency0 end as quote
   from (
-    select manager, pool_id, currency0, currency1,
+    select manager, pool_id, block, currency0, currency1,
       case
         when currency0 = any(${BIG_ASSETS}) and currency1 = any(${BIG_ASSETS}) then null
         when currency0 = any(${BIG_ASSETS}) then currency1

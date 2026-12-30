@@ -23,7 +23,7 @@ import {
 import { ether, signedPct } from "./format"
 import { type Money, unpriced } from "./money"
 import { collectionLabel } from "./nft"
-import { METRICS, type Metric, type StatWindow } from "./parse"
+import { METRICS, type Metric, metricName, type StatWindow } from "./parse"
 import type { Range } from "./queries"
 import * as q from "./queries"
 import type { Color, RankRow, Stack } from "./render"
@@ -193,7 +193,7 @@ export async function overviewChart(ctx: Ctx, window: StatWindow): Promise<Built
     chart: {
       type: "overview",
       head: { title: "Ink", what: `Volume per ${r.step < 86_400 ? "hour" : "day"}, ${window}` },
-      axis: { from: r.from, to: r.to },
+      axis: r,
       panels: [
         {
           label: "Tokens",
@@ -223,7 +223,7 @@ function counts(
   return {
     type: "bars" as const,
     head: { title, what, big },
-    axis: { from: r.from, to: r.to },
+    axis: r,
     series: [{ color, values }],
     fmt: count,
   }
@@ -408,7 +408,7 @@ export async function tokensChart(ctx: Ctx, metric: Metric, window: StatWindow):
     {
       type: "bars",
       head: head("Tokens on Ink", `Volume per ${per(r)}`, fmt(trade.total)),
-      axis: { from: r.from, to: r.to },
+      axis: r,
       series: stacked(
         r,
         trade.ranked,
@@ -579,7 +579,7 @@ export async function nftsChart(ctx: Ctx, metric: Metric, window: StatWindow): P
         {
           type: "mirror",
           head: head("NFT buyers on Ink", "Buyers vs sellers"),
-          axis: { from: r.from, to: r.to },
+          axis: r,
           up,
           down,
           sides: [
@@ -620,7 +620,7 @@ export async function nftsChart(ctx: Ctx, metric: Metric, window: StatWindow): P
         {
           type: "bars",
           head: head("NFTs on Ink", `Volume per ${per(r)}`, fmt(trade.total)),
-          axis: { from: r.from, to: r.to },
+          axis: r,
           series: stacked(
             r,
             trade.ranked,
@@ -653,7 +653,8 @@ export async function platformChart(
 ): Promise<Built | { text: string }> {
   const name = LAUNCHPADS[key].name
   const metrics = await platformMetrics(ctx, key)
-  if (!metrics.includes(metric)) return { text: `Stats for ${name} don't include ${metric}.` }
+  if (!metrics.includes(metric))
+    return { text: `Stats for ${name} don't include ${metricName(metric)}.` }
   const r = barRange(window, ctx.now)
   const scope = { launchpad: key }
   const built = (chart: Built["chart"], lines: string[]): Built => ({
@@ -738,7 +739,7 @@ export async function platformChart(
     {
       type: "bars",
       head: { title: name, what: `Volume per ${per(r)}, ${window}`, big: fmt(total) },
-      axis: { from: r.from, to: r.to },
+      axis: r,
       series: [{ color: "warm", values }],
       fmt,
     },

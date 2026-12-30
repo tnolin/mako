@@ -3,7 +3,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { gunzipSync } from "node:zlib"
 import sharp from "sharp"
-import { escapeHtml, utcDate, utcTime } from "../format"
+import { count, escapeHtml, utcDate, utcTime } from "../format"
 
 // The server has no fonts. This fontconfig file lists only the bundled one, so text is drawn the same on every
 // machine. It has to be in the environment before libvips draws its first text. The font (SIL Open Font License,
@@ -42,6 +42,9 @@ export const COLORS = {
 } as const
 export type Color = keyof typeof COLORS
 
+/** A total above mirrored bars: the first on the left, the second on the right in the lower bars' color. */
+type Side = { total: string; label: string; color?: Color }
+
 export type Head = {
   title: string
   ca?: string
@@ -51,10 +54,9 @@ export type Head = {
   big?: string
   /** A signed change, such as "+175%". */
   change?: string
-  /** HyperBloom's verdict on a dangerous token. */
-  warn?: string
 }
-export type Axis = { from: number; to: number }
+/** The time a plot spans: whole days, or hours. */
+export type Axis = { from: number; to: number; hourly?: boolean }
 export type Point = [number, number]
 export type Stack = { label?: string; color: Color; values: number[] }
 export type RankRow = {
@@ -93,8 +95,8 @@ export type Chart =
       axis: Axis
       up: number[]
       down: number[]
-      /** The two totals above the bars, and their labels. */
-      sides: [{ total: string; label: string }, { total: string; label: string }]
+      /** The one or two totals above the bars, and their labels. */
+      sides: [Side] | [Side, Side]
     }
   | { type: "rank"; head: Head; rows: RankRow[] }
   | {
@@ -116,14 +118,18 @@ const ADVANCES: [number, string][] = [
   [0.22, " "],
   [0.25, "!,.:;ijl"],
   [0.26, "I"],
+  [0.27, "₁"],
   [0.28, "'"],
   [0.3, "\\`"],
   [0.33, "f"],
   [0.34, "()[]t"],
   [0.35, "|"],
-  [0.37, "/"],
+  [0.37, "/₇"],
   [0.38, "r"],
   [0.39, "1"],
+  [0.4, "₂₄₅"],
+  [0.41, "₃₆₈₉"],
+  [0.43, "₀"],
   [0.44, "{}"],
   [0.45, "-"],
   [0.47, "^"],
@@ -165,6 +171,15 @@ function width(s: string, size: number): number {
   return n * size
 }
 
+const SUB = "₀₁₂₃₄₅₆₇₈₉"
+
+/** A price's zeros after the point as a small count: "$0.000061" is "$0.0₄61". */
+const countZeros = (s: string) =>
+  s.replace(/(?<![\d,.])0\.(0{3,})(?=\d)/g, (_, zeros: string) => {
+    const n = [...String(zeros.length)].map((d) => SUB[Number(d)]).join("")
+    return `0.0${n}`
+  })
+
 /** The string cut with "…" to fit `max` pixels. */
 export function clip(s: string, size: number, max: number): string {
   if (width(s, size) <= max) return s
@@ -197,49 +212,72 @@ function head(h: Head): string {
   let out = tx(L, 54, title, { f: INK, s: 34, w: 700 }) + tx(R, 52, what, { a: "end" })
   if (h.verified) out += badge(after, 28, 28)
   if (address) out += tx(after + mark + 4, 52, address, { s: 22 })
-  if (h.big) out += tx(L, 112, h.big, { f: INK, s: 48, w: 700 })
+  if (h.big) out += tx(L, 112, countZeros(h.big), { f: INK, s: 48, w: 700 })
   if (h.change) {
     const color = h.change.startsWith("-") ? COLORS.down : COLORS.up
     out += tx(R, 110, h.change, { f: color, s: 30, w: 600, a: "end" })
   }
-  if (h.warn) out += tx(R, 134, `Warning: ${h.warn}`, { f: COLORS.down, s: 22, w: 700, a: "end" })
   return out
 }
 
 const x = (a: Axis, t: number, right = PR) => L + ((right - L) * (t - a.from)) / (a.to - a.from)
 
+/** Four labels: times over a day of hours, else days, each under the middle of its bar. */
 function dates(a: Axis, y = 520, right = PR): string {
-  const short = a.to - a.from <= 2 * 86_400
-  return [0, 1, 2, 3]
-    .map((i) => {
-      const t = a.from + ((a.to - a.from) * i) / 3
-      const label = short ? utcTime(t).replace(" UTC", "") : utcDate(t)
-      return tx(L + ((right - L) * i) / 3, y, label, {
-        a: i === 0 ? "start" : i === 3 ? "end" : "middle",
+  const span = a.to - a.from
+  const days = a.hourly ? 0 : Math.round(span / 86_400)
+  // Up to a week, every day is named under its bar; otherwise four dates or times are.
+  const every = !a.hourly && days <= 7
+  const picks = a.hourly
+    ? [0, 1, 2, 3].map((i) => (span * i) / 3)
+    : every
+      ? Array.from({ length: days }, (_, d) => d * 86_400)
+      : [0, 1, 2, 3].map((i) => Math.round(((days - 1) * i) / 3) * 86_400)
+  const labels = picks.map((t) =>
+    a.hourly ? utcTime(a.from + t).replace(" UTC", "") : utcDate(a.from + t),
+  )
+  // Seven wide dates need a smaller size to stay apart.
+  const slot = (right - L) / days - 6
+  const size = every
+    ? Math.min(25, Math.floor(slot / Math.max(...labels.map((l) => width(l, 1)))))
+    : 25
+  return picks
+    .map((t, i) => {
+      // The first and last of four stay inside the chart.
+      const edge = every ? null : i === 0 ? L : i === picks.length - 1 ? right : null
+      const at = edge ?? x(a, a.from + t + (a.hourly ? 0 : 43_200), right)
+      return tx(at, y, labels[i]!, {
+        s: size,
+        a: edge === L ? "start" : edge === right ? "end" : "middle",
       })
     })
     .join("")
 }
 
-/** Up to three round values below `max`. */
-function ticks(max: number): number[] {
+/** Up to three round values below `max`; only whole ones for things that are counted. */
+function ticks(max: number, whole: boolean): number[] {
   if (!(max > 0)) return []
   const rough = max / 3
   const unit = 10 ** Math.floor(Math.log10(rough))
-  const step = [1, 2, 2.5, 5, 10].find((m) => m * unit >= rough)! * unit
+  const steps = [1, 2, 2.5, 5, 10].map((m) => m * unit)
+  const step = steps.find((s) => s >= rough && (!whole || Number.isInteger(s))) ?? 1
   const out: number[] = []
   for (let v = step; v <= max; v += step) out.push(Number(v.toPrecision(12)))
   return out
 }
 
-const scale = (max: number, y0: number, y1: number, fmt: (v: number) => string) =>
-  ticks(max)
+/** Value lines and their labels. A label wider than `room` is set smaller. */
+const scale = (max: number, y0: number, y1: number, fmt: (v: number) => string, room = R - PR) =>
+  // Count charts are the ones labelled with `count`.
+  ticks(max, fmt === count)
     .map((v) => {
       const y = y1 - (v / max) * (y1 - y0)
       // A label wider than its margin covers the chart, so it loses its unit, which the header names.
-      const full = fmt(v)
+      const full = countZeros(fmt(v))
       const label = width(full, 23) > R - PR ? full.split(" ")[0]! : full
-      return hline(y) + tx(R, y + 8, label, { s: 23, a: "end" })
+      // The labels are regular weight, a little narrower than the widths measured in bold.
+      const size = Math.min(23, Math.floor((room / (width(label, 1) * 0.93)) * 10) / 10)
+      return hline(y) + tx(R, y + 8, label, { s: size, a: "end" })
     })
     .join("")
 
@@ -336,7 +374,8 @@ function body(c: Chart): string {
       const bottom = c.bars ? 390 : 470
       const y = (v: number) => bottom - (v / max) * (bottom - 140)
       const end = c.points.at(-1)!
-      let out = scale(max, 140, bottom, c.fmt)
+      // The end dot and its halo reach 16 px past the plot, so these labels have less room.
+      let out = scale(max, 140, bottom, c.fmt, R - PR - 19)
       if (c.mark) {
         const my = y(c.mark.value)
         out +=
@@ -379,10 +418,12 @@ function body(c: Chart): string {
       const max = Math.max(0, ...c.up, ...c.down)
       const [a, b] = c.sides
       let out =
-        tx(L, 112, a.total, { f: COLORS.cool, s: 44, w: 700 }) +
-        tx(L, 144, a.label, { s: 23 }) +
-        tx(R, 112, b.total, { f: COLORS.down, s: 44, w: 700, a: "end" }) +
-        tx(R, 144, b.label, { s: 23, a: "end" })
+        tx(L, 112, countZeros(a.total), { f: COLORS[a.color ?? "cool"], s: 44, w: 700 }) +
+        tx(L, 144, a.label, { s: 23 })
+      if (b)
+        out +=
+          tx(R, 112, b.total, { f: COLORS.down, s: 44, w: 700, a: "end" }) +
+          tx(R, 144, b.label, { s: 23, a: "end" })
       if (!(max > 0)) return out + empty() + dates(c.axis, 520, R)
       const w = (R - L) / c.up.length
       const gap = Math.min(1.5, w / 6)
@@ -402,10 +443,17 @@ function body(c: Chart): string {
       const top = c.head.big ? 130 : 84
       const step = Math.min(56, Math.floor((556 - top) / c.rows.length))
       const max = Math.max(...c.rows.map((r) => r.value))
+      // The longest bar gives way until every value ends 12 px before its address.
+      const longest = Math.min(
+        250,
+        ...c.rows
+          .filter((r) => r.ca && r.value > 0)
+          .map((r) => ((R - width(r.ca!, 20) - 12 - width(r.text, 25) - 262) * max) / r.value),
+      )
       return c.rows
         .map((r, i) => {
           const y = top + i * step
-          const bw = max > 0 ? Math.max((r.value / max) * 250, 6) : 6
+          const bw = max > 0 ? Math.max((r.value / max) * longest, 6) : 6
           // A short address is never cut; it fits at a smaller size.
           const isAddress = r.label.startsWith("0x")
           const size = isAddress ? 23 : 27

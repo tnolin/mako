@@ -21,11 +21,15 @@ People ask what a token, a collection, a launchpad or Ink as a whole did over a 
 | Kraken OHLC | Past ETH/USD, by day and hour |
 
 - Amounts are shown in dollars. A quote currency other than ETH or a stablecoin is priced from its own v4 pools. Without a price, one token's amounts are shown in its quote currency; totals and rankings leave them out and say so. Without ETH/USD history, amounts are shown in ETH.
+- A daily bar is one UTC day, and 7, 30 and 90 days end with today so far. 24 hours is shown by the hour.
+- The charts of a token or a collection that first traded or sold inside the period start on that day, and Mints at the first mint. Rankings, launchpads and Ink as a whole cover the whole period. A token with no launch is new only when its earliest pool was also created inside the period, since stored pool hours can begin long after it first traded. Charts of counted things draw lines at whole numbers only. A collection keeps the whole period when its kind is still undecided, when the indexer marks it `legacy` (it minted before the stored history) or holds no record of it, and Mints does too when an earlier day has no mint count.
+- On the image, a price with three or more zeros after the point counts them in a small digit, and the warning of a flagged token is in the text only.
+- Up to 7 days, every day is dated under its bar. The money flow chart shows the net alone above its bars; money in and out are in the text. A collection's wallets are called holders.
 - The command replies `Gathering data…` and returns. The chart replaces that message.
 - At most two charts are built at a time. All charts together run at most three queries at once, so the database connections that alerts use stay free. Every query runs with a 20 second statement timeout. A finished chart is kept for 5 minutes, and requests for a chart being built share it.
 - In a group only the person who asked can change a chart. Their Telegram id is in the button data and is not stored or logged.
 - A token with no launch event has Price, Volume, Buys/Sells and Flow only: the other figures need wallet or supply data.
-- A token HyperBloom flags as dangerous is left out of rankings and named slices, which take only from the first 24 tokens checked, and its own chart carries the warning of ADR 0046.
+- A token HyperBloom flags as dangerous is left out of rankings and named slices, which take only from the first 24 tokens checked, and the text under its own chart carries the warning of ADR 0046.
 - Images are drawn as SVG and rendered with a bundled copy of Inter (SIL Open Font License), so they do not depend on fonts installed on the server.
 
 ## Consequences

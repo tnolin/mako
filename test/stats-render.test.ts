@@ -4,12 +4,13 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import sharp from "sharp"
 import { describe, expect, it } from "vitest"
+import { count, utcDate } from "../src/format"
 import { type Chart, clip, renderChart, svgOf } from "../src/stats/render"
 
 const DAY = 86_400
 const axis = { from: 1_790_000_000, to: 1_790_000_000 + 30 * DAY }
 const head = { title: "HKT", ca: "0xcf01…8258", what: "Price, 30d", big: "$0.0087" }
-const line = (points: [number, number][]): Chart => ({
+const line = (points: [number, number][]): Extract<Chart, { type: "line" }> => ({
   type: "line",
   head,
   axis,
@@ -107,13 +108,13 @@ process.stdout.write((await renderChart(${JSON.stringify(sample)})).toString("ba
     expect(here.equals(blank)).toBe(false)
   })
 
-  it("has Λ, … and ₮ (synthetic)", async () => {
+  it("has Λ, …, ₮ and subscript digits (synthetic)", async () => {
     // A missing glyph is drawn as a box with its code, the same size for any two missing characters.
     const draw = async (c: string) =>
       sharp(await renderChart({ ...sample, head: { title: c, what: "" }, rows: [] }))
         .raw()
         .toBuffer()
-    for (const c of ["Λ", "…", "₮"]) {
+    for (const c of ["Λ", "…", "₮", ..."₀₁₂₃₄₅₆₇₈₉"]) {
       expect((await draw(c)).equals(await draw("\ue000"))).toBe(false)
     }
   })
@@ -198,5 +199,209 @@ describe("axis labels", () => {
     })
     expect(svg).toContain(">2.00<")
     expect(svg).not.toContain("wNVDAx<")
+  })
+})
+
+describe("dates", () => {
+  const from = 1_790_000_000 - (1_790_000_000 % DAY)
+  const chart = (days: number) =>
+    svgOf({
+      type: "bars",
+      head,
+      axis: { from, to: from + days * DAY },
+      series: [{ color: "warm", values: Array.from({ length: days }, () => 1) }],
+      fmt: String,
+    })
+  const labels = (svg: string) =>
+    [...svg.matchAll(/<text x="([\d.]+)" y="520"[^>]*text-anchor="(\w+)">([^<]+)</g)].map((m) => ({
+      x: Number(m[1]),
+      anchor: m[2],
+      text: m[3],
+    }))
+  const centres = (svg: string) =>
+    [...svg.matchAll(/<rect class="bar" x="([\d.]+)" y="[\d.]+" width="([\d.]+)"/g)].map(
+      (m) => Number(m[1]) + Number(m[2]) / 2,
+    )
+
+  it.each([
+    [30, [0, 10, 19, 29]],
+    [90, [0, 30, 59, 89]],
+  ])("sit under their days' bars over %i days (synthetic)", (days, picked) => {
+    const svg = chart(days)
+    const found = labels(svg)
+    expect(found.map((l) => l.text)).toEqual(picked.map((d) => utcDate(from + d * DAY)))
+    for (const i of [1, 2]) {
+      expect(found[i]!.anchor).toBe("middle")
+      expect(Math.abs(found[i]!.x - centres(svg)[picked[i]!]!)).toBeLessThan(0.2)
+    }
+    // The first and last stay inside the chart.
+    expect(found[0]).toMatchObject({ x: 34, anchor: "start" })
+    expect(found[3]).toMatchObject({ x: 664, anchor: "end" })
+  })
+
+  const width = async (text: string, size: number) => {
+    const one = `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="80"><text x="10" y="54" font-family="Inter" font-size="${size}">${text}</text></svg>`
+    const { info } = await sharp(Buffer.from(one))
+      .png()
+      .trim()
+      .toBuffer({ resolveWithObject: true })
+    return info.width
+  }
+  // Nov 28 to Dec 4: two-digit November dates are the widest.
+  const late = Date.UTC(2026, 10, 24) / 1000
+  const mirror = (days: number) =>
+    svgOf({
+      type: "mirror",
+      head,
+      axis: { from: late, to: late + days * DAY },
+      up: Array.from({ length: days }, () => 1),
+      down: Array.from({ length: days }, () => 1),
+      sides: [{ total: "+$1", label: "Net" }],
+    })
+
+  it.each([2, 6, 7])("name every one of %i days, centred under its bar (synthetic)", (days) => {
+    const svg = chart(days)
+    const found = labels(svg)
+    expect(found.map((l) => l.text)).toEqual(
+      Array.from({ length: days }, (_, d) => utcDate(from + d * DAY)),
+    )
+    found.forEach((l, d) => {
+      expect(l.anchor).toBe("middle")
+      expect(Math.abs(l.x - centres(svg)[d]!)).toBeLessThan(0.2)
+    })
+  })
+
+  it.each(["bars", "mirror"])("never let two of 7 %s labels touch (synthetic)", async (kind) => {
+    const svg =
+      kind === "mirror"
+        ? mirror(7)
+        : svgOf({
+            type: "bars",
+            head,
+            axis: { from: late, to: late + 7 * DAY },
+            series: [{ color: "warm", values: [1, 1, 1, 1, 1, 1, 1] }],
+            fmt: String,
+          })
+    const found = [
+      ...svg.matchAll(/<text x="([\d.]+)" y="520"[^>]*font-size="([\d.]+)"[^>]*>([^<]+)</g),
+    ]
+    expect(found).toHaveLength(7)
+    const spans = await Promise.all(
+      found.map(async (m) => ({ x: Number(m[1]), half: (await width(m[3]!, Number(m[2]))) / 2 })),
+    )
+    for (let i = 1; i < 7; i++)
+      expect(spans[i]!.x - spans[i]!.half).toBeGreaterThan(spans[i - 1]!.x + spans[i - 1]!.half + 3)
+  })
+
+  it("name each of a few days once (synthetic)", () => {
+    expect(labels(chart(1))).toEqual([{ x: 349, anchor: "middle", text: utcDate(from) }])
+    expect(labels(chart(2)).map((l) => l.text)).toEqual([utcDate(from), utcDate(from + DAY)])
+  })
+})
+
+describe("small prices", () => {
+  const svg = (big: string) => svgOf({ ...line([]), head: { ...head, big } })
+
+  it.each([
+    ["$0.000061", "$0.0₄61"],
+    ["$0.00022", "$0.0₃22"],
+    ["$0.0089", "$0.0089"],
+    ["$0.000000000012", "$0.0₁₀12"],
+    ["0.00050 ETH", "0.0₃50 ETH"],
+    ["$10.0001", "$10.0001"],
+  ])("write %s as %s (synthetic)", (big, shown) => {
+    expect(svg(big)).toContain(`>${shown}<`)
+  })
+
+  it("count the zeros on the axis, and no label reaches the line's end dot (synthetic)", async () => {
+    for (const price of [0.000061, 0.0089, 0.25]) {
+      const out = svgOf({
+        ...line([
+          [axis.from, price / 2],
+          [axis.to, price],
+        ]),
+        fmt: (v) => (v < 0.001 ? `$${v.toFixed(6)}` : `$${v.toFixed(4)}`),
+      })
+      if (price < 0.001) expect(out).toContain("$0.0₄")
+      const found = [...out.matchAll(/font-size="([\d.]+)"[^>]*text-anchor="end">(\$0[^<]*)</g)]
+      expect(found.length).toBeGreaterThan(0)
+      for (const [, size, text] of found) {
+        const one = `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="80"><text x="10" y="54" font-family="Inter" font-size="${size}">${text}</text></svg>`
+        const { info } = await sharp(Buffer.from(one))
+          .png()
+          .trim()
+          .toBuffer({ resolveWithObject: true })
+        // The dot's halo ends 16 px past the plot's right edge at most.
+        expect(766 - info.width, text).toBeGreaterThan(664 + 16)
+      }
+    }
+  })
+
+  it.each([
+    [1, ["1"]],
+    [2, ["1", "2"]],
+    [4, ["2", "4"]],
+    [6, ["5"]],
+  ])("draw only whole lines on a count chart that peaks at %i (synthetic)", (max, lines) => {
+    const out = svgOf({
+      type: "bars",
+      head: { title: "Mints", what: "" },
+      axis,
+      series: [{ color: "cool", values: [max] }],
+      fmt: count,
+    })
+    const found = [...out.matchAll(/text-anchor="end">([\d.]+)</g)].map((m) => m[1])
+    expect(found).toEqual(lines)
+  })
+})
+
+describe("ranking values", () => {
+  const inkWidth = async (text: string, size: number) => {
+    const one = `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="80"><text x="10" y="54" font-family="Inter" font-size="${size}">${text}</text></svg>`
+    const { info } = await sharp(Buffer.from(one))
+      .png()
+      .trim()
+      .toBuffer({ resolveWithObject: true })
+    return info.width
+  }
+  const ranking = (rows: [number, string][]) =>
+    svgOf({
+      type: "rank",
+      head,
+      rows: rows.map(([value, text], i) => ({
+        label: "WIRED",
+        value,
+        text,
+        ca: "0xc7d2…006c",
+        verified: i === 0,
+      })),
+    })
+  const bars = (svg: string) =>
+    [...svg.matchAll(/<rect x="250" y="\d+" width="([\d.]+)"/g)].map((m) => Number(m[1]))
+
+  it.each([
+    [[249_324, "+249,324%"]],
+    [[12_345_678, "+12,345,678%"]],
+    [[123_400_000, "$123.4M"]],
+    [[12_345, "12,345 wNVDAx"]],
+  ] as [[number, string]][])("keep %o clear of its address (synthetic)", async ([top, text]) => {
+    const svg = ranking([
+      [top, text],
+      [top / 2, text],
+    ])
+    const [first, second] = bars(svg)
+    // One scale for every bar.
+    expect(second! / first!).toBeCloseTo(0.5, 2)
+    const address = 766 - (await inkWidth("0xc7d2…006c", 20))
+    const drawn = await inkWidth(text, 25)
+    for (const bar of [first!, second!]) expect(262 + bar + drawn).toBeLessThanOrEqual(address - 10)
+  })
+
+  it("leave bars that already fit as they were (synthetic)", () => {
+    const svg = ranking([
+      [4145, "+4,145%"],
+      [1100, "+1,100%"],
+    ])
+    expect(bars(svg)).toEqual([250, 66.3])
   })
 })

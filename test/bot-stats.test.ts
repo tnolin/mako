@@ -13,7 +13,14 @@ import { tokensChart } from "../src/stats/market"
 import type { History } from "../src/stats/money"
 import { nftChart } from "../src/stats/nft"
 import { decodeButton, METRICS, STAT_WINDOWS, type Target } from "../src/stats/parse"
-import { BLOCK_EPOCH, type Run, runner, traders, traderTotals } from "../src/stats/queries"
+import {
+  BLOCK_EPOCH,
+  poolFlows,
+  type Run,
+  runner,
+  traders,
+  traderTotals,
+} from "../src/stats/queries"
 import { svgOf } from "../src/stats/render"
 import { tokenChart } from "../src/stats/token"
 import type { CheckToken } from "../src/token-check"
@@ -555,6 +562,25 @@ describe("stablecoins and stocks", () => {
     const before = await everything()
     await poolFor(303, WGMEX, ZERO, 1000n * ETH)
     expect(await everything()).toEqual(before)
+  })
+})
+
+describe("quote currencies that are tokens", () => {
+  const SENTRY = "0x33fff28d963ecd1af7bfcffd271b688a137d46b8"
+  const HKT_QUOTE = "0xcf010ba185fd6ee6027b141e2c32614d673f8258"
+  const HIGH = `0xf${"0".repeat(39)}`
+  it.each([
+    ["SENTRY and ETH as SENTRY", SENTRY, ZERO],
+    ["SENTRY and a token below its address as that token", addr(0x3301), SENTRY],
+    ["SENTRY and a token above its address as that token", HIGH, SENTRY],
+    ["HKT and SENTRY as SENTRY", SENTRY, HKT_QUOTE],
+    ["HKT and a token as that token", addr(0x3303), HKT_QUOTE],
+  ])("counts a pool of %s (synthetic)", async (_, token, quote) => {
+    await poolFor(900, token, quote, ETH)
+    const rows = await poolFlows(runner(sql), { from: at(3), to: NOW, step: 3 * DAY, count: 1 })
+    const counted = rows.filter((r) => r.token === token || r.token === quote)
+    expect(counted.map((r) => [r.token, r.quote])).toContainEqual([token, quote])
+    expect(counted.map((r) => r.token)).not.toContain(quote)
   })
 })
 

@@ -2,7 +2,7 @@ import { afterAll, beforeEach, describe, expect, it, vi } from "vitest"
 import type { Sql } from "../src/db"
 import { createDexChecks, startDexChecks } from "../src/delivery/dex-checks"
 import { pollOnce } from "../src/delivery/poller"
-import { QUOTE_ASSETS } from "../src/quotes"
+import { QUOTE_ASSETS, TOKEN_QUOTES } from "../src/quotes"
 import { addChat, addUser, feedsOn, listDeliveries, subscribe, watchToken } from "./helpers/bot"
 import { insertEvents, resetDb, testDatabaseUrl } from "./helpers/db"
 import { dexFixture, fakeDex, type Raw } from "./helpers/dex"
@@ -296,7 +296,26 @@ describe("the PUMPING feed", () => {
     const all = asked()
     expect(all).not.toContain(INKU)
     expect(all).not.toContain(NATIVE)
-    for (const quote of Object.keys(QUOTE_ASSETS)) expect(all).not.toContain(quote)
+    for (const quote of Object.keys(QUOTE_ASSETS))
+      if (!TOKEN_QUOTES.includes(quote)) expect(all).not.toContain(quote)
+  })
+
+  it("alerts on SENTRY, which other launches are paired with (synthetic)", async () => {
+    const SENTRY = "0x33fff28d963ecd1af7bfcffd271b688a137d46b8"
+    await addUser(sql, 100)
+    await watcher(101, SENTRY)
+    listed()
+    await check(rising({ baseToken: { ...inku!.baseToken, address: SENTRY, symbol: "SENTRY" } }))
+    expect((await sent()).sort()).toContain("101 pumping")
+  })
+
+  it("keeps SENTRY from the pool lists (synthetic)", async () => {
+    const SENTRY = "0x33fff28d963ecd1af7bfcffd271b688a137d46b8"
+    fake = fakeDex()
+    const dex = { ...fake.dex, pairedWith: async () => [SENTRY, WETH] }
+    checks = createDexChecks({ sql, dex, log: () => {}, report, now: () => clock })
+    await check()
+    expect(asked()).toEqual([SENTRY])
   })
 
   it("alerts feeds on a busy token's first check", async () => {

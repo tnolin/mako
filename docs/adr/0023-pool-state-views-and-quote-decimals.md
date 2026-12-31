@@ -16,7 +16,7 @@ Graduated tokens trade in Uniswap v4 pools held by more than one PoolManager: Un
 - **Raw quote units.** A pool price is a ratio of base units, so the market cap comes out in the quote's own base units whatever its decimals.
 - **Quote symbols and decimals from a table.** `QUOTE_ASSETS` in `src/quotes.ts` lists the symbol and decimals of each quote currency a Tsunami token can launch against. Amounts are converted with the quote's decimals; a quote missing from the table is read as 18 decimals and shown as a short address.
 - **Symbol order.** Native ETH, then the symbol InkyPump's list gives a wrapper, then the built-in InkyPump wrapper symbols, then `QUOTE_ASSETS`, then a short address.
-- **USD prices.** ETH and WETH use the ETH/USD price and its freshness rule. USDG, USDC and USD₮0 are fixed at $1. InkyPump's `w…x` wrappers use InkyPump's price. kBTC, uniBTC, SolvBTC and the other stock tokens have no USD price, so their cards show quote amounts and the USD-gated alerts (pool BIG BUY/SELL, MCAP TARGET, the PUMPING feed minimum) do not fire for them.
+- **USD prices.** ETH and WETH use the ETH/USD price and its freshness rule. USDG, USDC and USD₮0 are fixed at $1. InkyPump's `w…x` wrappers use InkyPump's price. SENTRY, which Sentry launches pair with, takes the price of its deepest DexScreener pool on Ink that has SENTRY as the base token and ETH, WETH or one of those stablecoins as the quote token. It is read every 5 minutes, with InkyPump's freshness and outage rules. kBTC, uniBTC, SolvBTC and the other stock tokens have no USD price, so their cards show quote amounts and the USD-gated alerts (pool BIG BUY/SELL, MCAP TARGET, the PUMPING feed minimum) do not fire for them.
 
 ## Consequences
 

@@ -1,10 +1,13 @@
+const HKT = "0xcf010ba185fd6ee6027b141e2c32614d673f8258"
+export const SENTRY = "0x33fff28d963ecd1af7bfcffd271b688a137d46b8"
+
 /**
  * Quote currencies other than native ETH: symbol and decimals, keyed by lowercase address. The table covers
  * Tsunami's and Hookit's quotes, and the stablecoins and wrapped stocks that no launchpad uses as a quote but
  * that are not tokens to rank either: USDe, USDC.e, wGMEx, wRDDTx and wFLWSx. Tsunami's are the currencies
  * its factory lets a token launch against (its CurrencyAdded and CurrencyRemoved logs), plus the three removed
  * currencies that launched tokens; Hookit adds wNFLXx, kHYPE, hNVDAx3L, HKT and wANTx. Each is read from its
- * token contract with symbol() and decimals().
+ * token contract with symbol() and decimals(). Sentry launches also pair with SENTRY.
  */
 export const QUOTE_ASSETS: Record<string, { symbol: string; decimals: number }> = {
   "0x4200000000000000000000000000000000000006": { symbol: "WETH", decimals: 18 },
@@ -39,14 +42,21 @@ export const QUOTE_ASSETS: Record<string, { symbol: string; decimals: number }> 
   "0x7d87fd6a379714194a797c0bbb8b40c30d250856": { symbol: "wNFLXx", decimals: 18 },
   "0xad09cd20e513e4d8cb78036f77ab9afde8555929": { symbol: "kHYPE", decimals: 18 },
   "0xc0af15b3eb4a13a47a13cc9d455ddaa353fa8271": { symbol: "hNVDAx3L", decimals: 18 },
-  "0xcf010ba185fd6ee6027b141e2c32614d673f8258": { symbol: "HKT", decimals: 18 },
+  [HKT]: { symbol: "HKT", decimals: 18 },
   "0xabec6aeab037b77c09a2a99264f9c81a35b02649": { symbol: "wANTx", decimals: 18 },
   "0x5d3a1ff2b6bab83b63cd9ad0787074081a52ef34": { symbol: "USDe", decimals: 18 },
   "0xf1815bd50389c46847f0bda824ec8da914045d14": { symbol: "USDC.e", decimals: 6 },
   "0x459d3ae62b86cc6125e06260dddfd3afed24a877": { symbol: "wGMEx", decimals: 18 },
   "0x9ed51b856159c7cf26c1ece673abd248f21bcc9e": { symbol: "wRDDTx", decimals: 18 },
   "0xb0a8e41cc40df006d86fb4bef7d3e52073584875": { symbol: "wFLWSx", decimals: 18 },
+  [SENTRY]: { symbol: "SENTRY", decimals: 18 },
 }
+
+/**
+ * Quote currencies that are tokens of their own as well: they are ranked and alerted on. In a pool of two of
+ * them, the one listed first is the quote.
+ */
+export const TOKEN_QUOTES: readonly string[] = [HKT, SENTRY]
 
 // shortcut: a quote currency Tsunami enables after this table was written shows 18 decimals and its address.
 // Add it here, or carry decimals on the events in the next schema version.

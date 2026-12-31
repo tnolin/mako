@@ -2,7 +2,7 @@ import type postgres from "postgres"
 import type { Sql } from "../db"
 import type { LaunchpadKey } from "../launchpads"
 import { NATIVE } from "../prices"
-import { QUOTE_ASSETS } from "../quotes"
+import { QUOTE_ASSETS, TOKEN_QUOTES } from "../quotes"
 
 /**
  * Reads for /stats: `indexer.events`, `indexer.v4_pools`, `indexer.v4_pool_hours_all` and `indexer.nft_days`
@@ -13,12 +13,11 @@ export const STATEMENT_TIMEOUT_MS = 20_000
 /** On Ink a block's Unix time is its number plus this, so a time range is a block range that an index serves. */
 export const BLOCK_EPOCH = 1_733_498_411
 
-const HKT = "0xcf010ba185fd6ee6027b141e2c32614d673f8258"
-/**
- * Currencies that are never ranked as tokens: ETH, WETH, stablecoins, wrapped BTC and stocks. HKT is a quote of
- * other pools and a token of its own.
- */
-export const BIG_ASSETS = [NATIVE, ...Object.keys(QUOTE_ASSETS).filter((a) => a !== HKT)]
+/** Currencies that are never ranked as tokens: ETH, WETH, stablecoins, wrapped BTC and stocks. */
+export const BIG_ASSETS = [
+  NATIVE,
+  ...Object.keys(QUOTE_ASSETS).filter((a) => !TOKEN_QUOTES.includes(a)),
+]
 
 /** A time range in `count` buckets of `step` seconds. `to` is exclusive. */
 export type Range = {
@@ -261,8 +260,9 @@ const sides = (tx: Tx) => tx`
         when currency0 = any(${BIG_ASSETS}) and currency1 = any(${BIG_ASSETS}) then null
         when currency0 = any(${BIG_ASSETS}) then currency1
         when currency1 = any(${BIG_ASSETS}) then currency0
-        when currency0 = ${HKT} then currency1
-        when currency1 = ${HKT} then currency0
+        ${TOKEN_QUOTES.map(
+          (q) => tx`when currency0 = ${q} then currency1 when currency1 = ${q} then currency0`,
+        )}
       end as token
     from indexer.v4_pools
   ) p where token is not null`

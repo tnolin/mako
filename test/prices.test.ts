@@ -15,6 +15,7 @@ const UNIBTC = "0xd3c8da379d71a33bfee8875f87ac2748beb1d58d"
 const SOLVBTC = "0xae4efbc7736f963982aacb17efa37fcbab924cb3"
 const HKT = "0xcf010ba185fd6ee6027b141e2c32614d673f8258"
 const WANTX = "0xabec6aeab037b77c09a2a99264f9c81a35b02649"
+const SENTRY = "0x33fff28d963ecd1af7bfcffd271b688a137d46b8"
 /** A valid Hookit response that prices no currency these tests ask about (synthetic). */
 const UNRELATED = { pools: [{ quoteAddress: `0x${"ee".repeat(20)}`, quoteUsd: 1 }] }
 
@@ -56,6 +57,8 @@ describe("createPrices", () => {
     const report = vi.fn()
     const fetchFn = vi.fn(async (url: string | URL) => {
       const u = String(url)
+      if (u.includes("dexscreener"))
+        return new Response(JSON.stringify(fixture("dexscreener-sentry.json")))
       const key = u.includes("kraken") ? "kraken" : u.includes("hookit") ? "hookit" : "inky"
       const body = key === "hookit" && !("hookit" in responses) ? UNRELATED : responses[key]
       if (body instanceof Error) throw body
@@ -395,5 +398,117 @@ describe("Hookit pair prices", () => {
   it("matches an address whatever its letter case (synthetic)", () => {
     const upper = `0x${HKT.slice(2).toUpperCase()}`
     expect(parseHookit({ pools: [{ quoteAddress: upper, quoteUsd: 2 }] }).get(HKT)).toBe(2)
+  })
+})
+
+describe("SENTRY price", () => {
+  type Pool = {
+    chainId: string
+    baseToken: { address: string }
+    quoteToken: { address: string }
+    priceUsd?: unknown
+    liquidity?: { usd: number }
+  }
+  const recording = () => fixture("dexscreener-sentry.json") as Pool[]
+  const OTHER = `0x${"ab".repeat(20)}`
+  /** The recorded pool with other fields, a thousand times as deep (synthetic). */
+  const deeper = (o: Partial<Pool>): Pool => ({
+    ...recording()[0]!,
+    priceUsd: "999",
+    liquidity: { usd: 1e9 },
+    ...o,
+  })
+  function setup() {
+    let t = 0
+    let body: unknown = recording()
+    const report = vi.fn()
+    const fetchFn = vi.fn(async (url: string | URL, _init?: RequestInit) => {
+      const u = String(url)
+      if (!u.includes("dexscreener")) return new Response(JSON.stringify(UNRELATED))
+      if (body instanceof Error) throw body
+      return new Response(typeof body === "string" ? body : JSON.stringify(body))
+    })
+    const prices = createPrices({
+      fetch: fetchFn as unknown as typeof fetch,
+      now: () => t,
+      log: () => {},
+      report,
+    })
+    const read = async (next: unknown = body) => {
+      body = next
+      await prices.refresh()
+      return prices.usd(SENTRY)
+    }
+    return { prices, report, fetchFn, read, advance: (ms: number) => (t += ms) }
+  }
+
+  it("reads the price of the recorded ETH pool, and refuses redirects", async () => {
+    const { prices, read, fetchFn } = setup()
+    expect(await read()).toBe(0.006516)
+    expect(prices.symbol(SENTRY)).toBe("SENTRY")
+    const call = fetchFn.mock.calls.find((c) => String(c[0]).includes("dexscreener"))
+    expect(call?.[0]).toBe(`https://api.dexscreener.com/token-pairs/v1/ink/${SENTRY}`)
+    expect(call?.[1]?.redirect).toBe("error")
+  })
+
+  it("takes the USDC pool when the recorded list has no ETH pool", async () => {
+    const noEth = recording().filter((p) => p.quoteToken.address !== NATIVE)
+    expect(await setup().read(noEth)).toBe(0.006409)
+  })
+
+  it("takes the deepest pool against ETH, WETH or a stablecoin (synthetic)", async () => {
+    for (const address of [NATIVE, WETH, USDG, USDC, USDT0])
+      expect(await setup().read([...recording(), deeper({ quoteToken: { address } })])).toBe(999)
+  })
+
+  it("ignores every other pool, however deep (synthetic)", async () => {
+    const recorded = recording()[0]!
+    for (const other of [
+      deeper({ quoteToken: { address: OTHER } }),
+      deeper({ baseToken: { address: OTHER }, quoteToken: { address: SENTRY } }),
+      deeper({ baseToken: { address: OTHER } }),
+      deeper({ chainId: "base" }),
+    ])
+      expect(await setup().read([other, recorded])).toBe(0.006516)
+    expect(await setup().read([deeper({ quoteToken: { address: OTHER } })])).toBeNull()
+  })
+
+  it("takes no price without a positive number (synthetic)", async () => {
+    for (const priceUsd of [undefined, null, "", "0", "-1", "abc"])
+      expect(await setup().read([deeper({ priceUsd })])).toBeNull()
+  })
+
+  it("serves a price for 30 minutes, then none, and reports the outage once", async () => {
+    const { read, report, advance } = setup()
+    await read()
+    advance(29 * 60_000)
+    expect(await read(new Error("down"))).toBe(0.006516)
+    advance(60_000)
+    expect(await read()).toBeNull()
+    advance(30 * 60_000)
+    await read()
+    await read()
+    const reports = report.mock.calls.filter((c) => /SENTRY\/USD/.test(String(c[0])))
+    expect(reports).toHaveLength(1)
+  })
+
+  it("refuses a body over 1 MB (synthetic padding)", async () => {
+    const json = JSON.stringify(recording())
+    const sized = (bytes: number) => json + " ".repeat(bytes - Buffer.byteLength(json))
+    expect(await setup().read(sized(1024 * 1024))).toBe(0.006516)
+    expect(await setup().read(sized(1024 * 1024 + 1))).toBeNull()
+  })
+
+  it("reads the price every 5 minutes", async () => {
+    vi.useFakeTimers()
+    const { prices, fetchFn } = setup()
+    const calls = () =>
+      fetchFn.mock.calls.filter((c) => String(c[0]).includes("dexscreener")).length
+    const stop = prices.start()
+    expect(calls()).toBe(1)
+    await vi.advanceTimersByTimeAsync(5 * 60_000)
+    expect(calls()).toBe(2)
+    stop()
+    vi.useRealTimers()
   })
 })

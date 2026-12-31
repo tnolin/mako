@@ -4,6 +4,13 @@ Notable changes are listed here. The format follows [Keep a Changelog](https://k
 
 ## [Unreleased]
 
+## [0.21.2] - 2026-12-31
+
+### Fixed
+
+- Tokens paired with SENTRY show dollar amounts, and their market cap targets, dollar BIG BUY/SELL watches and PUMPING alerts work.
+- `/stats` counts the trades of tokens paired with SENTRY.
+
 ## [0.21.1] - 2026-12-30
 
 ### Fixed

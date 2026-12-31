@@ -2,11 +2,11 @@ import type { Sql } from "../db"
 import { BATCH_SIZE, type DexScreener, type DexToken } from "../dexscreener"
 import type { Logger } from "../log"
 import { NATIVE } from "../prices"
-import { QUOTE_ASSETS } from "../quotes"
 import { dexPumping, dexTarget, type History, readCheck } from "../rules/dex"
 import { targetHits } from "../rules/mcap"
 import { PumpArm } from "../rules/pump-arm"
 import type { Candidate } from "../rules/types"
+import { BIG_ASSETS } from "../stats/queries"
 import { upcomingHold } from "../upcoming"
 import { write } from "./poller"
 import { loadAudience, route } from "./recipients"
@@ -126,7 +126,7 @@ export function createDexChecks(deps: DexCheckDeps) {
     for (const paired of PAIRED_WITH) {
       try {
         for (const a of await dex.pairedWith(paired))
-          if (a !== NATIVE && !QUOTE_ASSETS[a]) listed.set(a, now())
+          if (!BIG_ASSETS.includes(a)) listed.set(a, now())
       } catch (err) {
         log("warn", "DexScreener pool list failed", { error: String(err) })
       }

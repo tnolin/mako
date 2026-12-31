@@ -1,5 +1,5 @@
 import type { Logger } from "./log"
-import { QUOTE_ASSETS, shortAddress } from "./quotes"
+import { QUOTE_ASSETS, SENTRY, shortAddress } from "./quotes"
 
 export const NATIVE = "0x0000000000000000000000000000000000000000"
 const KRAKEN = "https://api.kraken.com/0/public/Ticker?pair=XETHZUSD"
@@ -8,8 +8,10 @@ const HOOKIT = "https://www.hookit.fun/api/launches"
 // shortcut: the list holds every pool in one response (4.7 MiB at 2,290 pools), so this cap allows about
 // 7,500 pools. Upgrade path: a paginated or per-quote price endpoint.
 const HOOKIT_MAX_BYTES = 16 * 1024 * 1024
+const DEXSCREENER_SENTRY = `https://api.dexscreener.com/token-pairs/v1/ink/${SENTRY}`
+const DEXSCREENER_MAX_BYTES = 1024 * 1024
 const ETH_FRESH_MS = 10 * 60_000
-/** Freshness of InkyPump's and Hookit's prices. */
+/** Freshness of InkyPump's, Hookit's and DexScreener's prices. */
 const PAIR_FRESH_MS = 30 * 60_000
 const OUTAGE_MS = 30 * 60_000
 
@@ -81,6 +83,31 @@ export function parseHookit(json: unknown): Map<string, number> {
   return out
 }
 
+/**
+ * SENTRY's USD price from DexScreener's pool list: that of the deepest Ink pool with SENTRY as the base token
+ * and ETH, WETH or a stablecoin as the quote token. Anyone can open a pool against a worthless token, so no
+ * other pool counts.
+ */
+export function parseSentry(json: unknown): number | null {
+  let best: { usd: number; liquidity: number } | undefined
+  for (const p of (Array.isArray(json) ? json : []) as {
+    chainId?: string
+    baseToken?: { address?: string }
+    quoteToken?: { address?: string }
+    priceUsd?: unknown
+    liquidity?: { usd?: unknown }
+  }[]) {
+    const quote = p?.quoteToken?.address?.toLowerCase() ?? ""
+    if (p?.chainId !== "ink" || p.baseToken?.address?.toLowerCase() !== SENTRY) continue
+    if (quote !== NATIVE && quote !== WETH && !DOLLAR_QUOTES.has(quote)) continue
+    const usd = Number(p.priceUsd)
+    const liquidity = Number(p.liquidity?.usd)
+    if (!Number.isFinite(usd) || usd <= 0 || !Number.isFinite(liquidity)) continue
+    if (!best || liquidity > best.liquidity) best = { usd, liquidity }
+  }
+  return best?.usd ?? null
+}
+
 /** The body as JSON, read no further than `limit` bytes. */
 export async function cappedJson(res: Response, limit: number): Promise<unknown> {
   const chunks: Uint8Array[] = []
@@ -110,10 +137,12 @@ export function createPrices(deps: {
   let eth: { usd: number; at: number } | undefined
   let xs: { map: Map<string, { usd: number | null; symbol: string }>; at: number } | undefined
   let hk: { map: Map<string, number>; at: number } | undefined
+  let sentry: { usd: number; at: number } | undefined
   const outage = {
     eth: { since: 0, reported: false },
     xs: { since: 0, reported: false },
     hk: { since: 0, reported: false },
+    sentry: { since: 0, reported: false },
   }
 
   const health = (key: keyof typeof outage, ok: boolean, label: string) => {
@@ -171,6 +200,18 @@ export function createPrices(deps: {
     health("hk", hk !== undefined && now() - hk.at < PAIR_FRESH_MS, "Hookit pair/USD")
   }
 
+  const refreshSentry = async () => {
+    try {
+      const res = await request(DEXSCREENER_SENTRY, { redirect: "error" })
+      const usd = parseSentry(await cappedJson(res, DEXSCREENER_MAX_BYTES))
+      if (usd === null) throw new Error("no price in response")
+      sentry = { usd, at: now() }
+    } catch (err) {
+      log("warn", "SENTRY price fetch failed", { error: String(err) })
+    }
+    health("sentry", sentry !== undefined && now() - sentry.at < PAIR_FRESH_MS, "SENTRY/USD")
+  }
+
   return {
     usd(quote) {
       const q = quote.toLowerCase()
@@ -178,6 +219,7 @@ export function createPrices(deps: {
       if (DOLLAR_QUOTES.has(q)) return 1
       const fresh = <T extends { at: number }>(feed: T | undefined) =>
         feed && now() - feed.at < PAIR_FRESH_MS ? feed : undefined
+      if (q === SENTRY) return fresh(sentry)?.usd ?? null
       return fresh(xs)?.map.get(q)?.usd ?? fresh(hk)?.map.get(q) ?? null
     },
     symbol(quote) {
@@ -186,16 +228,18 @@ export function createPrices(deps: {
       return xs?.map.get(q)?.symbol ?? SEED_SYMBOLS[q] ?? QUOTE_ASSETS[q]?.symbol ?? shortAddress(q)
     },
     async refresh() {
-      await Promise.all([refreshEth(), refreshXstocks(), refreshHookit()])
+      await Promise.all([refreshEth(), refreshXstocks(), refreshHookit(), refreshSentry()])
     },
     start() {
       void refreshEth()
       void refreshXstocks()
       void refreshHookit()
+      void refreshSentry()
       const a = setInterval(() => void refreshEth(), 60_000)
       const b = setInterval(() => {
         void refreshXstocks()
         void refreshHookit()
+        void refreshSentry()
       }, 5 * 60_000)
       return () => {
         clearInterval(a)

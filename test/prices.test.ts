@@ -444,11 +444,16 @@ describe("SENTRY price", () => {
 
   it("reads the price of the recorded ETH pool, and refuses redirects", async () => {
     const { prices, read, fetchFn } = setup()
-    expect(await read()).toBe(0.006541)
+    expect(await read()).toBe(0.006516)
     expect(prices.symbol(SENTRY)).toBe("SENTRY")
     const call = fetchFn.mock.calls.find((c) => String(c[0]).includes("dexscreener"))
-    expect(call?.[0]).toBe(`https://api.dexscreener.com/tokens/v1/ink/${SENTRY}`)
+    expect(call?.[0]).toBe(`https://api.dexscreener.com/token-pairs/v1/ink/${SENTRY}`)
     expect(call?.[1]?.redirect).toBe("error")
+  })
+
+  it("takes the USDC pool when the recorded list has no ETH pool", async () => {
+    const noEth = recording().filter((p) => p.quoteToken.address !== NATIVE)
+    expect(await setup().read(noEth)).toBe(0.006409)
   })
 
   it("takes the deepest pool against ETH, WETH or a stablecoin (synthetic)", async () => {
@@ -464,7 +469,7 @@ describe("SENTRY price", () => {
       deeper({ baseToken: { address: OTHER } }),
       deeper({ chainId: "base" }),
     ])
-      expect(await setup().read([other, recorded])).toBe(0.006541)
+      expect(await setup().read([other, recorded])).toBe(0.006516)
     expect(await setup().read([deeper({ quoteToken: { address: OTHER } })])).toBeNull()
   })
 
@@ -477,7 +482,7 @@ describe("SENTRY price", () => {
     const { read, report, advance } = setup()
     await read()
     advance(29 * 60_000)
-    expect(await read(new Error("down"))).toBe(0.006541)
+    expect(await read(new Error("down"))).toBe(0.006516)
     advance(60_000)
     expect(await read()).toBeNull()
     advance(30 * 60_000)
@@ -489,8 +494,9 @@ describe("SENTRY price", () => {
 
   it("refuses a body over 1 MB (synthetic padding)", async () => {
     const json = JSON.stringify(recording())
-    expect(await setup().read(json.padEnd(1024 * 1024, " "))).toBe(0.006541)
-    expect(await setup().read(json.padEnd(1024 * 1024 + 1, " "))).toBeNull()
+    const sized = (bytes: number) => json + " ".repeat(bytes - Buffer.byteLength(json))
+    expect(await setup().read(sized(1024 * 1024))).toBe(0.006516)
+    expect(await setup().read(sized(1024 * 1024 + 1))).toBeNull()
   })
 
   it("reads the price every 5 minutes", async () => {

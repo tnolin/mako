@@ -8,7 +8,7 @@ const HOOKIT = "https://www.hookit.fun/api/launches"
 // shortcut: the list holds every pool in one response (4.7 MiB at 2,290 pools), so this cap allows about
 // 7,500 pools. Upgrade path: a paginated or per-quote price endpoint.
 const HOOKIT_MAX_BYTES = 16 * 1024 * 1024
-const DEXSCREENER_SENTRY = `https://api.dexscreener.com/tokens/v1/ink/${SENTRY}`
+const DEXSCREENER_SENTRY = `https://api.dexscreener.com/token-pairs/v1/ink/${SENTRY}`
 const DEXSCREENER_MAX_BYTES = 1024 * 1024
 const ETH_FRESH_MS = 10 * 60_000
 /** Freshness of InkyPump's, Hookit's and DexScreener's prices. */

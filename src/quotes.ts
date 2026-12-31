@@ -1,3 +1,6 @@
+const HKT = "0xcf010ba185fd6ee6027b141e2c32614d673f8258"
+export const SENTRY = "0x33fff28d963ecd1af7bfcffd271b688a137d46b8"
+
 /**
  * Quote currencies other than native ETH: symbol and decimals, keyed by lowercase address. The table covers
  * Tsunami's and Hookit's quotes, and the stablecoins and wrapped stocks that no launchpad uses as a quote but
@@ -6,9 +9,6 @@
  * currencies that launched tokens; Hookit adds wNFLXx, kHYPE, hNVDAx3L, HKT and wANTx. Each is read from its
  * token contract with symbol() and decimals(). Sentry launches also pair with SENTRY.
  */
-const HKT = "0xcf010ba185fd6ee6027b141e2c32614d673f8258"
-export const SENTRY = "0x33fff28d963ecd1af7bfcffd271b688a137d46b8"
-
 export const QUOTE_ASSETS: Record<string, { symbol: string; decimals: number }> = {
   "0x4200000000000000000000000000000000000006": { symbol: "WETH", decimals: 18 },
   "0x2d270e6886d130d724215a266106e6832161eaed": { symbol: "USDC", decimals: 6 },

@@ -15,7 +15,7 @@ import { BOT_INFO, harness } from "./helpers/tg"
 
 const SENTRY: Address = "0x33fff28d963ecd1af7bfcffd271b688a137d46b8"
 const TOKEN = addr(0x5e17)
-/** SENTRY's recorded price is $0.006541, so 20M SENTRY of market cap is $131K. */
+/** SENTRY's recorded price is $0.006516, so 20M SENTRY of market cap is $131K. */
 const units = (n: number) => String(BigInt(n) * 10n ** 18n)
 
 const recorded = (f: string) =>
@@ -96,7 +96,7 @@ const card = async (prices: Prices) => {
 describe("a token paired with SENTRY", () => {
   it("/t shows dollars", async () => {
     const text = await card(await feeds(true))
-    expect(text).toContain("<code>mcap      $196K</code>")
+    expect(text).toContain("<code>mcap      $195K</code>")
     expect(text).not.toContain("SENTRY</code>")
   })
 

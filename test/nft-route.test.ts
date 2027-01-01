@@ -28,7 +28,8 @@ function cand(alert: AlertKind, o: Partial<Candidate> = {}): Candidate {
     alert,
     eventId: id,
     target: C,
-    dedupeKey: `${alert}:${id}`,
+    // Listing alerts read the token id and price from their key.
+    dedupeKey: alert === "under" || alert === "rare" ? `list:${C}:${id}:1` : `${alert}:${id}`,
     priority: 3,
     eventTs: T0,
     card: nftCard(alert),
@@ -290,35 +291,6 @@ describe("NFT routing", () => {
     expect(route([cand("soldout")], aud)).toHaveLength(1)
   })
 
-  it("skips the 4th UNDER FLOOR or RARE alert for a collection in an hour, counting the batch", () => {
-    const aud = audience({ users: [dm("1")], watches: watching(["1"]) })
-    const batch = [1, 2, 3, 4].map((i) =>
-      cand(i % 2 ? "under" : "rare", { discountBps: 2500, rankBps: 50, eventTs: T0 + i * 60 }),
-    )
-    expect(route(batch, aud)).toHaveLength(3)
-    // Earlier rows in the hour count; a candidate's own earlier row does not.
-    const earlier = audience({
-      users: [dm("1")],
-      watches: watching(["1"]),
-      listingSent: new Map([
-        [`101:${C}`, [1, 2, 3].map((i) => ({ ts: T0 - i * 600, key: `k${i}` }))],
-      ]),
-    })
-    expect(route([cand("under", { discountBps: 2500, dedupeKey: "new" })], earlier)).toEqual([])
-    expect(route([cand("under", { discountBps: 2500, dedupeKey: "k2" })], earlier)).toHaveLength(1)
-    const old = audience({
-      users: [dm("1")],
-      watches: watching(["1"]),
-      listingSent: new Map([
-        [`101:${C}`, [1, 2, 3].map((i) => ({ ts: T0 - 3600 - i, key: `k${i}` }))],
-      ]),
-    })
-    expect(route([cand("under", { discountBps: 2500 })], old)).toHaveLength(1)
-    // Another collection has its own cap.
-    const other = cand("under", { discountBps: 2500, target: addr(0xc9) })
-    expect(route([other], earlier)).toBeDefined()
-  })
-
   it("holds back a FLOOR alert for 6 hours per collection and direction", () => {
     const sent = (dir: string, ago: number) =>
       new Map([[`101:${C}:${dir}`, [{ ts: T0 - ago, key: "old" }]]])
@@ -335,6 +307,124 @@ describe("NFT routing", () => {
     // Two moves in one batch: the second is held back.
     const two = [down("a"), { ...down("b"), eventId: "x2", eventTs: T0 + 60 }]
     expect(route(two, audience(base))).toHaveLength(1)
+  })
+})
+
+describe("repeat listing alerts", () => {
+  const DAY = 24 * 3600
+  /** A listing of one NFT, as both listing rules key it. */
+  const listing = (tokenId: number, price: bigint, at = T0, alert: AlertKind = "under") =>
+    cand(alert, {
+      discountBps: 2500,
+      rankBps: 50,
+      dedupeKey: `list:${C}:${tokenId}:${price}`,
+      eventTs: at,
+    })
+  const watcher = () => audience({ users: [dm("1")], watches: watching(["1"]) })
+  /** The price of each alert a fresh watcher gets for one NFT's listings, in the order given. */
+  const alerted = (prices: number[], gapS = 600) =>
+    route(
+      prices.map((p, i) => listing(1, wei(p), T0 + i * gapS)),
+      watcher(),
+    ).map((d) => d.dedupeKey.split(":")[3])
+
+  // RARE LISTING prices and block times recorded on Ink for two Primordia NFTs over a week.
+  const PRIMORDIA: [tokenId: number, priceWei: bigint, ts: number][] = [
+    [2379, 80900000000000000n, 1798606347],
+    [2379, 77700000000000000n, 1798609953],
+    [2379, 75000000000000000n, 1798611294],
+    [2379, 73800000000000000n, 1798613011],
+    [2379, 71999999999999990n, 1798614813],
+    [2379, 73000000000000000n, 1798616458],
+    [2379, 71800000000000000n, 1798618176],
+    [2379, 73200000000000000n, 1798618685],
+    [2379, 77200000000000000n, 1798620976],
+    [2379, 78800000000000000n, 1798622013],
+    [2379, 75800000000000000n, 1798623050],
+    [2379, 75600000000000000n, 1798624767],
+    [2379, 77600000000000000n, 1798626952],
+    [2379, 78700000000000000n, 1798628449],
+    [2379, 80000000000000000n, 1798631335],
+    [2379, 78100000000000000n, 1798649712],
+    [2379, 75200000000000000n, 1798649752],
+    [2379, 75700000000000000n, 1798651469],
+    [2379, 72400000000000000n, 1798760827],
+    [2380, 70200000000000000n, 1798723579],
+    [2380, 69900000000000000n, 1798723581],
+    [2380, 67800000000000000n, 1798746881],
+    [2380, 62400000000000000n, 1798750482],
+    [2380, 60500000000000000n, 1798752283],
+    [2380, 58600000000000000n, 1798754085],
+    [2380, 56900000000000000n, 1798755885],
+    [2380, 69800000000000000n, 1798758134],
+    [2380, 68800000000000000n, 1798765483],
+  ]
+
+  it("sends 5 alerts for the 28 recorded listings of two relisted Primordia NFTs", () => {
+    const sent = route(
+      [...PRIMORDIA]
+        .sort((a, b) => a[2] - b[2])
+        .map(([id, price, ts]) => listing(id, price, ts, "rare")),
+      watcher(),
+    )
+    expect(
+      sent.map((d) => [d.dedupeKey.split(":")[2], d.dedupeKey.split(":")[3], d.eventTs]),
+    ).toEqual([
+      ["2379", "80900000000000000", 1798606347],
+      ["2379", "71999999999999990", 1798614813],
+      ["2380", "70200000000000000", 1798723579],
+      ["2380", "62400000000000000", 1798750482],
+      ["2379", "72400000000000000", 1798760827],
+    ])
+  })
+
+  it("alerts every different NFT of a collection, however many alerted that hour", () => {
+    const batch = [1, 2, 3, 4].map((id) => listing(id, wei(1), T0 + id * 60))
+    expect(route(batch, watcher())).toHaveLength(4)
+  })
+
+  it("stays silent for a higher price and for a 9% lower one", () => {
+    expect(alerted([1, 1.2, 0.91])).toEqual([String(wei(1))])
+  })
+
+  it("alerts again at exactly 10% lower, and on the second of two 6% drops", () => {
+    expect(alerted([1, 0.9])).toEqual([String(wei(1)), String(wei(0.9))])
+    expect(alerted([1, 0.94, 0.8836])).toEqual([String(wei(1)), String(wei(0.8836))])
+  })
+
+  it("measures the drop from the latest alert, not the first one", () => {
+    expect(alerted([1, 0.8, 0.75])).toEqual([String(wei(1)), String(wei(0.8))])
+  })
+
+  it("alerts the NFT again 24 hours after its latest alert, at a new price", () => {
+    expect(alerted([1, 1.1], DAY - 1)).toHaveLength(1)
+    expect(alerted([1, 1.1], DAY)).toHaveLength(2)
+  })
+
+  it("counts an UNDER FLOOR alert for a later RARE LISTING, and the other way round", () => {
+    for (const [first, then] of [
+      ["under", "rare"],
+      ["rare", "under"],
+    ] as const) {
+      const batch = [listing(1, wei(1), T0, first), listing(1, wei(0.95), T0 + 60, then)]
+      expect(who(route(batch, watcher()))).toEqual([`101:${first}`])
+    }
+  })
+
+  it("keeps each chat's own history", () => {
+    const aud = audience({
+      users: [dm("1"), dm("2")],
+      chats: [grp("-5")],
+      watches: watching(["1", "2"], ["-5"]),
+      listingSent: new Map([[`101:${C}:1`, [{ ts: T0 - 60, key: `list:${C}:1:${wei(1)}` }]]]),
+    })
+    expect(who(route([listing(1, wei(0.95))], aud))).toEqual(["-5:under", "102:under"])
+  })
+
+  it("does not count a candidate's own earlier row against it", () => {
+    const own = `list:${C}:1:${wei(1)}`
+    const aud = { ...watcher(), listingSent: new Map([[`101:${C}:1`, [{ ts: T0, key: own }]]]) }
+    expect(route([listing(1, wei(1))], aud)).toHaveLength(1)
   })
 })
 
@@ -409,7 +499,7 @@ describe("loadAudience for NFTs", () => {
   })
   afterAll(() => sql.end())
 
-  it("loads watches, mutes, the listing cap and the floor cooldown for the batch's contracts", async () => {
+  it("loads watches, mutes, listing alerts and the floor cooldown for the batch's contracts", async () => {
     const u1 = await addUser(sql, 101)
     const u2 = await addUser(sql, 102)
     await addChat(sql, -5, "supergroup")
@@ -419,20 +509,35 @@ describe("loadAudience for NFTs", () => {
     const row = (chat: number, alert: string, key: string, agoS: number) =>
       sql`insert into bot.deliveries (chat_id, chat_type, alert, token, dedupe_key, priority, event_ts, card, status)
         values (${chat}, 'supergroup', ${alert}, ${C}, ${key}, 3, to_timestamp(${T0 - agoS}), '{}', 'sent')`
-    await row(-5, "under", "list:a", 100)
-    await row(-5, "rare", "list:b", 200)
-    await row(-5, "under", "list:old", 9 * 3600)
+    await row(-5, "under", `list:${C}:1:100`, 100)
+    // A day old, and still needed by a listing written 30 minutes late.
+    await row(-5, "rare", `list:${C}:1:200`, 24 * 3600 + 1700)
+    await row(-5, "under", `list:${C}:2:300`, 200)
+    await row(-5, "under", `list:${C}:1:400`, 25 * 3600)
     await row(-5, "floor", `floor:${C}:down:1`, 3600)
     const aud = await loadAudience(sql, [C], T0)
     expect(aud.watches.get(C)).toEqual({ users: new Set([u1]), chats: new Set(["-5"]) })
     expect(aud.watches.has(addr(0xc9))).toBe(false)
     expect(aud.nftMutes.get(C)).toEqual({ users: new Set([u2]), chats: new Set() })
-    expect(
+    const keys = (id: number) =>
       aud.listingSent
-        .get(`-5:${C}`)
+        .get(`-5:${C}:${id}`)
         ?.map((p) => p.key)
-        .sort(),
-    ).toEqual(["list:a", "list:b"])
+        .sort()
+    expect(keys(1)).toEqual([`list:${C}:1:100`, `list:${C}:1:200`])
+    expect(keys(2)).toEqual([`list:${C}:2:300`])
     expect(aud.lastFloor.get(`-5:${C}:down`)).toEqual([{ ts: T0 - 3600, key: `floor:${C}:down:1` }])
+  })
+
+  it("holds a repeat back after a restart, from the stored alerts", async () => {
+    await addChat(sql, -5, "supergroup")
+    await sql`insert into bot.nft_watches (user_id, chat_id, contract) values (null, -5, ${C})`
+    await sql`insert into bot.deliveries (chat_id, chat_type, alert, token, dedupe_key, priority, event_ts, card, status)
+      values (-5, 'supergroup', 'under', ${C}, ${`list:${C}:1:${wei(1)}`}, 3, to_timestamp(${T0 - 3600}), '{}', 'sent')`
+    const aud = await loadAudience(sql, [C], T0)
+    const at = (price: number) =>
+      cand("under", { discountBps: 2500, dedupeKey: `list:${C}:1:${wei(price)}` })
+    expect(route([at(0.91)], aud)).toEqual([])
+    expect(route([at(0.9)], aud)).toHaveLength(1)
   })
 })

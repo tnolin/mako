@@ -4,6 +4,10 @@ Notable changes are listed here. The format follows [Keep a Changelog](https://k
 
 ## [Unreleased]
 
+### Changed
+
+- UNDER FLOOR and RARE LISTING alert once per NFT every 24 hours, or sooner when its price drops another 10%. This replaces the limit of 3 listing alerts per collection an hour.
+
 ## [0.21.2] - 2026-12-31
 
 ### Fixed

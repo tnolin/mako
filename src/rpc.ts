@@ -1,4 +1,4 @@
-export const DEFAULT_RPC = "https://rpc-qnd.inkonchain.com"
+export const DEFAULT_RPC = "https://rpc-gel.inkonchain.com"
 
 const MISSING_STATE =
   /missing trie node|header not found|historical state|state (is )?(not available|unavailable|pruned|discarded)|unknown block|block not found/i

@@ -43,6 +43,7 @@ function audience(o: Partial<Audience> = {}): Audience {
     watches: new Map(),
     nftMutes: new Map(),
     listingSent: new Map(),
+    underSent: new Map(),
     lastFloor: new Map(),
     ...o,
   }

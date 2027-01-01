@@ -1,6 +1,11 @@
 import type { Payload } from "../cards/card"
 import type { Sql } from "../db"
-import { FLOOR_COOLDOWN_S, LISTING_REPEAT_S } from "../nft/policy"
+import {
+  FLOOR_COOLDOWN_S,
+  LISTING_REPEAT_S,
+  UNDER_FLOOD_COUNT,
+  UNDER_FLOOD_WINDOW_S,
+} from "../nft/policy"
 import type { Candidate } from "../rules/index"
 import { PumpArm, type PumpDraft } from "../rules/pump-arm"
 import {
@@ -61,6 +66,8 @@ export type Audience = {
   nftMutes: Map<string, Owners>
   /** `${chatId}:${contract}:${tokenId}` → the UNDER FLOOR and RARE LISTING alerts queued there. */
   listingSent: Map<string, { ts: number; key: string }[]>
+  /** `${chatId}:${contract}` → the UNDER FLOOR alerts queued there. */
+  underSent: Map<string, { ts: number; key: string }[]>
   /** `${chatId}:${contract}:${dir}` → the FLOOR alerts queued there. */
   lastFloor: Map<string, { ts: number; key: string }[]>
 }
@@ -71,6 +78,7 @@ export type Owners = { users: Set<string>; chats: Set<string> }
 const listingKey = (chatId: string, contract: string, dedupeKey: string): string =>
   `${chatId}:${contract}:${dedupeKey.split(":")[2]}`
 const listingPrice = (dedupeKey: string): bigint => BigInt(dedupeKey.split(":")[3]!)
+const atLeast10PctBelow = (price: bigint, of: bigint): boolean => price * 10n <= of * 9n
 
 /** Bonded PUMPING: the gain meets the recipient's own threshold. */
 const pumpGainOk = (s: Settings, c: Candidate): boolean =>
@@ -265,8 +273,13 @@ export function route(
       const [last] = recent(aud.listingSent, k, c, LISTING_REPEAT_S).sort(
         (a, b) => b.ts - a.ts || (listingPrice(a.key) < listingPrice(b.key) ? -1 : 1),
       )
+      const notFarBelow = (p: { key: string }) =>
+        !atLeast10PctBelow(listingPrice(c.dedupeKey), listingPrice(p.key))
       // Repeats within the day need a price at least 10% below it.
-      return last !== undefined && listingPrice(c.dedupeKey) * 10n > listingPrice(last.key) * 9n
+      if (last !== undefined && notFarBelow(last)) return true
+      if (c.alert === "rare") return false
+      const flood = recent(aud.underSent, `${chatId}:${c.target}`, c, UNDER_FLOOD_WINDOW_S)
+      return flood.length >= UNDER_FLOOD_COUNT && flood.some(notFarBelow)
     }
     if (c.alert === "floor") {
       return (
@@ -276,13 +289,12 @@ export function route(
     return false
   }
   const remember = (chatId: string, c: Candidate) => {
-    const floor = c.alert === "floor"
-    if (!floor && c.alert !== "under" && c.alert !== "rare") return
-    const m = floor ? aud.lastFloor : aud.listingSent
-    const k = floor
-      ? `${chatId}:${c.target}:${c.floorDir}`
-      : listingKey(chatId, c.target, c.dedupeKey)
-    m.set(k, [...(m.get(k) ?? []), { ts: c.eventTs, key: c.dedupeKey }])
+    const add = (m: Map<string, { ts: number; key: string }[]>, k: string) =>
+      m.set(k, [...(m.get(k) ?? []), { ts: c.eventTs, key: c.dedupeKey }])
+    if (c.alert === "floor") add(aud.lastFloor, `${chatId}:${c.target}:${c.floorDir}`)
+    if (c.alert === "under") add(aud.underSent, `${chatId}:${c.target}`)
+    if (c.alert === "under" || c.alert === "rare")
+      add(aud.listingSent, listingKey(chatId, c.target, c.dedupeKey))
   }
   for (const all of byEvent.values()) {
     for (const c of all) if (c.pump) pumps.observe(c.pump.token, c.pump.gainBps, c.eventId)
@@ -420,6 +432,7 @@ export async function loadAudience(
     : []
   type OwnerRow = { userId: string | null; chatId: string | null; contract: string }
   type SentRow = { chatId: string; token: string; ts: number; key: string }
+  type ListingRow = SentRow & { alert: "under" | "rare" }
   const [nftWatches, nftMuteRows, listing, floors] = tokens.length
     ? await Promise.all([
         sql<OwnerRow[]>`
@@ -429,8 +442,8 @@ export async function loadAudience(
           select user_id::text as "userId", chat_id::text as "chatId", contract
           from bot.collection_mutes where contract = any(${tokens})`,
         // An hour beyond the repeat window covers a candidate up to its 30-minute late window.
-        sql<SentRow[]>`
-          select chat_id::text as "chatId", token, extract(epoch from event_ts)::int as ts, dedupe_key as key
+        sql<ListingRow[]>`
+          select chat_id::text as "chatId", token, extract(epoch from event_ts)::int as ts, dedupe_key as key, alert
           from bot.deliveries
           where alert in ('under', 'rare') and token = any(${tokens}) and status <> 'superseded'
             and event_ts > to_timestamp(${nowS - LISTING_REPEAT_S - 3600})`,
@@ -440,7 +453,7 @@ export async function loadAudience(
           where alert = 'floor' and token = any(${tokens}) and status <> 'superseded'
             and event_ts > to_timestamp(${nowS - 7 * 3600})`,
       ])
-    : [[] as OwnerRow[], [] as OwnerRow[], [] as SentRow[], [] as SentRow[]]
+    : [[] as OwnerRow[], [] as OwnerRow[], [] as ListingRow[], [] as SentRow[]]
   const owners = (rows: OwnerRow[]) => {
     const m = new Map<string, Owners>()
     for (const r of rows) {
@@ -452,9 +465,13 @@ export async function loadAudience(
     return m
   }
   const listingSent = new Map<string, { ts: number; key: string }[]>()
+  const underSent = new Map<string, { ts: number; key: string }[]>()
   for (const r of listing) {
     const k = listingKey(r.chatId, r.token, r.key)
     listingSent.set(k, [...(listingSent.get(k) ?? []), { ts: r.ts, key: r.key }])
+    if (r.alert !== "under") continue
+    const c = `${r.chatId}:${r.token}`
+    underSent.set(c, [...(underSent.get(c) ?? []), { ts: r.ts, key: r.key }])
   }
   const lastFloor = new Map<string, { ts: number; key: string }[]>()
   for (const r of floors) {
@@ -490,6 +507,7 @@ export async function loadAudience(
     watches: owners(nftWatches),
     nftMutes: owners(nftMuteRows),
     listingSent,
+    underSent,
     lastFloor,
   }
 }

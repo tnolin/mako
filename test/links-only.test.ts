@@ -256,6 +256,7 @@ describe("other token alerts", () => {
     watches: new Map(),
     nftMutes: new Map(),
     listingSent: new Map(),
+    underSent: new Map(),
     lastFloor: new Map(),
   })
   const sentTo = (c: Candidate, value: LinksOnly, watching = false) =>

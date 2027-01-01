@@ -6,7 +6,11 @@ Notable changes are listed here. The format follows [Keep a Changelog](https://k
 
 ### Changed
 
-- UNDER FLOOR and RARE LISTING alert once per NFT every 24 hours, or sooner when its price drops another 10%. This replaces the limit of 3 listing alerts per collection an hour.
+- UNDER FLOOR and RARE LISTING alert once per NFT every 24 hours, or sooner when its price drops another 10%. This replaces the limit of 3 listing alerts per collection an hour. After 10 UNDER FLOOR alerts from one collection within an hour, more are sent only for prices at least 10% below the lowest of them.
+
+### Fixed
+
+- The default RPC endpoint, `rpc-qnd.inkonchain.com`, no longer answers and is replaced by `rpc-gel.inkonchain.com`.
 
 ## [0.21.2] - 2026-12-31
 

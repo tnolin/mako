@@ -40,6 +40,9 @@ export const TEAM_ALLOWLIST_MAX = 10
 
 /** How long an UNDER FLOOR or RARE LISTING alert holds back the same NFT, unless its price drops 10%. */
 export const LISTING_REPEAT_S = 24 * 3600
+/** With this many UNDER FLOOR alerts from a collection in the window, another needs a price 10% below them all. */
+export const UNDER_FLOOD_COUNT = 10
+export const UNDER_FLOOD_WINDOW_S = 3600
 export const FLOOR_COOLDOWN_S = 6 * 3600
 /** UNDER FLOOR and RARE LISTING need a floor read within this long of the listing. */
 export const FLOOR_MAX_AGE_S = 15 * 60

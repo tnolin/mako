@@ -9,7 +9,7 @@ One VPS runs Postgres, the indexer, the bot and Caddy (ADR 0009). You buy the se
 - Note the connect times to the RPCs and Telegram:
 
 ```bash
-for h in rpc-qnd.inkonchain.com ink.drpc.org rpc-gel.inkonchain.com api.telegram.org; do
+for h in ink.drpc.org rpc-gel.inkonchain.com api.telegram.org; do
   curl -s -o /dev/null -w "$h connect=%{time_connect} ttfb=%{time_starttransfer}\n" https://$h
 done
 ```

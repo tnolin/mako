@@ -4,6 +4,7 @@ import { type Audience, loadAudience, route } from "../src/delivery/recipients"
 import type { NftAlertCard } from "../src/nft/card"
 import type { Candidate } from "../src/rules/index"
 import type { AlertKind, Settings } from "../src/settings"
+import dump from "./fixtures/under-floor-flood.json"
 import { addChat, addUser, feedsOn } from "./helpers/bot"
 import { resetDb, testDatabaseUrl } from "./helpers/db"
 import { addr, T0 } from "./helpers/events"
@@ -58,6 +59,7 @@ function audience(o: Partial<Audience> = {}): Audience {
     watches: new Map(),
     nftMutes: new Map(),
     listingSent: new Map(),
+    underSent: new Map(),
     lastFloor: new Map(),
     ...o,
   }
@@ -428,6 +430,118 @@ describe("repeat listing alerts", () => {
   })
 })
 
+describe("UNDER FLOOR alerts during a flood", () => {
+  const OTHER = addr(0xc1)
+  /** A listing under the floor of a different NFT for each token id. */
+  const listing = (
+    tokenId: number,
+    price: bigint,
+    at = T0,
+    alert: AlertKind = "under",
+    contract = C,
+  ) =>
+    cand(alert, {
+      target: contract,
+      discountBps: 2500,
+      rankBps: 50,
+      dedupeKey: `list:${contract}:${tokenId}:${price}`,
+      eventTs: at,
+    })
+  const watcher = () =>
+    audience({
+      users: [dm("1")],
+      watches: new Map(
+        [C, OTHER].map((c) => [c, { users: new Set(["1"]), chats: new Set<string>() }]),
+      ),
+    })
+  /** Ten alerts a minute apart, at prices from 110 down to 101. */
+  const ten = (alert: AlertKind = "under") =>
+    Array.from({ length: 10 }, (_, i) => listing(i + 1, wei(110 - i), T0 + i * 60, alert))
+  const tokens = (ds: ReturnType<typeof route>) => ds.map((d) => Number(d.dedupeKey.split(":")[2]))
+  /** Token ids alerted after the first ten. */
+  const beyond = (more: Candidate[], first = ten()) =>
+    tokens(route([...first, ...more], watcher())).slice(first.length)
+
+  it("sends the first 10, then only a price at least 10% below the lowest of them", () => {
+    expect(route(ten(), watcher())).toHaveLength(10)
+    // 10% below the lowest (101) is 90.9.
+    expect(beyond([listing(11, wei(91.91), T0 + 600)])).toEqual([])
+    expect(beyond([listing(11, wei(90.9) + 1n, T0 + 600)])).toEqual([])
+    expect(beyond([listing(11, wei(90.9), T0 + 600)])).toEqual([11])
+  })
+
+  it("compares the next one with the price sent during the flood", () => {
+    const more = [
+      listing(11, wei(90), T0 + 600),
+      listing(12, wei(81) + 1n, T0 + 601),
+      listing(13, wei(81), T0 + 602),
+    ]
+    expect(beyond(more)).toEqual([11, 13])
+  })
+
+  it("sends any price again once fewer than 10 alerts remain in the past hour", () => {
+    expect(beyond([listing(11, wei(200), T0 + 3599)])).toEqual([])
+    expect(beyond([listing(11, wei(200), T0 + 3600)])).toEqual([11])
+  })
+
+  it("leaves RARE LISTING alone, during a flood and in its count", () => {
+    expect(beyond([listing(11, wei(200), T0 + 600, "rare")])).toEqual([11])
+    expect(beyond([listing(11, wei(200), T0 + 600)], ten("rare"))).toEqual([11])
+  })
+
+  it("sends RARE LISTING for a listing whose UNDER FLOOR is held back", () => {
+    const rare = { ...listing(11, wei(200), T0 + 600, "rare"), priority: 9 }
+    const under = { ...listing(11, wei(200), T0 + 600), eventId: rare.eventId }
+    const ds = route([...ten(), under, rare], watcher())
+    expect(ds.slice(10).map((d) => d.alert)).toEqual(["rare"])
+  })
+
+  it("does not affect another collection or another chat", () => {
+    expect(beyond([listing(11, wei(200), T0 + 600, "under", OTHER)])).toEqual([11])
+    const aud = {
+      ...watcher(),
+      users: [dm("1"), dm("2")],
+      watches: watching(["1", "2"]),
+      underSent: new Map([[`101:${C}`, ten().map((c) => ({ ts: c.eventTs, key: c.dedupeKey }))]]),
+    }
+    expect(who(route([listing(11, wei(200), T0 + 600)], aud))).toEqual(["102:under"])
+  })
+
+  it("sends 21 alerts for the 2,316 under floor listings recorded in an hour of one mint", () => {
+    const recorded = (dump as [string, string, string, number][]).filter(
+      ([, price, floor]) => BigInt(price) * 10n <= BigInt(floor) * 9n,
+    )
+    expect(recorded).toHaveLength(2316)
+    const sent = route(
+      recorded.map(([id, price, , ts]) => listing(Number(id), BigInt(price), ts)),
+      watcher(),
+    )
+    expect(sent.map((d) => d.dedupeKey.split(":").slice(2).join(" "))).toEqual([
+      "4492 850000000000000",
+      "9300 849900000000000",
+      "1047 820000000000000",
+      "3388 800000000000000",
+      "8635 500000000000000",
+      "8586 820000000000000",
+      "2592 500000000000000",
+      "4784 500000000000000",
+      "8894 500000000000000",
+      "2614 500000000000000",
+      "8271 440000000000000",
+      "1047 279999999999999",
+      "2973 200000000000000",
+      "1426 120000000000000",
+      "4252 100000000000000",
+      "1047 90000000000000",
+      "279 75730000000000",
+      "4252 64999999999999",
+      "2050 58000000000000",
+      "6840 50000000000000",
+      "1464 45000000000000",
+    ])
+  })
+})
+
 describe("separate candidates", () => {
   const open = () => cand("launch", { separate: true })
 
@@ -539,5 +653,22 @@ describe("loadAudience for NFTs", () => {
       cand("under", { discountBps: 2500, dedupeKey: `list:${C}:1:${wei(price)}` })
     expect(route([at(0.91)], aud)).toEqual([])
     expect(route([at(0.9)], aud)).toHaveLength(1)
+  })
+
+  it("limits a flood after a restart, from the stored alerts", async () => {
+    await addChat(sql, -5, "supergroup")
+    await sql`insert into bot.nft_watches (user_id, chat_id, contract) values (null, -5, ${C})`
+    const row = (alert: string, id: number, price: number, status = "sent") =>
+      sql`insert into bot.deliveries (chat_id, chat_type, alert, token, dedupe_key, priority, event_ts, card, status)
+        values (-5, 'supergroup', ${alert}, ${C}, ${`list:${C}:${id}:${wei(price)}`}, 3, to_timestamp(${T0 - 600}), '{}', ${status})`
+    for (let i = 1; i <= 9; i++) await row("under", i, 100)
+    for (let i = 21; i <= 30; i++) await row("rare", i, 1)
+    await row("under", 31, 1, "superseded")
+    const at = (price: number) =>
+      cand("under", { discountBps: 2500, dedupeKey: `list:${C}:40:${wei(price)}` })
+    expect(route([at(200)], await loadAudience(sql, [C], T0))).toHaveLength(1)
+    await row("under", 10, 100)
+    expect(route([at(91)], await loadAudience(sql, [C], T0))).toEqual([])
+    expect(route([at(90)], await loadAudience(sql, [C], T0))).toHaveLength(1)
   })
 })

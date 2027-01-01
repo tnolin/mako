@@ -38,8 +38,8 @@ export const BIGSALE_MIN_FLOOR_MULTIPLE = 2n
 export const TEAM_STAGE_RE = /team|reserve|treasury|dev/i
 export const TEAM_ALLOWLIST_MAX = 10
 
-export const LISTING_CAP = 3
-export const LISTING_CAP_WINDOW_S = 3600
+/** How long an UNDER FLOOR or RARE LISTING alert holds back the same NFT, unless its price drops 10%. */
+export const LISTING_REPEAT_S = 24 * 3600
 export const FLOOR_COOLDOWN_S = 6 * 3600
 /** UNDER FLOOR and RARE LISTING need a floor read within this long of the listing. */
 export const FLOOR_MAX_AGE_S = 15 * 60

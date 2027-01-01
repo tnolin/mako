@@ -1,6 +1,6 @@
 import type { Payload } from "../cards/card"
 import type { Sql } from "../db"
-import { FLOOR_COOLDOWN_S, LISTING_CAP, LISTING_CAP_WINDOW_S } from "../nft/policy"
+import { FLOOR_COOLDOWN_S, LISTING_REPEAT_S } from "../nft/policy"
 import type { Candidate } from "../rules/index"
 import { PumpArm, type PumpDraft } from "../rules/pump-arm"
 import {
@@ -59,13 +59,18 @@ export type Audience = {
   watches: Map<string, Owners>
   /** contract → the users and chats that muted it. */
   nftMutes: Map<string, Owners>
-  /** `${chatId}:${contract}` → the UNDER FLOOR and RARE LISTING alerts queued there: event time and dedupe key. */
+  /** `${chatId}:${contract}:${tokenId}` → the UNDER FLOOR and RARE LISTING alerts queued there. */
   listingSent: Map<string, { ts: number; key: string }[]>
   /** `${chatId}:${contract}:${dir}` → the FLOOR alerts queued there. */
   lastFloor: Map<string, { ts: number; key: string }[]>
 }
 
 export type Owners = { users: Set<string>; chats: Set<string> }
+
+/** Both listing alerts use the dedupe key `list:<contract>:<tokenId>:<priceWei>`. */
+const listingKey = (chatId: string, contract: string, dedupeKey: string): string =>
+  `${chatId}:${contract}:${dedupeKey.split(":")[2]}`
+const listingPrice = (dedupeKey: string): bigint => BigInt(dedupeKey.split(":")[3]!)
 
 /** Bonded PUMPING: the gain meets the recipient's own threshold. */
 const pumpGainOk = (s: Settings, c: Candidate): boolean =>
@@ -255,8 +260,13 @@ export function route(
     )
   const capped = (chatId: string, c: Candidate): boolean => {
     if (c.alert === "under" || c.alert === "rare") {
-      const k = `${chatId}:${c.target}`
-      return recent(aud.listingSent, k, c, LISTING_CAP_WINDOW_S).length >= LISTING_CAP
+      const k = listingKey(chatId, c.target, c.dedupeKey)
+      // The latest alert; of two at the same time, the lower price is the later one.
+      const [last] = recent(aud.listingSent, k, c, LISTING_REPEAT_S).sort(
+        (a, b) => b.ts - a.ts || (listingPrice(a.key) < listingPrice(b.key) ? -1 : 1),
+      )
+      // Repeats within the day need a price at least 10% below it.
+      return last !== undefined && listingPrice(c.dedupeKey) * 10n > listingPrice(last.key) * 9n
     }
     if (c.alert === "floor") {
       return (
@@ -269,7 +279,9 @@ export function route(
     const floor = c.alert === "floor"
     if (!floor && c.alert !== "under" && c.alert !== "rare") return
     const m = floor ? aud.lastFloor : aud.listingSent
-    const k = floor ? `${chatId}:${c.target}:${c.floorDir}` : `${chatId}:${c.target}`
+    const k = floor
+      ? `${chatId}:${c.target}:${c.floorDir}`
+      : listingKey(chatId, c.target, c.dedupeKey)
     m.set(k, [...(m.get(k) ?? []), { ts: c.eventTs, key: c.dedupeKey }])
   }
   for (const all of byEvent.values()) {
@@ -416,12 +428,12 @@ export async function loadAudience(
         sql<OwnerRow[]>`
           select user_id::text as "userId", chat_id::text as "chatId", contract
           from bot.collection_mutes where contract = any(${tokens})`,
-        // Two hours reaches back past the one-hour cap for a candidate up to its 30-minute late window.
+        // An hour beyond the repeat window covers a candidate up to its 30-minute late window.
         sql<SentRow[]>`
           select chat_id::text as "chatId", token, extract(epoch from event_ts)::int as ts, dedupe_key as key
           from bot.deliveries
           where alert in ('under', 'rare') and token = any(${tokens}) and status <> 'superseded'
-            and event_ts > to_timestamp(${nowS - 2 * 3600})`,
+            and event_ts > to_timestamp(${nowS - LISTING_REPEAT_S - 3600})`,
         sql<SentRow[]>`
           select chat_id::text as "chatId", token, extract(epoch from event_ts)::int as ts, dedupe_key as key
           from bot.deliveries
@@ -441,7 +453,7 @@ export async function loadAudience(
   }
   const listingSent = new Map<string, { ts: number; key: string }[]>()
   for (const r of listing) {
-    const k = `${r.chatId}:${r.token}`
+    const k = listingKey(r.chatId, r.token, r.key)
     listingSent.set(k, [...(listingSent.get(k) ?? []), { ts: r.ts, key: r.key }])
   }
   const lastFloor = new Map<string, { ts: number; key: string }[]>()

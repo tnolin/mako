@@ -27,13 +27,22 @@ export type CollectionState = {
   /** The latest open on NFTX, kept apart from a Chimera launch of the same collection. */
   nftxLaunch: NftLaunchEvent | null
   auction: NftAuctionEvent | null
+  /** The collection is in `bot.verified`: it counts as `real` whatever the indexer's verdict. */
+  verified: boolean
 }
+
+export const isReal = (s: CollectionState | undefined): boolean =>
+  !!s && (s.verified || s.col?.verdict === "real")
+export const isFiltered = (s: CollectionState): boolean =>
+  !s.verified && s.col?.verdict === "filtered"
 
 /** 1 exact slug, 2 exact name, 3 name prefix, 4 name or slug contains. */
 export type Tier = 1 | 2 | 3 | 4
 
 export type NftState = {
   get(contract: string): CollectionState | undefined
+  /** Replaces the set of verified collections. */
+  setVerified(contracts: ReadonlySet<string>): void
   /** The collection a Chimera launch paired with `token`, from its `nft.collection` event. */
   byLaunchToken(token: string): CollectionState | undefined
   /** Applies one event in id order; returns the previous snapshot for an nft.collection or nft.drop event, else null. */
@@ -62,9 +71,10 @@ const empty = (): CollectionState => ({
   launch: null,
   nftxLaunch: null,
   auction: null,
+  verified: false,
 })
 
-const verdictRank = (s: CollectionState) => (s.col?.verdict === "real" ? 0 : 1)
+const verdictRank = (s: CollectionState) => (isReal(s) ? 0 : 1)
 const owners = (s: CollectionState) => s.stats?.owners ?? 0
 const sales = (s: CollectionState) => s.stats?.sales24h ?? 0
 
@@ -74,17 +84,13 @@ const sales = (s: CollectionState) => s.stats?.sales24h ?? 0
  */
 export const remindsAuction = (s: CollectionState): boolean => {
   const a = s.auction
-  return (
-    !!a &&
-    a.phase !== "ended" &&
-    s.col?.verdict === "real" &&
-    a.endsAt - a.startsAt >= AUCTION_REMINDER_MIN_S
-  )
+  return !!a && a.phase !== "ended" && isReal(s) && a.endsAt - a.startsAt >= AUCTION_REMINDER_MIN_S
 }
 
 export function createNftState(initial: Map<string, CollectionState> = new Map()): NftState {
   const byContract = initial
   const byToken = new Map<string, string>()
+  let verified: ReadonlySet<string> = new Set()
   for (const [contract, s] of byContract) {
     if (s.col?.launchpad === "chimera" && s.col.launchToken)
       byToken.set(s.col.launchToken.toLowerCase(), contract)
@@ -92,7 +98,7 @@ export function createNftState(initial: Map<string, CollectionState> = new Map()
   const entry = (c: string) => {
     const have = byContract.get(c)
     if (have) return have
-    const fresh = empty()
+    const fresh = { ...empty(), verified: verified.has(c) }
     byContract.set(c, fresh)
     return fresh
   }
@@ -127,13 +133,17 @@ export function createNftState(initial: Map<string, CollectionState> = new Map()
                 : null
       // A collection marked filtered is never found by a typed name. Only its address or its exact
       // slug (a pasted collection link) opens it.
-      if (tier && (col.verdict !== "filtered" || (link && tier === 1))) out.push({ tier, state })
+      if (tier && (!isFiltered(state) || (link && tier === 1))) out.push({ tier, state })
     }
     return out.sort((a, b) => a.tier - b.tier || compare(a.state, b.state))
   }
 
   return {
     get: (c) => byContract.get(c),
+    setVerified(contracts) {
+      verified = contracts
+      for (const [c, s] of byContract) s.verified = contracts.has(c)
+    },
     byLaunchToken: (t) => {
       const key = t.toLowerCase()
       const state = byContract.get(byToken.get(key) ?? "")

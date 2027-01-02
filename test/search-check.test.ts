@@ -276,7 +276,7 @@ describe("lookups with the token check", () => {
     await h.text(`/t ${BAD}`)
     expect(card().text).not.toContain("WARNING")
     await h.text("/t $MIM")
-    expect(card().buttons[0]).toBe("Mim · 0x0000…0081 · $2.8M vol")
+    expect(card().text).not.toContain("WARNING")
     expect(asked).not.toContain(BAD)
   })
 

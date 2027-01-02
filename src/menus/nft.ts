@@ -16,7 +16,6 @@ import { floorAt, lastSaleOf, recentSales, salesSince } from "../nft/history"
 import {
   type Match,
   matchCollection,
-  PICK_SIZE,
   parseNftQuery,
   parseOpenSeaLink,
   WINDOW_S,
@@ -27,7 +26,7 @@ import { nftxSlugOf } from "../nft/nftx"
 import type { ItemData } from "../nft/opensea"
 import { isTeamStage } from "../nft/policy"
 import { mintLive, upcomingCard } from "../nft/rules/mint"
-import type { CollectionState } from "../nft/state"
+import { type CollectionState, isFiltered, isReal } from "../nft/state"
 import { viewerState } from "../nft/watches"
 import { classify } from "../platforms/telegram/errors"
 import { CAPTION_MAX } from "../platforms/telegram/images"
@@ -601,10 +600,7 @@ async function listRows(deps: BotDeps, ctx: Context, code: string): Promise<List
     return state
       .live()
       .filter(
-        (s) =>
-          s.col &&
-          s.col.launchpad !== "chimera" &&
-          (s.col.verdict === "real" || watched.has(s.col.contract)),
+        (s) => s.col && s.col.launchpad !== "chimera" && (isReal(s) || watched.has(s.col.contract)),
       )
       .map((s) => {
         const m = latestMint(s)!
@@ -628,9 +624,7 @@ async function listRows(deps: BotDeps, ctx: Context, code: string): Promise<List
         (s) =>
           s.col &&
           (watched.has(s.col.contract) ||
-            (s.col.verdict !== "filtered" &&
-              s.col.gates.page === "pass" &&
-              s.col.gates.structure === "pass")),
+            (!isFiltered(s) && s.col.gates.page === "pass" && s.col.gates.structure === "pass")),
       )
       .slice(0, 10)
       .map((s) => {
@@ -723,12 +717,8 @@ export async function openMatch(
   if (m.kind === "short") return void (await show(ctx, SHORT))
   if (m.kind === "none") return void (await show(ctx, COPY.none))
   if (m.kind === "one") return sendCard(ctx, deps, m.contract, win)
-  // Verified collections first, then the matching order.
   const verified = new Set(await verifiedAddresses(deps.sql, "nft"))
-  const listed = [...m.contracts, ...(m.more ?? [])]
-    .sort((a, b) => Number(verified.has(b)) - Number(verified.has(a)))
-    .slice(0, PICK_SIZE)
-  const rows = listed.map((c) => {
+  const rows = m.contracts.map((c) => {
     const s = state.get(c)!
     const name = stateName(s, c)
     const holders =

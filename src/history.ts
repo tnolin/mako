@@ -526,7 +526,7 @@ export async function linkProjectOf(
 /**
  * Other tokens and collections, as of `uptoId`, whose links hold one of the `patterns` (SQL `like` patterns on the
  * links text, a superset the caller checks) or whose name equals `name` ignoring case (the caller keeps collections only).
- * Collections the gate marked filtered are left out.
+ * Collections the gate marked filtered are left out, unless verified.
  * shortcut: reads every launch, collection and details row (about 65K on the production table) to find the projects
  * that can match; add an index on the links past ~500K, or keep a projects table.
  */
@@ -547,7 +547,8 @@ export function linkProjectsLike(
           or (${name} <> '' and lower(btrim(payload->>'name')) = ${name}))
     )
     select * from (${projects(sql, uptoId, sql`entity = any(array(select entity from matched))`)}) p
-    where verdict is distinct from 'filtered'
+    where (verdict is distinct from 'filtered'
+        or entity in (select address from bot.verified where kind = 'nft'))
       and (links::text ilike any(${patterns}::text[])
         or (${name} <> '' and lower(btrim(name)) = ${name}))`
 }

@@ -94,7 +94,7 @@ Each alert can be turned off, and its image hidden, in My alerts. MCAP TARGET ha
 
 ## Watching and muting
 
-- **Any Ink token:** An address, `$TICKER` or name finds any token with a pool on Ink. When several share it, MAKO lists them by 24-hour volume and asks which one.
+- **Any Ink token:** An address, `$TICKER` or name finds any token with a pool on Ink. When several share it, MAKO lists them by 24-hour volume and asks which one. A verified token opens directly, and with two or more verified only those are listed. Verified NFT collections are found the same way by name, and count in feed alerts, mint lists and rankings.
 - **Watching:** For tokens and NFTs on your watchlist, MAKO sends token alerts and the NFT alerts under All collections even when they are turned off. The Watched NFT alerts (UNDER FLOOR, RARE LISTING, FLOOR MOVE, SWEEP, BIG SALE, SOLD and REMINDERS) send for a watched collection only while they are turned on.
 - **Market cap target:** `/watch $GOBLO 500k` watches the token and sends MCAP TARGET when its market cap reaches $500K. An amount below the current market cap alerts when it drops to it. Amounts read like `500k`, `1.5m`, `$500k` or `500000`. A new amount replaces the old one, and the Watched tokens list shows it. A token can be named by address, `$TICKER` or name.
 - **Upcoming launches:** A launch announced by name can be watched before it has a contract address, from its watch link or `/watch <name>`. MAKO sends the address when the project's announcement gives it, and the watch becomes a normal token and NFT watch.

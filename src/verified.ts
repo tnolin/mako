@@ -3,6 +3,7 @@ import type { DexScreener } from "./dexscreener"
 import { clean } from "./format"
 import { arePaired, collectionName, launchOf } from "./history"
 import type { Logger } from "./log"
+import type { NftState } from "./nft/state"
 
 export type VerifiedKind = "token" | "nft"
 
@@ -66,6 +67,16 @@ export async function verifiedAddresses(sql: Sql, kind: VerifiedKind): Promise<s
   } catch {
     return []
   }
+}
+
+/** Brings the collection state up to date with `bot.verified`. After a failed lookup it stays as it was. */
+export async function syncVerified(sql: Sql, state: NftState | undefined): Promise<void> {
+  if (!state) return
+  try {
+    const rows = await sql<{ address: string }[]>`
+      select address from bot.verified where kind = 'nft'`
+    state.setVerified(new Set(rows.map((r) => r.address)))
+  } catch {}
 }
 
 export type Names = { name: string | null; ticker: string | null }

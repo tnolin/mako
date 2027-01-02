@@ -355,6 +355,10 @@ export function parseWatchArgs(text: string): {
 export const exactCollection = (state: NftState, q: string) =>
   state.matches(q).some((m) => m.tier <= 2)
 
+/** Whether such a collection is verified, which puts it before a verified token of the same name. */
+export const exactVerified = (state: NftState, q: string) =>
+  state.matches(q).some((m) => m.tier <= 2 && m.state.verified)
+
 /**
  * Watches a token with a market cap target, for the user in a DM or for the chat in a group, and sends one reply.
  * A typed command may create the user; a tap on the pick list may not.
@@ -464,12 +468,17 @@ async function watchCommand(ctx: Context, deps: BotDeps, raw: string): Promise<v
   // A supported token, or any address that is not a collection's, which DexScreener may know.
   if (ca && ((await launchOf(deps.sql, ca)) || (deps.dex && !state?.get(ca))))
     return watchOne(ctx, deps, ca, targetUsd, true)
-  // A plain name (no `$`, no amount) that is exactly a collection's name or slug watches the collection, as
-  // /watch did before tokens could be named; `$TICKER` or an address picks the token.
+  // A plain name (no `$`, no amount) that is exactly a collection's name or slug watches the collection, unless
+  // only a token of that name is verified; `$TICKER` or an address picks the token.
   const plainName = !ca && targetUsd === null && !query.startsWith("$")
-  const collectionFirst = plainName && state !== undefined && exactCollection(state, query)
-  const found = ca || collectionFirst ? null : await searchTokens(deps.sql, deps.dex, query)
-  const hits = found?.hits ?? []
+  const named = plainName && state !== undefined && exactCollection(state, query)
+  // A verified collection is watched whatever the tokens of its name are, so they are not searched.
+  const found =
+    ca || (named && exactVerified(state, query))
+      ? null
+      : await searchTokens(deps.sql, deps.dex, query)
+  const collectionFirst = named && !found?.verified
+  const hits = collectionFirst ? [] : (found?.hits ?? [])
   if (hits.length === 1) return watchOne(ctx, deps, hits[0]!.token, targetUsd, true)
   if (hits.length > 1) {
     // The typed command may create the user, so the tap that follows finds one; taps never create users.

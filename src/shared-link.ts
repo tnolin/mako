@@ -130,7 +130,8 @@ function sharedBy(self: Keys, p: LinkProject): { x: boolean; site: boolean; name
  * The shared-link warning for the token or collection `entity` as of event `uptoId`, or null. It names the earliest
  * project, first seen before this one, that goes by the same X account, else the same website, else (for an NFT
  * collection) the same name. A link used by SHARED_LINK_COMMON_MIN other projects or more is not an identity.
- * A project the gate marked filtered is never named. This states what the links show; it does not hide anything.
+ * A project the gate marked filtered is named only when verified. This states what the links show; it does not hide
+ * anything.
  */
 export async function sharedLinkWarning(
   sql: Sql,

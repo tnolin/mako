@@ -20,7 +20,7 @@ import {
   BID_RAISE_BPS,
   BID_RAISE_GAP_S,
 } from "../policy"
-import type { CollectionState } from "../state"
+import { type CollectionState, isReal } from "../state"
 
 type Rows = NftAlertCard["rows"]
 type Base = { eventId: string; contract: string }
@@ -234,7 +234,7 @@ const sameEvent = (a: NftAuctionEvent, b: NftAuctionEvent) =>
 export async function auctionRules(ev: Row<NftAuctionEvent>, ctx: RuleCtx): Promise<Candidate[]> {
   const p = ev.p
   const st = ctx.nft.get(p.contract)
-  if (!st?.auction || !sameEvent(st.auction, p) || st.col?.verdict !== "real") return []
+  if (!st?.auction || !sameEvent(st.auction, p) || !isReal(st)) return []
   const now = ctx.now()
   const rate = ctx.prices.usd(NATIVE)
   const b: Base = { eventId: ev.id, contract: p.contract }

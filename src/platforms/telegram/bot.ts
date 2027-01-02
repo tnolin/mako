@@ -17,6 +17,7 @@ import { registerUpcoming } from "../../menus/upcoming"
 import { registerVerify } from "../../menus/verify"
 import { registerWatches } from "../../menus/watches"
 import { registerWatchlist } from "../../menus/watchlist"
+import { syncVerified } from "../../verified"
 
 export const KNOWN_COMMANDS = [
   "start",
@@ -40,6 +41,8 @@ export function createBot(deps: BotDeps & { token: string; botInfo?: UserFromGet
     ...(deps.botInfo ? { botInfo: deps.botInfo } : {}),
   })
   bot.use(async (ctx, next) => {
+    // /verify and /unverify apply to the next update, without a restart.
+    await syncVerified(deps.sql, deps.nft?.())
     const cmd = ctx.msg?.text?.match(/^\/([a-z]+)/i)?.[1]?.toLowerCase()
     if (cmd && KNOWN_COMMANDS.includes(cmd)) {
       await deps.sql`

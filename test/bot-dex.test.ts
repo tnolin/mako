@@ -186,7 +186,8 @@ describe("search by name", () => {
     expect(h.last("sendMessage")!.text).toBe(NOT_FOUND)
   })
 
-  it("opens or watches a collection named exactly, without a DexScreener request", async () => {
+  it("opens a verified collection named exactly, without a DexScreener request", async () => {
+    await sql`insert into bot.verified (kind, address) values ('nft', ${addr(0xc0)})`
     await h.text("/t Ink Hornet")
     expect(h.last("sendPhoto")!.caption).toContain("Ink Hornet")
     expect(fake.fetch).not.toHaveBeenCalled()

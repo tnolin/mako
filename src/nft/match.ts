@@ -1,4 +1,4 @@
-import type { NftState } from "./state"
+import { isReal, type NftState } from "./state"
 
 /** Lowercase letters and digits only. */
 export const normalise = (s: string): string => s.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "")
@@ -27,8 +27,7 @@ export const WINDOW_S: Record<Window, number> = {
 
 export type Match =
   | { kind: "one"; contract: string }
-  /** `more` holds the matches past the first PICK_SIZE, so a list can move one of them up. */
-  | { kind: "pick"; contracts: string[]; more?: string[] }
+  | { kind: "pick"; contracts: string[] }
   | { kind: "none" }
   | { kind: "short" }
 
@@ -39,6 +38,7 @@ export const PICK_SIZE = 8
  * The closest-match rule. An address or OpenSea link finds that collection or nothing. A name under 3
  * letters or digits is `short`. Otherwise the best tier decides: an exact slug opens straight away, as does
  * the only `real` collection in the best tier, or the only collection matched; else a pick list of up to 8, best first.
+ * Verified matches of a name stand in for all of them: one opens, more are listed.
  */
 export function matchCollection(state: NftState, q: string): Match {
   const exact = /0x[0-9a-fA-F]{40}/.test(q) || parseOpenSeaLink(q) !== null
@@ -51,18 +51,24 @@ export function matchCollection(state: NftState, q: string): Match {
       m.state.nftxLaunch?.contract ??
       m.state.auction?.contract)!
   const seen = new Set<string>()
-  const uniq = ms.filter((m) => !seen.has(contract(m)) && seen.add(contract(m)))
+  const all = ms.filter((m) => !seen.has(contract(m)) && seen.add(contract(m)))
+  // Verified matches stand in for all of them. An address or link finds only its own collection, verified or not.
+  const verified = all.filter((m) => m.state.verified)
+  const uniq = verified.length > 0 ? verified : all
   if (uniq.length === 1) return { kind: "one", contract: contract(uniq[0]!) }
   const top = uniq.filter((m) => m.tier === uniq[0]!.tier)
-  const reals = top.filter((m) => m.state.col?.verdict === "real")
-  const only = uniq[0]!.tier === 1 ? top[0] : reals.length === 1 ? reals[0] : undefined
+  const reals = top.filter((m) => isReal(m.state))
+  // Two verified matches are both listed, even when one of them is the exact slug.
+  const only =
+    verified.length > 0
+      ? undefined
+      : uniq[0]!.tier === 1
+        ? top[0]
+        : reals.length === 1
+          ? reals[0]
+          : undefined
   if (only) return { kind: "one", contract: contract(only) }
-  const [contracts, more] = [uniq.slice(0, PICK_SIZE), uniq.slice(PICK_SIZE)]
-  return {
-    kind: "pick",
-    contracts: contracts.map(contract),
-    ...(more.length > 0 ? { more: more.map(contract) } : {}),
-  }
+  return { kind: "pick", contracts: uniq.slice(0, PICK_SIZE).map(contract) }
 }
 
 /**

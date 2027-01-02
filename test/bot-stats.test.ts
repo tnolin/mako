@@ -586,8 +586,12 @@ describe("quote currencies that are tokens", () => {
 
 describe("gainers and losers", () => {
   /** A pool of `token` against ETH that trades 5 ETH in each of the `count` hours from `first` hours ago. */
-  async function traded(token: string, count: number, o: { first?: number; up?: number } = {}) {
-    const { first = 1, up = 2 } = o
+  async function traded(
+    token: string,
+    count: number,
+    o: { first?: number; up?: number; eth?: bigint } = {},
+  ) {
+    const { first = 1, up = 2, eth = 5n } = o
     const id = `0x${(++pools).toString(16).padStart(64, "f")}`
     await admin`insert into indexer.v4_pools values ('m', ${id}, ${ZERO}, ${token}, ${ZERO}, 1)`
     // The price is in tokens per ETH, so the token gains as it falls. It moves once, in the newest hour.
@@ -598,7 +602,7 @@ describe("gainers and losers", () => {
       const close = price(i === 0 ? up : 1)
       await admin`insert into indexer.v4_pool_hours values ('m', ${id},
         ${new Date((newest - i * 3600) * 1000)}, ${price(1)}, ${price(1)}, ${price(1)}, ${close},
-        1, ${String(5n * ETH)}, 0, 0, 0, 0)`
+        1, ${String(eth * ETH)}, 0, 0, 0, 0)`
     }
   }
   let pools = 0
@@ -637,14 +641,18 @@ describe("gainers and losers", () => {
     )
   })
 
-  it("counts an hour once over all of a token's pools (synthetic)", async () => {
+  it("takes the change from the biggest pool that traded in 24 hours (synthetic)", async () => {
+    // The pool with the most volume traded for 11 hours; the other one all month.
+    await traded(token(1), 11, { up: 3, eth: 50n })
+    await traded(token(1), 30, { up: 2 })
+    expect(await changes(names(token(1)))).toEqual(["T2001 +100%"])
+  })
+
+  it("leaves out a token with no pool that traded in 24 hours (synthetic)", async () => {
     await traded(token(1), 12, { up: 3 })
-    await traded(token(1), 12, { up: 3 })
-    await traded(token(2), 12)
-    await traded(token(2), 12, { first: 13 })
-    const c = names(token(1), token(2))
-    expect(await shown(c)).toEqual(["T2002"])
-    expect((await tokensChart(c, "gainers", "30d")).caption).toContain("24 or more hours")
+    await traded(token(1), 12, { up: 3, first: 13 })
+    await traded(token(2), 24)
+    expect(await shown(names(token(1), token(2)))).toEqual(["T2002"])
   })
 
   it("leaves out a token without a name and ranks the next one (synthetic)", async () => {

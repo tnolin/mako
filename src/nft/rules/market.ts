@@ -23,7 +23,7 @@ import {
   RARE_PRICE_NUM,
   SWEEP_WINDOW_S,
 } from "../policy"
-import type { CollectionState } from "../state"
+import { type CollectionState, isReal } from "../state"
 
 type Rows = NftAlertCard["rows"]
 
@@ -40,7 +40,6 @@ const viaRow = (via: NftSaleEvent["via"]): Rows => (via ? [["via", VIA[via]]] : 
 
 const lateS = (kind: AlertKind) => ((LONG_WINDOW as readonly string[]).includes(kind) ? 1800 : 180)
 const isLate = (kind: AlertKind, ts: number, now: number) => now - ts > lateS(kind)
-const feedOk = (st: CollectionState | undefined) => st?.col?.verdict === "real"
 /** Rounded, so a 23.8% discount reads 24%. */
 const pct = (bps: number) => Math.round(bps / 100)
 
@@ -68,7 +67,7 @@ function cand(
     priority: PRIORITY[alert],
     eventTs,
     card,
-    feedEligible: feedOk(st),
+    feedEligible: isReal(st),
     ...extra,
   }
 }

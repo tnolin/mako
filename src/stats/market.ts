@@ -1,6 +1,7 @@
 import { BATCH_SIZE } from "../dexscreener"
 import { count, escapeHtml } from "../format"
 import { LAUNCHPADS, type LaunchpadKey } from "../launchpads"
+import { isFiltered } from "../nft/state"
 import { badge } from "../platforms/telegram/render"
 import { shortAddress } from "../quotes"
 import { verifiedAddresses } from "../verified"
@@ -32,7 +33,7 @@ import { type Built, poolAsFlows } from "./token"
 
 /** A token needs this much volume in a period to be a gainer or a loser. */
 export const MOVER_MIN = { USD: 10_000, ETH: 4 } as const
-/** A gainer or loser also traded in this many different hours of the period. */
+/** A gainer or loser also has a pool that traded in this many different hours of the period. */
 const MOVER_HOURS = { day: 6, longer: 24 }
 /** Ranked tokens checked for danger before the first eight are shown. */
 const CHECKED = 24
@@ -133,8 +134,8 @@ async function nftTrade(ctx: Ctx, r: Range) {
   ])
   // A collection the gate marked filtered, mostly copies and wash trading, is in no total or ranking.
   const known = rows.filter((x) => {
-    const col = state.get(x.contract)?.col
-    return col != null && col.verdict !== "filtered"
+    const s = state.get(x.contract)
+    return s?.col != null && !isFiltered(s)
   })
   const ranked = group(
     r,
@@ -445,11 +446,7 @@ async function movers(
   head: (title: string, what: string) => { title: string; what: string },
 ): Promise<Built> {
   const hours = r.hourly ? MOVER_HOURS.day : MOVER_HOURS.longer
-  const [pools, active] = await Promise.all([
-    q.poolMoves(ctx.run, r),
-    q.activeTokens(ctx.run, r, hours),
-  ])
-  const traded = new Set(active.map((a) => a.token))
+  const pools = await q.poolMoves(ctx.run, r)
   const best = new Map<string, { change: number; volume: number; deepest: number }>()
   let partial = false
   for (const p of pools) {
@@ -465,8 +462,9 @@ async function movers(
         : ((p.straight ? ratio : 1 / ratio) * close) / open - 1
     const have = best.get(p.token) ?? { change: 0, volume: 0, deepest: -1 }
     have.volume += volume
-    // The change of the token's pool with the most volume.
-    if (volume > have.deepest && Number.isFinite(change)) {
+    // The change of the token's pool with the most volume among those that traded often enough: a pool with a
+    // few trades can be priced far from the market.
+    if (p.hours >= hours && volume > have.deepest && Number.isFinite(change)) {
       have.change = change
       have.deepest = volume
     }
@@ -475,7 +473,7 @@ async function movers(
   const up = metric === "gainers"
   const min = MOVER_MIN[money.unit === "USD" ? "USD" : "ETH"]
   const order = [...best]
-    .filter(([k, m]) => traded.has(k) && m.volume >= min && (up ? m.change > 0 : m.change < 0))
+    .filter(([, m]) => m.volume >= min && (up ? m.change > 0 : m.change < 0))
     .sort((a, b) => (up ? b[1].change - a[1].change : a[1].change - b[1].change))
   const tokens = await named(
     ctx,
@@ -587,8 +585,8 @@ export async function nftsChart(ctx: Ctx, metric: Metric, window: StatWindow): P
       const days = barRange(window === "24h" ? "7d" : window, ctx.now)
       const by = new Map<string, number>()
       for (const m of await q.mintTotals(ctx.run, days)) {
-        const col = trade.state.get(m.contract)?.col
-        if (col && col.verdict !== "filtered")
+        const s = trade.state.get(m.contract)
+        if (s?.col && !isFiltered(s))
           by.set(m.contract, (by.get(m.contract) ?? 0) + Number(m.mints))
       }
       const entries = [...by].sort((a, b) => b[1] - a[1])
@@ -626,8 +624,8 @@ export async function nftsChart(ctx: Ctx, metric: Metric, window: StatWindow): P
     case "sales": {
       const values = zeros(r.count)
       for (const x of await q.saleTotals(ctx.run, r)) {
-        const col = trade.state.get(x.contract)?.col
-        if (col && col.verdict !== "filtered") values[x.b]! += x.n
+        const s = trade.state.get(x.contract)
+        if (s?.col && !isFiltered(s)) values[x.b]! += x.n
       }
       const top = best(r, values, count)
       return built(

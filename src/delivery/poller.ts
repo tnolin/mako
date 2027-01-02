@@ -26,6 +26,7 @@ import { type Candidate, rulesFor, withDevHolds } from "../rules/index"
 import { PumpArm } from "../rules/pump-arm"
 import { PRIORITY } from "../settings"
 import { upcomingHold } from "../upcoming"
+import { syncVerified } from "../verified"
 import { applyPatch, type CardPatch, cardPatch, type ReleasedPump } from "./details"
 import {
   FLOOD_WINDOW_S,
@@ -270,6 +271,7 @@ export async function pollOnce(deps: PollerDeps): Promise<number> {
   holder.current ??= await loadNftState(sql, cursor)
   const events = await eventsAfter(sql, cursor, 500, deps.maxId)
   if (events.length === 0) return 0
+  await syncVerified(sql, holder.current)
   try {
     return await processBatch(deps, events, holder.current)
   } catch (err) {

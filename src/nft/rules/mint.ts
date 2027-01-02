@@ -28,7 +28,7 @@ import {
   MINT_RECENT_S,
   STAGE_START_MAX_S,
 } from "../policy"
-import type { CollectionState } from "../state"
+import { type CollectionState, isReal } from "../state"
 import { auctionCatchUp } from "./auction"
 
 type MintCtx = Pick<RuleCtx, "nft" | "now" | "nftSince" | "prices">
@@ -50,9 +50,11 @@ function mintedText(minted: string, max: string | null | undefined): string {
 const sameDay = (a: number, b: number) => utcDate(a) === utcDate(b)
 const label = (s: string) => clean(s, 12)
 
-const upcomingEligible = (col: NftCollectionEvent | null | undefined): boolean =>
-  !!col && col.verdict !== "filtered" && col.gates.page === "pass" && col.gates.structure === "pass"
-const feedOk = (st: CollectionState) => st.col?.verdict === "real"
+const upcomingEligible = (col: NftCollectionEvent | null | undefined, verified: boolean): boolean =>
+  !!col &&
+  (verified || col.verdict !== "filtered") &&
+  col.gates.page === "pass" &&
+  col.gates.structure === "pass"
 const pageOk = (col: { name: string | null; imageUrl: string | null } | null | undefined) =>
   !!col?.name && !!col.imageUrl
 /**
@@ -187,7 +189,7 @@ function upcoming(b: Base, st: CollectionState, drop: NftDropEvent, now: number)
     `upcoming:${b.contract}`,
     card,
     drop.blockTimestamp,
-    upcomingEligible(st.col),
+    upcomingEligible(st.col, st.verified),
   )
 }
 
@@ -212,7 +214,7 @@ function stageStart(
     })
     // MINT LIVE used this key before it was merged into MINT STARTING; keeping it prevents a
     // second card for a mint already sent.
-    return cand(b, "mintstart", `mintlive:${b.contract}`, card, at, feedOk(st))
+    return cand(b, "mintstart", `mintlive:${b.contract}`, card, at, isReal(st))
   }
   const stage = stageAt(st.drop, ev.stageStartTs)
   if (isTeamStage({ label: ev.stageLabel, allowlistCount: stage?.allowlistCount ?? null }))
@@ -247,7 +249,7 @@ function stageStart(
     `mintstart:${b.contract}:${ev.stageIndex}`,
     card,
     at,
-    feedOk(st) && publicStage(st, ev),
+    isReal(st) && publicStage(st, ev),
   )
 }
 
@@ -330,7 +332,7 @@ function soldOut(b: Base, st: CollectionState, ev: NftMintEvent): Candidate {
     contract: b.contract,
     ...mintMarket(st),
   })
-  return cand(b, "soldout", `soldout:${b.contract}`, card, ev.blockTimestamp, feedOk(st))
+  return cand(b, "soldout", `soldout:${b.contract}`, card, ev.blockTimestamp, isReal(st))
 }
 
 /** The Chimera NEW COLLECTION card: the name and ticker come from the launch, and the token address is listed. */
@@ -511,7 +513,7 @@ export function mintRules(
     case "nft.launch":
       if (isLate("launch", p.blockTimestamp, now)) break
       if (p.launchpad === "nftx") {
-        if (feedOk(st)) out.push(nftxOpen(b, st, p, p.blockTimestamp, rate))
+        if (isReal(st)) out.push(nftxOpen(b, st, p, p.blockTimestamp, rate))
       } else if (CHIMERA_LAUNCH_ALERTS && pageOk(st.col)) {
         out.push(newCollection(b, st, p, p.blockTimestamp))
       }
@@ -529,7 +531,8 @@ export function mintRules(
         held.blockTimestamp >= (ctx.nftSince ?? 0)
       )
         out.push(newCollection(b, st, held, now))
-      const becameReal = prev?.verdict !== "real" && p.verdict === "real"
+      // A verified collection already counted as real, so nothing of it is news when its verdict changes.
+      const becameReal = !st.verified && prev?.verdict !== "real" && p.verdict === "real"
       // An NFTX open that came before the collection turned real goes out now. It is separate from the
       // mint catch-up below: both are news from the same snapshot.
       const open = st.nftxLaunch
@@ -542,9 +545,11 @@ export function mintRules(
         out.push({ ...nftxOpen(b, st, open, now, rate), separate: true })
       // The auction's current card is news of its own, beside the open and the mint catch-up.
       if (becameReal) out.push(auctionCatchUp(b, st, now, rate))
-      const becameEligible = !upcomingEligible(prev) && upcomingEligible(p)
+      const becameEligible =
+        !upcomingEligible(prev, st.verified) && upcomingEligible(p, st.verified)
       if (becameReal || becameEligible) {
-        const up = upcomingEligible(p) && st.drop ? upcoming(b, st, st.drop, now) : null
+        const up =
+          upcomingEligible(p, st.verified) && st.drop ? upcoming(b, st, st.drop, now) : null
         if (up) out.push({ ...up, eventTs: now })
         else if (
           becameReal &&

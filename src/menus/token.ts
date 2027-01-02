@@ -27,7 +27,7 @@ import type { BotDeps } from "./deps"
 import { openMatch, tryNftPaste } from "./nft"
 import { pickToken } from "./pick"
 import { showUpcoming } from "./upcoming"
-import { exactCollection } from "./watches"
+import { exactCollection, exactVerified } from "./watches"
 
 export { REFRESH_COOLDOWN_MS, refreshCooldown }
 
@@ -389,8 +389,8 @@ async function refreshTokenCard(
 }
 
 /**
- * /t <address, ticker or name>. A name that is exactly a collection's opens the collection; `$TICKER` always
- * means a token.
+ * /t <address, ticker or name>. A name that is exactly a collection's opens the collection, unless only a token
+ * of that name is verified; `$TICKER` always means a token.
  */
 async function tokenCommand(ctx: Context, deps: BotDeps, raw: string): Promise<void> {
   const q = raw.trim()
@@ -398,9 +398,13 @@ async function tokenCommand(ctx: Context, deps: BotDeps, raw: string): Promise<v
   const announced = await findUpcomingByName(deps.sql, q)
   if (announced) return showUpcoming(ctx, deps, announced)
   const state = deps.nft?.()
-  if (!q.startsWith("$") && state && exactCollection(state, q))
-    return openMatch(ctx, deps, state, matchCollection(state, q), q, "24h")
-  const { hits, unavailable } = await searchTokens(deps.sql, deps.dex, q)
+  const collection =
+    !q.startsWith("$") && state && exactCollection(state, q)
+      ? () => openMatch(ctx, deps, state, matchCollection(state, q), q, "24h")
+      : undefined
+  if (collection && exactVerified(state!, q)) return collection()
+  const { hits, unavailable, verified } = await searchTokens(deps.sql, deps.dex, q)
+  if (collection && !verified) return collection()
   if (hits.length === 1) return sendTokenCard(ctx, deps, hits[0]!.token)
   if (hits.length > 1) return pickToken(ctx, deps, q, hits, (token) => `t:${token}`)
   await show(ctx, escapeHtml(unavailable ? LOOKUP_UNAVAILABLE : NOT_FOUND))

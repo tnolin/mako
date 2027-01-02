@@ -394,10 +394,13 @@ describe("the pick lists", () => {
       .at(-1)!
       .payload.reply_markup.inline_keyboard.flat() as Btn[]
 
+  // Two verified matches of each kind: one alone opens without a list.
   beforeEach(async () => {
     await boot()
     await verify("token", SIPHONS, "Siphons", "SIPHON")
+    await verify("token", COPY, "Siphons", "SIPHON")
     await verify("nft", NFT, "Hornet")
+    await verify("nft", NFT_COPY, "Hornet")
   })
 
   const icon = { icon_custom_emoji_id: VERIFIED_EMOJI_ID }
@@ -408,16 +411,16 @@ describe("the pick lists", () => {
         : { message_id: 1, date: 0, chat: { id: p.chat_id, type: "private" }, text: "" },
     )
 
-  it("lists the verified token first with the badge as its button icon", async () => {
+  it("gives each verified token the badge as its button icon", async () => {
     const m = await show("/t $SIPHON")
     expect(m).toContain("verified first, then by 24h volume")
     expect(buttons()).toEqual([
+      { text: "Siphons · 0x305d…9d01", callback_data: `t:${COPY}`, ...icon },
       { text: "Siphons · 0xecfe…6338", callback_data: `t:${SIPHONS}`, ...icon },
-      { text: "Siphons · 0x305d…9d01", callback_data: `t:${COPY}` },
     ])
   })
 
-  it("lists the verified token above a copy with more volume", async () => {
+  it("leaves a copy with more volume out beside a verified token", async () => {
     const found = (address: string, volume24h: number) => ({
       address,
       name: "Volly",
@@ -428,30 +431,37 @@ describe("the pick lists", () => {
     const dex = { search: async () => [found(addr(0x81), 900_000), found(addr(0x82), 765_000)] }
     await verify("token", addr(0x82), "Volly", "VOL")
     const { hits } = await searchTokens(sql, dex as never, "VOL")
-    expect(hits.map((t) => t.token)).toEqual([addr(0x82), addr(0x81)])
+    expect(hits.map((t) => t.token)).toEqual([addr(0x82)])
     const reply = vi.fn()
     await pickToken({ reply } as never, { sql } as never, "$VOL", hits, (token) => `t:${token}`)
     expect(
       reply.mock.calls[0]![1].reply_markup.inline_keyboard.map(
         ([b]: { text: string }[]) => b!.text,
       ),
-    ).toEqual(["Volly · 0x0000…0082 · $765K vol", "Volly · 0x0000…0081 · $900K vol"])
+    ).toEqual(["Volly · 0x0000…0082 · $765K vol"])
   })
 
-  it("lists the verified collection first with the badge as its button icon", async () => {
+  it("gives each verified collection the badge as its button icon", async () => {
     await show("/nft hornet")
-    expect(buttons().map((b) => b.icon_custom_emoji_id)).toEqual([VERIFIED_EMOJI_ID, undefined])
+    expect(buttons().map((b) => b.icon_custom_emoji_id)).toEqual([
+      VERIFIED_EMOJI_ID,
+      VERIFIED_EMOJI_ID,
+    ])
     expect(buttons().map((b) => b.text)).toEqual([
-      "Hornet · 0x0000…abc2 · 500 holders",
       "Hornet · 0x0000…abc4 · 900 holders",
+      "Hornet · 0x0000…abc2 · 500 holders",
     ])
   })
 
   it("puts ✔️ after the name when Telegram rejects the icon", async () => {
     refuseIcons()
     for (const [cmd, first, second] of [
-      ["/t $SIPHON", "Siphons ✔️ · 0xecfe…6338", "Siphons · 0x305d…9d01"],
-      ["/nft hornet", "Hornet ✔️ · 0x0000…abc2 · 500 holders", "Hornet · 0x0000…abc4 · 900 holders"],
+      ["/t $SIPHON", "Siphons ✔️ · 0x305d…9d01", "Siphons ✔️ · 0xecfe…6338"],
+      [
+        "/nft hornet",
+        "Hornet ✔️ · 0x0000…abc4 · 900 holders",
+        "Hornet ✔️ · 0x0000…abc2 · 500 holders",
+      ],
     ] as const) {
       await show(cmd)
       expect(buttons().map((b) => b.text)).toEqual([first, second])
@@ -468,13 +478,13 @@ describe("the pick lists", () => {
     )
     const state = await loadNftState(sql, ids.at(-1)!)
     ;({ h, api } = await upcomingBot(sql, { nft: () => state }))
-    await verify("nft", contracts[0]!, long)
+    for (const c of contracts) await verify("nft", c, long)
     refuseIcons()
     await show(`/nft ${long}`)
     expect(buttons()[0]!.text).toMatch(/^A Very.*… ✔️ · 0x0000…0dd1$/)
   })
 
-  it("keeps a verified token that 8 newer copies would push off the list", async () => {
+  it("keeps the verified tokens that 8 newer copies would push off the list", async () => {
     await insertEvents(
       sql,
       Array.from({ length: 9 }, (_, i) =>
@@ -482,8 +492,11 @@ describe("the pick lists", () => {
       ),
     )
     await show("/t $SIPHON")
-    expect(buttons()).toHaveLength(8)
-    expect(buttons()[0]!.callback_data).toBe(`t:${SIPHONS}`)
+    expect(
+      buttons()
+        .map((b) => b.callback_data)
+        .sort(),
+    ).toEqual([`t:${COPY}`, `t:${SIPHONS}`])
   })
 })
 

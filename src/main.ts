@@ -23,7 +23,7 @@ import {
 import { log } from "./log"
 import { ABOUT, GROUP_COMMANDS, PRIVATE_COMMANDS, SHORT_ABOUT } from "./menus/main"
 import { startReminders } from "./nft/reminders"
-import type { NftState } from "./nft/state"
+import { isReal, type NftState } from "./nft/state"
 import { createBot } from "./platforms/telegram/bot"
 import { createSend } from "./platforms/telegram/send"
 import { setButtonColours } from "./platforms/telegram/ui"
@@ -179,7 +179,10 @@ void heartbeat.tick()
 const health = createHealth({
   sql,
   chainHead: rpcBlockNumber(env.INK_RPC_URL || DEFAULT_RPC),
-  verdictOf: (c) => nftState.current?.get(c)?.col?.verdict,
+  verdictOf: (c) => {
+    const s = nftState.current?.get(c)
+    return isReal(s) ? "real" : s?.col?.verdict
+  },
   report: (e) => reporter.event(e),
   log,
 })

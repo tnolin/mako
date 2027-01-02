@@ -31,14 +31,14 @@ export type Match = {
 }
 
 /**
- * Supported and DexScreener tokens whose whole ticker or name is the query, ignoring case, at most 8: verified
- * tokens first, then by highest 24-hour volume, then supported tokens without a volume.
+ * Supported and DexScreener tokens whose whole ticker or name is the query, ignoring case, at most 8: by highest
+ * 24-hour volume, then supported tokens without a volume. When any of them is verified, only the verified ones.
  */
 export async function searchTokens(
   sql: Sql,
   dex: DexScreener | undefined,
   query: string,
-): Promise<{ hits: Match[]; unavailable: boolean }> {
+): Promise<{ hits: Match[]; unavailable: boolean; verified: boolean }> {
   const bare = query.trim().replace(/^\$/, "")
   const ask = dex !== undefined && bare !== "" && bare.length <= QUERY_MAX
   const verified = await verifiedAddresses(sql, "token")
@@ -62,10 +62,11 @@ export async function searchTokens(
       .map((t) => ({ token: t.address, ticker: t.ticker, name: t.name, volume: t.volume24h })),
   ]
   // The sort is stable, so tokens without a volume keep the order the database gave them.
-  const top = new Set(verified)
-  hits.sort(
-    (a, b) =>
-      Number(top.has(b.token)) - Number(top.has(a.token)) || (b.volume ?? -1) - (a.volume ?? -1),
-  )
-  return { hits: hits.slice(0, LIST_SIZE), unavailable: found === "unavailable" }
+  hits.sort((a, b) => (b.volume ?? -1) - (a.volume ?? -1))
+  const badged = hits.filter((t) => verified.includes(t.token))
+  return {
+    hits: (badged.length > 0 ? badged : hits).slice(0, LIST_SIZE),
+    unavailable: found === "unavailable",
+    verified: badged.length > 0,
+  }
 }

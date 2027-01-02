@@ -12,6 +12,9 @@ Notable changes are listed here. The format follows [Keep a Changelog](https://k
 
 ### Changed
 
+- A name or ticker with one verified token or collection opens it in `/t`, `/watch`, `/nft` and `/stats`. With two or more, only the verified ones are listed.
+- A verified collection is included in feed alerts, mint lists, `/stats` rankings and name searches, whatever its indexer verdict. `/verify` and `/unverify` apply without a restart.
+- Gainers and Losers take a token's price change from a pool that traded in 24 or more hours of the period (6 for 24h).
 - A token HyperBloom flags as dangerous has a Chart button that opens HyperBloom, on alerts and token cards.
 - The labels `Fake balance` and `Volume farm` replace `Dangerous` for those findings.
 

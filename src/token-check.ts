@@ -18,7 +18,12 @@ export const WAIT_MS = TIMEOUT_MS + 500
 const POLL_MS = 50
 
 /** `dangerous` is null when HyperBloom does not know, or gave no answer: it never means safe. */
-export type TokenAnswer = { dangerous: boolean | null; verdict: string }
+export type TokenAnswer = {
+  dangerous: boolean | null
+  verdict: string
+  /** When HyperBloom ran its test buy and sale, in ms. */
+  testedAt?: number
+}
 
 /**
  * The answer for a token without waiting for one: "waiting" while its request runs, started here when the stored
@@ -64,7 +69,13 @@ export function createTokenCheck(deps: {
     if (dangerous !== null && typeof dangerous !== "boolean")
       throw new Error("HyperBloom response has no isDangerous")
     const verdict = typeof body?.verdict === "string" ? clean(body.verdict, 32) : ""
-    return { dangerous, verdict: verdict || "unknown" }
+    const test = body?.sellTest as { testedAt?: unknown } | null | undefined
+    const testedAt = typeof test?.testedAt === "string" ? Date.parse(test.testedAt) : Number.NaN
+    return {
+      dangerous,
+      verdict: verdict || "unknown",
+      ...(Number.isNaN(testedAt) ? {} : { testedAt }),
+    }
   }
 
   function store(token: string, answer: TokenAnswer, keepMs: number) {

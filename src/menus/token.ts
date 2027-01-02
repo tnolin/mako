@@ -22,7 +22,7 @@ import { isVerified, sameName } from "../verified"
 import { warningLines, warningOf } from "../warnings"
 import { whenChecked } from "./checked"
 import { REFRESH_COOLDOWN_MS, refreshCooldown } from "./cooldown"
-import { checkLine, LOOKUP_UNAVAILABLE, NOT_FOUND } from "./copy"
+import { checkLineAt, LOOKUP_UNAVAILABLE, NOT_FOUND } from "./copy"
 import type { BotDeps } from "./deps"
 import { openMatch, tryNftPaste } from "./nft"
 import { pickToken } from "./pick"
@@ -70,7 +70,7 @@ async function liveMcap(
  * of its own (ADR 0039) keeps that one only.
  */
 function checkLines(ca: string, answer: TokenAnswer | undefined): string[] {
-  const line = answer && !warningOf(ca) ? checkLine(answer) : null
+  const line = answer && !warningOf(ca) ? checkLineAt(answer, Date.now()) : null
   return line ? [line, ""] : []
 }
 

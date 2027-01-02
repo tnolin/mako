@@ -21,6 +21,14 @@ HyperBloom's token check reports tokens that cannot be sold, and milder trading 
 | `isDangerous: false`, `pool` | `⚠️ Pool problem: Some sales may pay nothing. Checked by HyperBloom.` | Unchanged |
 | Any other, or none | None | Unchanged |
 
+- HyperBloom rarely tests a token again, so two lines have an age limit, counted from `sellTest.testedAt` to the moment a card is sent or refreshed. Hookit's launch tax lasts an hour at most.
+
+| Line | Shown while the test is |
+| --- | --- |
+| `launch` | Under 1 hour old |
+| `early` | Under 24 hours old |
+
+- Past its limit, or without a `testedAt`, there is no line. `costly`, `pool` and dangerous verdicts have no limit. An alert already sent keeps its line when it is edited.
 - The labels `Fake balance` (`fake`) and `Volume farm` (`farm`) are added to those of ADR 0046, in pick lists and `/stats` too.
 - A dangerous token's Chart button opens HyperBloom, also in a chat whose links open launchpads (ADR 0048). It replaces ADR 0046's card without a Trade or Chart button. A token on a launchpad HyperBloom cannot trade still opens that launchpad.
 - The PUMPING rules of ADR 0043 stay. A chat that watches a token gets its PUMPING alert with the line.

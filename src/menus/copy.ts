@@ -76,6 +76,23 @@ const MILD_LINES = new Map([
   ["costly", "<b>High trading cost:</b> A test trade lost over 15%."],
   ["pool", "<b>Pool problem:</b> Some sales may pay nothing."],
 ])
+/**
+ * How long after HyperBloom's test these lines still go on a new or refreshed card (ADR 0051). A token is rarely
+ * tested again, and both findings describe a token that has just launched.
+ */
+const LINE_LIFETIME = new Map([
+  ["launch", 3_600_000],
+  ["early", 24 * 3_600_000],
+])
+/** `checkLine` for a card sent or refreshed at `now`: null once the line's age limit has passed. */
+export function checkLineAt(
+  a: { dangerous: boolean | null; verdict: string; testedAt?: number },
+  now: number,
+): string | null {
+  const limit = a.dangerous === true ? undefined : LINE_LIFETIME.get(a.verdict)
+  if (limit !== undefined && (a.testedAt === undefined || now - a.testedAt >= limit)) return null
+  return checkLine(a)
+}
 /** The card line for HyperBloom's answer about a token, or null when the answer has none. */
 export function checkLine(a: { dangerous: boolean | null; verdict: string }): string | null {
   const link = `<a href="${DANGER_DOCS_URL}">HyperBloom</a>`

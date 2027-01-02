@@ -16,7 +16,7 @@ export type Card = {
   /** Lines in bold under the rows, each starting with ⚠. Absent on cards without one. */
   warnings?: string[]
   /** HyperBloom's answer about the token, set when the alert is sent and it has a warning line (ADR 0051). */
-  check?: { dangerous: boolean; verdict: string }
+  check?: { dangerous: boolean; verdict: string; testedAt?: number }
   /** The points program trading this token earns in. Absent on sell alerts and on cards queued earlier. */
   points?: Points
   token: string

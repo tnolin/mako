@@ -155,13 +155,37 @@ describe("lookups with the token check", () => {
     ["pool", "Pool problem", "Some sales may pay nothing."],
   ])("adds the %s line to a card and keeps Trade (synthetic)", async (verdict, head, text) => {
     await insertEvents(sql, [launch({ token: SAFE, ticker: "MIM", name: "Mim" })])
-    answers[SAFE] = { dangerous: false, verdict }
+    answers[SAFE] = { dangerous: false, verdict, testedAt: Date.now() }
     await h.text(`/t ${SAFE}`)
     expect(card().text).toContain(
       `⚠️ <b>${head}:</b> ${text} Checked by <a href="https://docs.hyb.ag/trading/token-check">HyperBloom</a>.\n\nCA`,
     )
     expect(card().buttons[0]).toBe("Trade")
   })
+
+  const HOUR = 3_600_000
+  it.each([
+    ["launch", "under 1 hour", HOUR - 60_000, true],
+    ["launch", "over 1 hour", HOUR + 1_000, false],
+    ["launch", "no testedAt", undefined, false],
+    ["early", "under 24 hours", 24 * HOUR - 60_000, true],
+    ["early", "over 24 hours", 24 * HOUR + 1_000, false],
+    ["early", "no testedAt", undefined, false],
+  ] as [string, string, number | undefined, boolean][])(
+    "shows the %s line of a test %s old only within its limit, also on Refresh (synthetic)",
+    async (verdict, _age, age, shown) => {
+      answers[SAFE] = {
+        dangerous: false,
+        verdict,
+        ...(age === undefined ? {} : { testedAt: Date.now() - age }),
+      }
+      await h.text(`/t ${SAFE}`)
+      expect(card().text.includes("HyperBloom")).toBe(shown)
+      h.clear()
+      await h.tap(`tr:${SAFE}`)
+      expect(card().text.includes("HyperBloom")).toBe(shown)
+    },
+  )
 
   it("has a Chart button on a flagged launchpad token in a launchpad chat (synthetic)", async () => {
     await insertEvents(sql, [launch({ token: BAD, ticker: "MIM", name: "Mim" })])

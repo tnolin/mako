@@ -4,7 +4,7 @@ import { moveChat } from "../chat-move"
 import type { Sql } from "../db"
 import { DEXSCREENER } from "../launchpads"
 import type { Logger } from "../log"
-import { checkLine } from "../menus/copy"
+import { checkLineAt } from "../menus/copy"
 import type { PendingRow, SendResult } from "../platforms/telegram/send"
 import { type AlertKind, LONG_WINDOW, PRIORITY, readSettings } from "../settings"
 import { type CheckToken, type TokenAnswer, WAIT_MS } from "../token-check"
@@ -132,17 +132,26 @@ export function createSender(deps: SenderDeps) {
 
   /** Puts the answer's warning on the card before it is sent, so a later edit keeps it. */
   async function stamp(r: PendingRow) {
-    const answer = checks.get(r.id)?.answer
-    // Without an answer the card keeps what an earlier attempt stored.
-    if (r.card.type !== "card" || !answer) return
-    const { check: _, ...card } = r.card.card
+    if (r.card.type !== "card") return
+    const { check: stored, ...card } = r.card.card
+    // Without an answer, what an earlier attempt stored still applies.
+    const answer = checks.get(r.id)?.answer ?? stored
+    if (!answer) return
+    const { verdict, testedAt } = answer
     const next: Payload = {
       ...r.card,
-      card: checkLine(answer)
-        ? { ...card, check: { dangerous: answer.dangerous === true, verdict: answer.verdict } }
+      card: checkLineAt(answer, now())
+        ? {
+            ...card,
+            check: {
+              dangerous: answer.dangerous === true,
+              verdict,
+              ...(testedAt === undefined ? {} : { testedAt }),
+            },
+          }
         : card,
     }
-    if (next.type !== "card" || (!next.card.check && !r.card.card.check)) return
+    if (next.type !== "card" || (!next.card.check && !stored)) return
     await sql`update bot.deliveries set card = ${sql.json(next as unknown as postgres.JSONValue)} where id = ${r.id}`
     r.card = next
   }

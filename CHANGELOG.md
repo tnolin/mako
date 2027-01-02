@@ -8,6 +8,7 @@ Notable changes are listed here. The format follows [Keep a Changelog](https://k
 
 - BIG BUY/SELL, DEV SELL, BONDING, BONDED, MCAP TARGET and PUMPING alerts show HyperBloom's warning about a dangerous token.
 - Alerts and token cards warn about a launch tax, an early sell cost, a high trading cost and pool problems.
+- The launch tax warning shows for 1 hour after HyperBloom's test, and the early sell cost warning for 24 hours.
 
 ### Changed
 

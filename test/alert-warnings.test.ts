@@ -15,6 +15,7 @@ import { testImages } from "./helpers/images"
 const TOKEN = "0x00000000000000000000000000000000000000c1"
 const OTHER = "0x00000000000000000000000000000000000000c2"
 const BACKDOOR = "0x48041f42f403dbb5def3da39f03f444fdf89c3b2"
+const HOUR = 3_600_000
 const CHECKED = ["big", "devsell", "bonding", "bonded", "mcap", "pumping"]
 
 const flagged = (label: string) =>
@@ -29,12 +30,12 @@ const VERDICTS: [string, TokenAnswer, string | null][] = [
   ["farm", { dangerous: true, verdict: "farm" }, flagged("Volume farm")],
   [
     "launch",
-    { dangerous: false, verdict: "launch" },
+    { dangerous: false, verdict: "launch", testedAt: 1_000_000 },
     milder("Launch tax", "Buying is expensive for now."),
   ],
   [
     "early",
-    { dangerous: false, verdict: "early" },
+    { dangerous: false, verdict: "early", testedAt: 1_000_000 },
     milder("Early sell cost", "Selling right away costs a lot."),
   ],
   [
@@ -383,6 +384,59 @@ describe("waiting for the answer", () => {
   })
 })
 
+describe("the age limit of a line", () => {
+  const early = milder("Early sell cost", "Selling right away costs a lot.")
+  const launch = milder("Launch tax", "Buying is expensive for now.")
+  const costly = milder("High trading cost", "A test trade lost over 15%.")
+  const pool = milder("Pool problem", "Some sales may pay nothing.")
+  const NOW = 10_000 * HOUR
+
+  it.each([
+    ["launch", "just under 1 hour", HOUR - 1, launch],
+    ["launch", "1 hour", HOUR, null],
+    ["launch", "no testedAt", undefined, null],
+    ["early", "just under 24 hours", 24 * HOUR - 1, early],
+    ["early", "24 hours", 24 * HOUR, null],
+    ["early", "no testedAt", undefined, null],
+    ["costly", "a year", 8760 * HOUR, costly],
+    ["costly", "no testedAt", undefined, costly],
+    ["pool", "a year", 8760 * HOUR, pool],
+  ] as [string, string, number | undefined, string | null][])(
+    "%s, tested %s before it is sent (synthetic)",
+    async (verdict, _age, age, line) => {
+      clock = NOW
+      answers[TOKEN] = {
+        dangerous: false,
+        verdict,
+        ...(age === undefined ? {} : { testedAt: NOW - age }),
+      }
+      await queue(1)
+      await tick(sender())
+      if (line) expect(sent[0]!.text).toContain(line)
+      else expect(sent[0]!.text).not.toContain("HyperBloom")
+    },
+  )
+
+  it("has none on a dangerous token (synthetic)", async () => {
+    clock = NOW
+    answers[TOKEN] = { dangerous: true, verdict: "honeypot" }
+    await queue(1)
+    await tick(sender())
+    expect(sent[0]!.text).toContain(flagged("Honeypot"))
+  })
+
+  it("applies to a retried send whose answer is no longer in memory (synthetic)", async () => {
+    clock = NOW
+    await queue(1, {
+      card: { check: { dangerous: false, verdict: "launch", testedAt: NOW - HOUR } },
+    })
+    const s = sender()
+    await tick(s)
+    await tick(s, 3500)
+    expect(sent[0]!.text).not.toContain("HyperBloom")
+  })
+})
+
 describe("a retried send", () => {
   it("keeps the stored line when no answer arrives after a restart (synthetic)", async () => {
     await queue(1, { card: { check: { dangerous: true, verdict: "honeypot" } } })
@@ -399,7 +453,7 @@ describe("a sent card", () => {
     ["a dangerous", DANGEROUS, flagged("Honeypot"), "Chart"],
     [
       "a milder",
-      { dangerous: false, verdict: "early" },
+      { dangerous: false, verdict: "early", testedAt: 1_000_000 },
       milder("Early sell cost", "Selling right away costs a lot."),
       "Trade",
     ],
@@ -413,8 +467,8 @@ describe("a sent card", () => {
       expect(row!.edit_due).toBe(false)
       await sql`update bot.deliveries set edit_due = true`
       answers = {}
-      // A new sender with no check stands for the restarted bot.
-      await tick(sender(null), 5000)
+      // A new sender with no check stands for the restarted bot. The edit is past both age limits.
+      await tick(sender(null), 25 * HOUR)
       expect(sent).toHaveLength(2)
       expect(sent[1]!.text).toContain(line)
       expect(sent[1]!.buttons[0]!.text).toBe(button)

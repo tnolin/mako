@@ -55,7 +55,11 @@ describe("the token check client", () => {
   it("asks for one token with the key and reads the documented response", async () => {
     const { c, check, ask } = client()
     expect(check(OCTOCHAN)).toBe("waiting")
-    expect(await ask()).toEqual({ dangerous: true, verdict: "taken" })
+    expect(await ask()).toEqual({
+      dangerous: true,
+      verdict: "taken",
+      testedAt: Date.parse("2026-12-24T20:33:46Z"),
+    })
     expect(c.urls).toEqual([`https://api.hyb.ag/token/v1/check?token=${OCTOCHAN}`])
     expect(c.keys).toEqual(["secret-key"])
   })
@@ -100,6 +104,16 @@ describe("the token check client", () => {
     expect(c.logs.join()).not.toContain("secret-key")
   })
 
+  it.each([
+    ["no sellTest", {}],
+    ["a null sellTest", { sellTest: null }],
+    ["a null testedAt", { sellTest: { testedAt: null } }],
+    ["a testedAt that is not a date", { sellTest: { testedAt: "soon" } }],
+  ])("reads no test time from %s (synthetic)", async (_name, body) => {
+    const { ask } = client(() => json({ ...answer(false, "launch"), ...body }))
+    expect(await ask()).toStrictEqual({ dangerous: false, verdict: "launch" })
+  })
+
   it("limits a request to 3 seconds (synthetic)", async () => {
     const timeout = vi.spyOn(AbortSignal, "timeout")
     await client().ask()
@@ -112,7 +126,7 @@ describe("the token check client", () => {
     await ask()
     c.reply = () => json({}, 503)
     c.t += 600_000
-    expect(await ask()).toEqual({ dangerous: true, verdict: "taken" })
+    expect(await ask()).toMatchObject({ dangerous: true, verdict: "taken" })
     c.t += 29_000
     await ask()
     expect(c.urls).toHaveLength(2)

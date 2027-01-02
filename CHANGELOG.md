@@ -4,6 +4,8 @@ Notable changes are listed here. The format follows [Keep a Changelog](https://k
 
 ## [Unreleased]
 
+## [0.22.0] - 2027-01-03
+
 ### Added
 
 - BIG BUY/SELL, DEV SELL, BONDING, BONDED, MCAP TARGET and PUMPING alerts show HyperBloom's warning about a dangerous token.

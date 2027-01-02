@@ -63,13 +63,27 @@ const DANGER_LABELS = new Map([
   ["taken", "Can be taken"],
   ["ring", "Rug ring"],
   ["staged", "Fake volume"],
+  ["fake", "Fake balance"],
+  ["farm", "Volume farm"],
 ])
 export const dangerLabel = (verdict: string): string => DANGER_LABELS.get(verdict) ?? "Dangerous"
 /** HyperBloom's page that explains its token check. */
 const DANGER_DOCS_URL = "https://docs.hyb.ag/trading/token-check"
-/** The card line of a dangerous token. */
-export const DANGER_CARD_LINE = (verdict: string) =>
-  `🚨 <b>WARNING:</b> This token was flagged as <b>${dangerLabel(verdict)}</b> by <a href="${DANGER_DOCS_URL}">HyperBloom</a>.`
+/** The verdicts of a token that is not dangerous and still has a card line. */
+const MILD_LINES = new Map([
+  ["launch", "<b>Launch tax:</b> Buying is expensive for now."],
+  ["early", "<b>Early sell cost:</b> Selling right away costs a lot."],
+  ["costly", "<b>High trading cost:</b> A test trade lost over 15%."],
+  ["pool", "<b>Pool problem:</b> Some sales may pay nothing."],
+])
+/** The card line for HyperBloom's answer about a token, or null when the answer has none. */
+export function checkLine(a: { dangerous: boolean | null; verdict: string }): string | null {
+  const link = `<a href="${DANGER_DOCS_URL}">HyperBloom</a>`
+  if (a.dangerous === true)
+    return `🚨 <b>WARNING:</b> This token was flagged as <b>${dangerLabel(a.verdict)}</b> by ${link}.`
+  const mild = a.dangerous === false ? MILD_LINES.get(a.verdict) : undefined
+  return mild ? `⚠️ ${mild} Checked by ${link}.` : null
+}
 /** Before a dangerous token's name on a pick list button. */
 export const DANGER_PICK_MARK = "🚨 "
 /** `called` is `$TICKER`, or the name as typed. */

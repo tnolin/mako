@@ -1,7 +1,7 @@
 import type { SwapEvent } from "@ink-indexer/events"
 import { count, escapeHtml, utcDate } from "../format"
 import { lastMarketOf, launchOf } from "../history"
-import { DANGER_CARD_LINE } from "../menus/copy"
+import { checkLine } from "../menus/copy"
 import { badge, optional } from "../platforms/telegram/render"
 import { pointsLine, pointsOf } from "../points"
 import { swapLiquidity } from "../pool"
@@ -214,7 +214,7 @@ export async function tokenChart(
       "",
       ...lines,
       ...(t.leftOut ? [LEFT_OUT] : []),
-      ...(verdict === undefined ? [] : ["", DANGER_CARD_LINE(verdict)]),
+      ...(verdict === undefined ? [] : ["", checkLine({ dangerous: true, verdict })!]),
     ].join("\n")
 
   // The volume bars under a line, and the totals every text uses.

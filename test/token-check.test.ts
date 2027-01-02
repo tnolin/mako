@@ -360,8 +360,8 @@ describe("PUMPING in the sender", () => {
     expect(sent.map((r) => r.chat)).toEqual(["-100"])
   })
 
-  it("checks no other alert type (synthetic)", async () => {
-    await queue(1, { alert: "bonding" })
+  it("asks nothing for NEW TOKEN (synthetic)", async () => {
+    await queue(1, { alert: "new" })
     answers[OCTOCHAN] = DANGEROUS
     await sender().tick()
     expect(sent).toHaveLength(1)
@@ -371,7 +371,8 @@ describe("PUMPING in the sender", () => {
   it("delays no other alert while a check runs, in the same chat or another (synthetic)", async () => {
     await queue(1, { priority: 0 })
     await queue(1, { alert: "bonding", token: OTHER })
-    await queue(2, { alert: "devsell" })
+    await queue(2, { alert: "devsell", token: OTHER })
+    answers[OTHER] = SAFE
     await sender().tick()
     expect(sent.map((r) => r.alert).sort()).toEqual(["bonding", "devsell"])
   })

@@ -5,6 +5,7 @@ import type { ChatType } from "../../delivery/recipients"
 import { escapeHtml, safeUrl } from "../../format"
 import type { Handles } from "../../known-wallets"
 import { DEXSCREENER, NEW_TOKEN_MARK } from "../../launchpads"
+import { checkLine } from "../../menus/copy"
 import { type NftAlertCard, shortAddr } from "../../nft/card"
 import { safeSlug } from "../../nft/nftx"
 import { pointsLine, VERIFIED_BADGE } from "../../points"
@@ -45,19 +46,21 @@ export const sameNameLines = (same: SameName | undefined, botUsername: string): 
 /**
  * Warnings in bold, with a blank line before them. The caller's next block starts with its own blank line. The
  * same-name warning goes after a serial creator row and before the others, and replaces the card's own `⚠ SAME`
- * row about the same address.
+ * row about the same address. `check` is HyperBloom's line, which goes before the same-name warning.
  */
 function renderWarnings(
   warnings: string[] = [],
   same: SameName | undefined,
   botUsername: string,
+  check: string | null = null,
 ): string[] {
   const own = same
     ? warnings.filter((w) => !(w.startsWith("⚠ SAME ") && w.includes(shortAddr(same.address))))
     : warnings
   const lines = own.map((w) => `<b>${escapeHtml(w)}</b>`)
-  if (same)
-    lines.splice(own[0]?.startsWith("⚠ SERIAL ") ? 1 : 0, 0, sameNameWarning(same, botUsername))
+  const at = own[0]?.startsWith("⚠ SERIAL ") ? 1 : 0
+  if (same) lines.splice(at, 0, sameNameWarning(same, botUsername))
+  if (check) lines.splice(same ? at : lines.length, 0, check, ...(same ? [""] : []))
   return lines.length ? ["", ...lines] : []
 }
 
@@ -116,7 +119,7 @@ export function renderCard(
     "",
     ...rows,
     ...(trade ? [trade] : []),
-    ...renderWarnings(card.warnings, same, botUsername),
+    ...renderWarnings(card.warnings, same, botUsername, card.check && checkLine(card.check)),
     "",
     `CA   <code>${escapeHtml(card.token)}</code>`,
   ]
@@ -260,17 +263,19 @@ export function alertKeyboard(
     launchpad?: boolean
   },
 ): InlineKeyboardMarkup {
-  // A flagged token gets no button to its trade page.
+  // A dangerous token's button shows its chart on HyperBloom, whatever the chat's links are set to. A token with a
+  // hand-kept warning gets no button to its trade page.
+  const dangerous = card.check?.dangerous === true
   const trade: InlineKeyboardButton[] = warningOf(card.token)
     ? []
     : [
         {
-          text: card.launchpadKey === DEXSCREENER ? "Chart" : "Trade",
+          text: dangerous || card.launchpadKey === DEXSCREENER ? "Chart" : "Trade",
           url: tradeUrl(
             ctx.linksBase,
             card.token,
             ctx.deliveryId,
-            card.alert === "new" || ctx.launchpad,
+            !dangerous && (card.alert === "new" || ctx.launchpad),
           ),
         },
       ]

@@ -4,9 +4,11 @@ import { moveChat } from "../chat-move"
 import type { Sql } from "../db"
 import { DEXSCREENER } from "../launchpads"
 import type { Logger } from "../log"
+import { checkLine } from "../menus/copy"
 import type { PendingRow, SendResult } from "../platforms/telegram/send"
 import { type AlertKind, LONG_WINDOW, PRIORITY, readSettings } from "../settings"
-import type { CheckToken } from "../token-check"
+import { type CheckToken, type TokenAnswer, WAIT_MS } from "../token-check"
+import { warningOf } from "../warnings"
 import { createFailureLimiter } from "./limit"
 import type { Notify } from "./notices"
 import type { ChatType } from "./recipients"
@@ -18,7 +20,7 @@ export type SenderDeps = {
   log: Logger
   report: (err: unknown) => void
   now?: () => number
-  /** HyperBloom's answer for a PUMPING alert's token. Unset, PUMPING is sent unchecked. */
+  /** HyperBloom's answer for a token alert's token. Unset, alerts are sent unchecked. */
   checkToken?: CheckToken
   /** Shared by startSender so settle and tick failures are rate-limited together. */
   limiter?: ReturnType<typeof createFailureLimiter>
@@ -29,6 +31,10 @@ const PER_SECOND = 25
 const MAX_ATTEMPTS = 5
 const LONG = [...LONG_WINDOW] as string[]
 const SUMMARY_EVERY_MS = 10_000
+/** The token alerts that carry HyperBloom's answer (ADR 0051). NEW TOKEN goes out without one. */
+const CHECKED: AlertKind[] = ["big", "devsell", "bonding", "bonded", "mcap", "pumping"]
+/** An alert that waited for an answer is not dropped as late until this long after the wait started. */
+const LATE_GRACE_MS = WAIT_MS + 3000
 
 export function createSender(deps: SenderDeps) {
   const { sql, notify } = deps
@@ -48,42 +54,97 @@ export function createSender(deps: SenderDeps) {
     where chat_id = ${chatId} and status = 'pending'
       ${thread === undefined ? sql`` : sql`and thread_id is not distinct from ${thread}`}`
 
+  /** What the sender knows about the check of a queued alert: when it started, and the last answer. */
+  const checks = new Map<string, { since: number; waited: boolean; answer?: TokenAnswer }>()
+
   /**
-   * Decides which queued PUMPING alerts may be sent (ADR 0043). `passed` may be sent now. A dangerous token's alert
-   * is skipped. A token with no launch event and no true or false answer is `held` until it has one or the
-   * alert's 3 minutes end. Skipped ones are marked summarized: they say nothing about volume. Verified tokens and
-   * chats that watch the token are never checked.
+   * Decides which queued token alerts may be sent (ADR 0043, 0051). `passed` may be sent now; an alert waits at
+   * most `WAIT_MS` for its answer. A PUMPING of a dangerous token is skipped, and one of a token with no launch
+   * event and no true or false answer is `held` until it has one or the alert's 3 minutes end. Skipped ones are
+   * marked summarized: they say nothing about volume. Verified tokens and tokens with a hand-kept warning are never
+   * checked. A chat that watches the token is never refused its PUMPING.
    */
-  async function gate(check: CheckToken) {
+  async function gate(check: CheckToken, t: number) {
     const rows = await sql<
-      { id: string; token: string; dex: boolean; exempt: boolean; expired: boolean }[]
+      {
+        id: string
+        token: string
+        alert: string
+        dex: boolean
+        verified: boolean
+        watched: boolean
+        late: boolean
+        expired: boolean
+      }[]
     >`
-      select d.id::text, d.token,
+      select d.id::text, d.token, d.alert,
              coalesce(d.card->'card'->>'launchpadKey' = ${DEXSCREENER}, false) as dex,
+             d.event_ts < now() - case when d.alert = any(${LONG}) then interval '30 minutes'
+                                       else interval '3 minutes' end as late,
              d.event_ts < now() - interval '3 minutes' as expired,
-             exists (select 1 from bot.verified v where v.kind = 'token' and v.address = d.token)
-             or exists (select 1 from bot.subscriptions s join bot.users u on u.id = s.user_id
-                        where s.kind = 'watch' and s.target = d.token and u.platform_user_id = d.chat_id)
+             exists (select 1 from bot.verified v where v.kind = 'token' and v.address = d.token) as verified,
+             exists (select 1 from bot.subscriptions s join bot.users u on u.id = s.user_id
+                     where s.kind = 'watch' and s.target = d.token and u.platform_user_id = d.chat_id)
              or exists (select 1 from bot.chat_token_watches w
-                        where w.target = d.token and w.chat_id = d.chat_id) as exempt
+                        where w.target = d.token and w.chat_id = d.chat_id) as watched
       from bot.deliveries d
-      where d.status = 'pending' and d.alert = 'pumping' and d.token is not null`
+      where d.status = 'pending' and d.alert = any(${CHECKED}) and d.token is not null
+        and d.card->>'type' = 'card'
+        -- The wait of a held alert starts when the hold ends.
+        and (d.alert = 'pumping'
+             or (not d.card ? 'needsLink' and (d.send_after is null or d.send_after <= now())))`
     const passed: string[] = []
     const held: string[] = []
     const drop = (id: string, verdict: string) => sql`
       update bot.deliveries set status = 'skipped', summarized = true, error = ${`token check: ${verdict}`}
       where id = ${id}`
+    const pending = new Set(rows.map((r) => r.id))
+    for (const id of checks.keys()) if (!pending.has(id)) checks.delete(id)
     for (const r of rows) {
-      const a = r.exempt ? null : check(r.token)
-      if (a === null) passed.push(r.id)
-      else if (a !== "waiting" && a.dangerous === true) await drop(r.id, a.verdict)
-      else if (a !== "waiting" && (a.dangerous === false || !r.dex)) passed.push(r.id)
-      else if (r.dex) {
-        held.push(r.id)
-        if (r.expired) await drop(r.id, a === "waiting" ? "no answer" : a.verdict)
+      if (r.verified || warningOf(r.token)) {
+        passed.push(r.id)
+        continue
       }
+      const e = checks.get(r.id) ?? { since: t, waited: false }
+      checks.set(r.id, e)
+      const a = check(r.token)
+      if (a !== "waiting") e.answer = a
+      // An alert that was already past its window is dropped as late, not waited for.
+      else if (!r.late) e.waited = true
+      const timedOut = t - e.since >= WAIT_MS
+      const inGrace = e.waited && t - e.since < LATE_GRACE_MS
+      if (r.alert === "pumping" && !r.watched) {
+        if (a !== "waiting" && a.dangerous === true) {
+          await drop(r.id, a.verdict)
+          continue
+        }
+        if (r.dex && (a === "waiting" || a.dangerous === null)) {
+          held.push(r.id)
+          if (r.expired) await drop(r.id, a === "waiting" ? "no answer" : a.verdict)
+          continue
+        }
+      }
+      if (a !== "waiting" || timedOut) passed.push(r.id)
+      if (inGrace) held.push(r.id)
     }
     return { passed, held }
+  }
+
+  /** Puts the answer's warning on the card before it is sent, so a later edit keeps it. */
+  async function stamp(r: PendingRow) {
+    const answer = checks.get(r.id)?.answer
+    // Without an answer the card keeps what an earlier attempt stored.
+    if (r.card.type !== "card" || !answer) return
+    const { check: _, ...card } = r.card.card
+    const next: Payload = {
+      ...r.card,
+      card: checkLine(answer)
+        ? { ...card, check: { dangerous: answer.dangerous === true, verdict: answer.verdict } }
+        : card,
+    }
+    if (next.type !== "card" || (!next.card.check && !r.card.card.check)) return
+    await sql`update bot.deliveries set card = ${sql.json(next as unknown as postgres.JSONValue)} where id = ${r.id}`
+    r.card = next
   }
 
   /**
@@ -315,10 +376,10 @@ export function createSender(deps: SenderDeps) {
   return {
     async tick() {
       // Before the late drop, which would count a held PUMPING as skipped for volume.
-      const checked = deps.checkToken ? await gate(deps.checkToken) : null
+      const t = now()
+      const checked = deps.checkToken ? await gate(deps.checkToken, t) : null
       await lateDrop(checked?.held ?? [])
       await dropUnlinked()
-      const t = now()
       if (t - summarizedAt >= SUMMARY_EVERY_MS) {
         summarizedAt = t
         await summarize()
@@ -341,8 +402,8 @@ export function createSender(deps: SenderDeps) {
         where status = 'pending' and (send_after is null or send_after <= now())
           -- A deadline can pass between the drop above and this read.
           and not jsonb_path_exists(card, '$.**.needsLink')
-          -- Only a PUMPING the token check passed: one queued since that read waits for the next tick.
-          ${checked ? sql`and (alert <> 'pumping' or token is null or id = any(${checked.passed}::uuid[]))` : sql``}
+          -- Only token alerts the check passed: one queued since that read waits for the next tick.
+          ${checked ? sql`and (alert <> all(${CHECKED}) or token is null or card->>'type' <> 'card' or id = any(${checked.passed}::uuid[]))` : sql``}
           -- An alert released from a Links only hold, or queued beside one, follows its token's NEW TOKEN. Once
           -- that row is sent, skipped or failed, nothing holds it back.
           and not exists (select 1 from bot.deliveries w, bot.deliveries n where w.id = d.id and ${waits})
@@ -374,6 +435,11 @@ export function createSender(deps: SenderDeps) {
       await Promise.all(
         ready.map(async (r) => {
           recent.push(now())
+          // A new message only: an edit keeps what the sent card has.
+          if (r.message_id == null)
+            await stamp(r).catch((err) =>
+              deps.log("warn", "token check not stored", { error: String(err) }),
+            )
           const res = await deps.send(r)
           try {
             await settle(r, res)

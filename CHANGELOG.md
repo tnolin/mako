@@ -4,6 +4,16 @@ Notable changes are listed here. The format follows [Keep a Changelog](https://k
 
 ## [Unreleased]
 
+### Added
+
+- BIG BUY/SELL, DEV SELL, BONDING, BONDED, MCAP TARGET and PUMPING alerts show HyperBloom's warning about a dangerous token.
+- Alerts and token cards warn about a launch tax, an early sell cost, a high trading cost and pool problems.
+
+### Changed
+
+- A token HyperBloom flags as dangerous has a Chart button that opens HyperBloom, on alerts and token cards.
+- The labels `Fake balance` and `Volume farm` replace `Dangerous` for those findings.
+
 ## [0.21.3] - 2027-01-01
 
 ### Changed

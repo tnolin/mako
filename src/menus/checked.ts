@@ -1,4 +1,4 @@
-import { dangerVerdicts } from "../token-check"
+import { dangerVerdicts, type TokenAnswer } from "../token-check"
 import { verifiedAddresses } from "../verified"
 import type { BotDeps } from "./deps"
 
@@ -10,19 +10,24 @@ import type { BotDeps } from "./deps"
 export async function whenChecked(
   deps: BotDeps,
   tokens: string[],
-  send: (dangerous: Map<string, string>) => Promise<unknown>,
+  send: (dangerous: Map<string, string>, answers: Map<string, TokenAnswer>) => Promise<unknown>,
 ): Promise<void> {
+  const answers = new Map<string, TokenAnswer>()
   const verified = new Set(deps.checkToken ? await verifiedAddresses(deps.sql, "token") : [])
   const found = dangerVerdicts(
     deps.checkToken,
     tokens.filter((t) => !verified.has(t)),
+    undefined,
+    answers,
   )
   if (found instanceof Map) {
-    await send(found)
+    await send(found, answers)
     return
   }
-  void found.then(send).catch((err) => {
-    deps.log("error", "bot handler failed", { error: String(err) })
-    deps.report(err)
-  })
+  void found
+    .then((dangerous) => send(dangerous, answers))
+    .catch((err) => {
+      deps.log("error", "bot handler failed", { error: String(err) })
+      deps.report(err)
+    })
 }

@@ -131,11 +131,13 @@ describe("lookups with the token check", () => {
     ["brandnew", "Dangerous"],
     ["unknown", "Dangerous"],
     ["constructor", "Dangerous"],
-  ])("warns on a %s verdict as %s, without Chart (synthetic)", async (verdict, label) => {
+    ["fake", "Fake balance"],
+    ["farm", "Volume farm"],
+  ])("warns on a %s verdict as %s, with Chart (synthetic)", async (verdict, label) => {
     answers[BAD] = bad(verdict)
     await h.text(`/t ${BAD}`)
     expect(card().text).toContain(line(label))
-    expect(card().buttons).toEqual(["Watch", "Refresh", "Explorer"])
+    expect(card().buttons).toEqual(["Chart", "Watch", "Refresh", "Explorer"])
   })
 
   it("puts the warning above CA, after the stats (synthetic)", async () => {
@@ -146,11 +148,63 @@ describe("lookups with the token check", () => {
     expect(lines[at - 2]).toContain("volume")
   })
 
-  it("warns on a launchpad token's card, without Trade (synthetic)", async () => {
+  it.each([
+    ["launch", "Launch tax", "Buying is expensive for now."],
+    ["early", "Early sell cost", "Selling right away costs a lot."],
+    ["costly", "High trading cost", "A test trade lost over 15%."],
+    ["pool", "Pool problem", "Some sales may pay nothing."],
+  ])("adds the %s line to a card and keeps Trade (synthetic)", async (verdict, head, text) => {
+    await insertEvents(sql, [launch({ token: SAFE, ticker: "MIM", name: "Mim" })])
+    answers[SAFE] = { dangerous: false, verdict, testedAt: Date.now() }
+    await h.text(`/t ${SAFE}`)
+    expect(card().text).toContain(
+      `⚠️ <b>${head}:</b> ${text} Checked by <a href="https://docs.hyb.ag/trading/token-check">HyperBloom</a>.\n\nCA`,
+    )
+    expect(card().buttons[0]).toBe("Trade")
+  })
+
+  const HOUR = 3_600_000
+  it.each([
+    ["launch", "under 1 hour", HOUR - 60_000, true],
+    ["launch", "over 1 hour", HOUR + 1_000, false],
+    ["launch", "no testedAt", undefined, false],
+    ["early", "under 24 hours", 24 * HOUR - 60_000, true],
+    ["early", "over 24 hours", 24 * HOUR + 1_000, false],
+    ["early", "no testedAt", undefined, false],
+  ] as [string, string, number | undefined, boolean][])(
+    "shows the %s line of a test %s old only within its limit, also on Refresh (synthetic)",
+    async (verdict, _age, age, shown) => {
+      answers[SAFE] = {
+        dangerous: false,
+        verdict,
+        ...(age === undefined ? {} : { testedAt: Date.now() - age }),
+      }
+      await h.text(`/t ${SAFE}`)
+      expect(card().text.includes("HyperBloom")).toBe(shown)
+      h.clear()
+      await h.tap(`tr:${SAFE}`)
+      expect(card().text.includes("HyperBloom")).toBe(shown)
+    },
+  )
+
+  it("has a Chart button on a flagged launchpad token in a launchpad chat (synthetic)", async () => {
+    await insertEvents(sql, [launch({ token: BAD, ticker: "MIM", name: "Mim" })])
+    await sql`
+      insert into bot.chats (chat_id, kind, settings)
+      values (-100, 'supergroup', '{"links": "launchpad"}')`
+    await h.text(`/t ${BAD}`, { chat: { id: -100, type: "supergroup", title: "g" } })
+    const kb = h.calls.findLast((c) => c.payload.reply_markup)!.payload.reply_markup
+    expect(kb.inline_keyboard[0][0]).toEqual({
+      text: "Chart",
+      url: `https://go.makobot.xyz/t/${BAD}`,
+    })
+  })
+
+  it("warns on a launchpad token's card, with Chart (synthetic)", async () => {
     await insertEvents(sql, [launch({ token: BAD, ticker: "MIM", name: "Mim" })])
     await h.text(`/t ${BAD}`)
     expect(card().text).toContain(`${line()}\n\nCA   <code>${BAD}</code>`)
-    expect(card().buttons).toEqual(["Watch", "Refresh", "Explorer"])
+    expect(card().buttons).toEqual(["Chart", "Watch", "Refresh", "Explorer"])
   })
 
   it("puts the warning before the same-name warning (synthetic)", async () => {
@@ -206,7 +260,7 @@ describe("lookups with the token check", () => {
   it("warns on Refresh (synthetic)", async () => {
     await h.tap(`tr:${BAD}`)
     expect(card().text).toContain(line())
-    expect(card().buttons).toEqual(["Watch", "Refresh", "Explorer"])
+    expect(card().buttons).toEqual(["Chart", "Watch", "Refresh", "Explorer"])
   })
 
   it("sends a new user's card before the welcome (synthetic)", async () => {
